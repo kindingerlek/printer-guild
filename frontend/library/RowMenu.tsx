@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 export type MenuAction = { label: string; run?: () => void; href?: string; danger?: boolean };
 
@@ -43,36 +43,43 @@ export function Popover({
   );
 }
 
-// The less common actions of a row or folder.
-// `note`: what a narrow row leaves out.
-export function RowMenu({ label, actions, note }: { label: string; actions: MenuAction[]; note?: string }) {
+// The entries of a menu. The arrow keys move between them.
+export function MenuItems({ actions, close }: { actions: MenuAction[]; close: () => void }) {
+  const step = (event: KeyboardEvent<HTMLElement>) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    const all = [...event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('button, a')];
+    all[(all.indexOf(event.currentTarget) + by + all.length) % all.length]?.focus();
+  };
+  return actions.map((action) =>
+    action.href ? (
+      <a key={action.label} href={action.href} onClick={close} onKeyDown={step}>
+        {action.label}
+      </a>
+    ) : (
+      <button
+        key={action.label}
+        type="button"
+        className={action.danger ? 'danger' : undefined}
+        onKeyDown={step}
+        onClick={() => {
+          close();
+          action.run?.();
+        }}
+      >
+        {action.label}
+      </button>
+    )
+  );
+}
+
+// The actions of a row or folder.
+export function RowMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
   if (!actions.length) return null;
   return (
     <Popover label={label} content="⋯">
-      {(close) => (
-        <>
-          {note && <p className="row-menu-note">{note}</p>}
-          {actions.map((action) =>
-            action.href ? (
-              <a key={action.label} href={action.href} onClick={close}>
-                {action.label}
-              </a>
-            ) : (
-              <button
-                key={action.label}
-                type="button"
-                className={action.danger ? 'danger' : undefined}
-                onClick={() => {
-                  close();
-                  action.run?.();
-                }}
-              >
-                {action.label}
-              </button>
-            )
-          )}
-        </>
-      )}
+      {(close) => <MenuItems actions={actions} close={close} />}
     </Popover>
   );
 }

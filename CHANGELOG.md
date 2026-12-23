@@ -6,6 +6,34 @@ the app's top bar.
 ## Unreleased
 
 ### Added
+- **The library works like a file explorer.** Folders are listed with the files
+  right inside the open one; a search still looks in all of them. One click shows
+  the details beside the list and two open a folder or a file's preview. A right
+  click has the actions for a file, folder, selection or the open folder. **New**
+  uploads files, and its arrow uploads a whole folder or makes one. Files dragged in
+  can be dropped anywhere on the list or on a folder, which replaces the drop area.
+  The search forgives typos, accents and abbreviations, and marks what it found.
+  A cube before the name marks a model, and a nozzle a file ready to print; the type
+  filter shows them too.
+  Click a column title to sort by it, and again to reverse the order. When the list
+  is narrow, the less important columns hide to leave room for the names.
+  **Slice** and **Print** show on the row you point at, and are in the menu and the
+  details too.
+- **Status bar.** A line at the bottom of every page shows how many printers are
+  connected, the hub's version, each print's progress and time left, and the slicer.
+  Point at an item for more. A hub run from a branch shows that and its checkout
+  instead of the version. The header no longer repeats the connection and printers.
+- **Pin or lock the library's details.** They close when you go to another folder. A
+  pin keeps them open and follows along, and a padlock keeps them on one item.
+- **Move folders by dragging.** Drop one on another folder, in the list or the
+  sidebar, or on **My files**. The hub asks first if that changes who can open its
+  files or joins two folders of the same name.
+- **Storage in the library's sidebar.** A bar shows what your files and their older
+  versions take, and what is free.
+- **Library activity.** The details of your files and folders list who added,
+  renamed, moved, tagged, shared, sent, sliced or printed what, and when. Renames,
+  moves, tags, sharing, sends and deletions, and when folders were made, are recorded
+  from this version on.
 - **A virtual camera for the simulator.** Its camera now shows a 3D printer at
   work: the bed and toolhead move, and the part grows with the print's progress.
   Multi-color simulators are an open printer, the others an enclosed one. Its

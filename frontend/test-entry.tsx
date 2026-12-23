@@ -30,7 +30,9 @@ export { shortageDetails } from './printing/PrintDialog';
 import { FileDialog } from './printing/PrinterFilesDialog';
 export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
 import { PastPrintDialog } from './jobs/PastPrintDialog';
-export { selectItems, groupItems, sortGroups, duration, sliceSummary, noFolder } from './library/types';
+export { canMoveTo } from './library/dragging';
+export { fuzzyMatch } from './library/fuzzy';
+export { exactFirst, selectItems, groupItems, sortGroups, sliceSummary } from './library/types';
 import { EditDialog, FolderDialog } from './library/LibraryDialogs';
 import { LibraryRow } from './library/LibraryRows';
 import { MotionPanel } from './control/MotionPanel';
@@ -42,7 +44,7 @@ import { HomeActionsForm, type HomeActionsInfo } from './settings/HomeActionsFor
 import { PowerControls, PowerOffDialog, type PowerPrinter } from './printers/PowerControls';
 import { RollDialog } from './dialogs/SharedDialogs';
 import { SliceDialog } from './dialogs/SliceDialog';
-import { App, Header } from './App';
+import { App, Header, StatusLine } from './App';
 import { PermissionGroup } from './account/PermissionsEditor';
 export { describeChange } from './account/PermissionsEditor';
 import { GROUPS } from '../lib/permissions';
@@ -206,6 +208,12 @@ export const renderShare = (props: Omit<Parameters<typeof ShareFields>[0], 'chan
 
 import { SendDialog } from './library/SendDialog';
 import { LibrarySidebar } from './library/LibrarySidebar';
+import { FileDetails } from './library/DetailsPanel';
+import { ActivityList } from './library/Activity';
+import type { ActivityEvent } from './library/Activity';
+import type { FileContext } from './library/fileActions';
+import { NewButton } from './library/NewButton';
+import { noInfo } from './library/folders';
 export { changeTags } from './library/BulkActions';
 export const renderSend = (props: Pick<Parameters<typeof SendDialog>[0], 'item' | 'printers'>) =>
   renderToStaticMarkup(<SendDialog {...props} close={() => {}} sent={() => {}} />);
@@ -226,6 +234,39 @@ export const renderSidebar = (
       remove={() => {}}
     />
   );
+const nothing = () => {};
+const fileContext: FileContext = {
+  items: [],
+  printers: [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
+  slicer: { available: false, printers: [] },
+  details: nothing,
+  edit: nothing,
+  versions: nothing,
+  share: nothing,
+  request: nothing,
+  send: nothing,
+  report: nothing,
+};
+export const renderFileDetails = (item: LibraryItem) =>
+  renderToStaticMarkup(
+    <FileDetails
+      tab="details"
+      setTab={nothing}
+      item={item}
+      context={fileContext}
+      info={noInfo}
+      openPlace={nothing}
+      close={nothing}
+    />
+  );
+export { activityText } from './library/Activity';
+export { accepted, uploadFolder } from './library/uploads';
+export const renderLibraryActivity = (events: ActivityEvent[]) =>
+  renderToStaticMarkup(<ActivityList events={events} />);
+export const renderNewButton = (upload: boolean, actions: string[]) =>
+  renderToStaticMarkup(
+    <NewButton upload={upload ? nothing : undefined} actions={actions.map((label) => ({ label, run: nothing }))} />
+  );
 export function renderLibraryRow(more: Partial<LibraryItem> = {}, row: Partial<Parameters<typeof LibraryRow>[0]> = {}) {
   return renderToStaticMarkup(
     <table>
@@ -238,18 +279,10 @@ export function renderLibraryRow(more: Partial<LibraryItem> = {}, row: Partial<P
             fits: { sim: { ok: false, reason: 'was sliced for another printer' } },
             ...more,
           }}
-          items={[]}
-          printers={[{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }]}
-          slicer={{ available: false, printers: [] }}
-          folder=""
+          context={fileContext}
           tags={new Set()}
           toggleTag={() => {}}
-          edit={() => {}}
-          versions={() => {}}
-          share={() => {}}
-          request={() => {}}
-          send={() => {}}
-          report={() => {}}
+          menu={() => {}}
           {...row}
         />
       </tbody>
@@ -333,7 +366,6 @@ export function renderHeader(role: User['role'], view: string, permissions?: Per
   return renderToStaticMarkup(
     <Header
       view={view}
-      summary="2 printers · 1 printing"
       state={{
         user: { id: 'user', username: 'alex', role, locale: 'en', permissions },
         hub: { version: '1.0.0' },
@@ -343,6 +375,26 @@ export function renderHeader(role: User['role'], view: string, permissions?: Per
     />
   );
 }
+
+export const renderStatusLine = (
+  props: Partial<Parameters<typeof StatusLine>[0]> & { hub?: object; slicer?: object }
+) =>
+  renderToStaticMarkup(
+    <StatusLine
+      summary="2 printers"
+      view="printers"
+      printers={[]}
+      {...props}
+      state={
+        {
+          user: { id: 'user', username: 'alex', role: 'admin', locale: 'en' },
+          hub: { version: '1.0.0', ...props.hub },
+          slicer: props.slicer || null,
+          live: true,
+        } as Parameters<typeof StatusLine>[0]['state']
+      }
+    />
+  );
 
 export function renderUploadProgress() {
   return renderToStaticMarkup(<UploadProgress value={{ percent: 42, message: 'Uploading model.stl… 42%' }} />);
@@ -516,6 +568,9 @@ export function renderControlTabs(current: 'move' | 'files') {
 }
 export { accessChange, moveWarning, folderWarning } from './library/folders';
 export { spaceText } from './library/Space';
+import { StorageMeter } from './library/Space';
+export const renderStorage = (props: Parameters<typeof StorageMeter>[0]) =>
+  renderToStaticMarkup(<StorageMeter {...props} />);
 
 export { mayStop } from './permissions';
 export function renderTimeline(events: TimelineEvent[]) {

@@ -1,18 +1,29 @@
 import i18n from '../i18n';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
+import { dragSource, dropTarget } from './dragging';
+import type { Move } from './dragging';
 import { RowMenu } from './RowMenu';
 import { noInfo } from './folders';
 import type { LibraryInfo } from './folders';
-import { inScope, noFolder, within } from './types';
+import { inScope, within } from './types';
 import type { LibraryItem, LibraryScope } from './types';
 
 const paths = {
+  disk: 'M5 5h14l2 9v5H3v-5zM3 14h18M17 16.5h1',
   files: 'M4 5h16v14H4zM4 14h16M16 16.5h1',
   people:
     'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.200M18 14.5c2 .9 3.5 2.900 3.5 5.5',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  // A cube, and a nozzle laying down a line.
+  model: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',
+  print: 'M7 3h10v7l-3.500 4.500h-3L7 10zM7 7h10M4 20h16',
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.500v.1',
+  pin: 'M8.500 4h7M10 4v6l-3.500 4v1h11v-1L14 10V4M12 15v6',
+  lock: 'M5 11h14v10H5zM8 11V7.500a4 4 0 0 1 8 0V11',
+  unlock: 'M5 11h14v10H5zM8 11V7.500a4 4 0 0 1 7.700-1.500',
   folder: 'M3 6h6l2 2.5h10V19H3z',
   warning: 'M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1',
 };
@@ -21,6 +32,16 @@ export const Icon = ({ name }: { name: keyof typeof paths }) => (
     <path d={paths[name]} />
   </svg>
 );
+// Tells models from files ready to print.
+export const KindIcon = ({ kind }: { kind?: string }) => {
+  const model = kind === 'model',
+    label = i18n.t(model ? 'Model' : 'Print file');
+  return (
+    <span className={`lib-kind${model ? ' model' : ''}`} role="img" title={label} aria-label={label}>
+      <Icon name={model ? 'model' : 'print'} />
+    </span>
+  );
+};
 export const scopeLabels: Record<LibraryScope, string> = {
   mine: 'My files',
   shared: 'Shared with me',
@@ -37,12 +58,14 @@ export function LibrarySidebar({
   folder,
   seesAll,
   canFolder,
+  canUpload = false,
   share,
   go,
   move,
   create,
   rename,
   remove,
+  children,
 }: {
   id: string;
   open: boolean;
@@ -53,15 +76,30 @@ export function LibrarySidebar({
   folder: string;
   seesAll: boolean;
   canFolder: boolean;
+  canUpload?: boolean;
   // Only for those who may share.
   share?: (folder: string) => void;
   go: (scope: LibraryScope, folder: string) => void;
-  move: (ids: string[], folder: string) => void;
+  move: Move;
   create: () => void;
   rename: (folder: string) => void;
   remove: (folder: string) => void;
+  // Shown below the places.
+  children?: ReactNode;
 }) {
   const [closed, setClosed] = useState(new Set<string>());
+  // Holding something over a closed folder opens it, to reach those inside.
+  const opening = useRef<{ value: string; timer: ReturnType<typeof setTimeout> }>(undefined);
+  const stay = () => clearTimeout(opening.current?.timer);
+  useEffect(() => stay, []);
+  const openSoon = (value: string) => {
+    stay();
+    const timer = setTimeout(
+      () => setClosed((previous) => new Set([...previous].filter((entry) => entry !== value))),
+      600
+    );
+    opening.current = { value, timer };
+  };
   const mine = items.filter((item) => inScope(item, 'mine')),
     shared = items.filter((item) => inScope(item, 'shared'));
   const entry = (
@@ -75,10 +113,26 @@ export function LibrarySidebar({
     name = value
   ) => {
     const target = to === 'mine' && canFolder,
-      isFolder = !!value && value !== noFolder,
+      isFolder = !!value,
       expanded = !closed.has(value);
     return (
-      <li key={`${to}/${value}`} className="lib-place" style={{ paddingLeft: Math.max(0, depth - 1) * 16 }}>
+      <li
+        key={`${to}/${value}`}
+        className="lib-place"
+        style={{ paddingLeft: Math.max(0, depth - 1) * 16 }}
+        {...dragSource(target && isFolder ? { folder: value } : undefined)}
+        onDragEnter={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          if (parent && !expanded) openSoon(value);
+          else stay();
+        }}
+        onDragLeave={(event) => {
+          // The next folder is entered before this one is left.
+          if (opening.current?.value === value && !event.currentTarget.contains(event.relatedTarget as Node | null))
+            stay();
+        }}
+        onDrop={stay}
+      >
         {parent ? (
           <button
             type="button"
@@ -104,20 +158,8 @@ export function LibrarySidebar({
           title={isFolder ? name : label}
           aria-current={scope === to && folder === value ? 'true' : undefined}
           onClick={() => go(to, value)}
-          onDragOver={(event) => {
-            if (target && event.dataTransfer.types.includes('application/x-lib-item')) {
-              event.preventDefault();
-              event.currentTarget.classList.add('over');
-            }
-          }}
-          onDragLeave={(event) => event.currentTarget.classList.remove('over')}
-          onDrop={(event) => {
-            event.currentTarget.classList.remove('over');
-            const ids = event.dataTransfer.getData('application/x-lib-item');
-            if (!target || !ids) return;
-            event.preventDefault();
-            move(JSON.parse(ids), isFolder ? value : '');
-          }}
+          data-drop-folder={to === 'mine' && canUpload ? value : undefined}
+          {...dropTarget(target ? value : undefined, move)}
         >
           {icon}
           <span className="lib-folder-name">{label}</span>
@@ -164,15 +206,6 @@ export function LibrarySidebar({
             folders.some((other) => other.startsWith(`${value}/`))
           );
         })}
-        {!!folders.length &&
-          entry(
-            'mine',
-            noFolder,
-            i18n.t('No folder'),
-            mine.filter((item) => !item.folder).length,
-            <Icon name="folder" />,
-            1
-          )}
       </ul>
       {canFolder && (
         <Button id="lib-new-folder" size="small" variant="ghost" onClick={create}>
@@ -207,6 +240,7 @@ export function LibrarySidebar({
             <Icon name="globe" />
           )}
       </ul>
+      {children}
     </nav>
   );
 }

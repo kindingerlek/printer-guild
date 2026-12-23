@@ -1,42 +1,24 @@
 import i18n from '../i18n';
-import { Fragment, useState } from 'react';
-import { api } from '../api';
-import { may } from '../permissions';
+import { Fragment, useEffect, useRef } from 'react';
+import type { MouseEvent } from 'react';
 import { Button } from '../components/Button';
-import { askConfirm } from '../components/ConfirmDialog';
-import { Icon } from './LibrarySidebar';
+import type { MenuAt } from './ContextMenu';
+import { fileWarnings, fullDate, madeFor, modified, shortDate } from './fileFacts';
+import type { folderFacts } from './fileFacts';
+import { useFileActions } from './fileActions';
+import type { FileContext } from './fileActions';
+import { Highlight } from './fuzzy';
+import type { Match } from './fuzzy';
+import { dragSource, dropTarget } from './dragging';
+import type { Move } from './dragging';
+import { Icon, KindIcon } from './LibrarySidebar';
 import { Popover, RowMenu } from './RowMenu';
-import { canPrint, fit, sendItem, suggested } from './SendDialog';
 import type { MenuAction } from './RowMenu';
-import { bytes, folderName, sliceSummary, thumbUrl } from './types';
-import type { LibraryItem, Printer, Slicer } from './types';
+import { bytes, findItem, folderName, thumbUrl } from './types';
+import type { LibraryItem } from './types';
 
-type Props = {
-  item: LibraryItem;
-  items: LibraryItem[];
-  // The print files listed under this model, and whether they show.
-  prints?: LibraryItem[];
-  expanded?: boolean;
-  toggle?: () => void;
-  child?: boolean;
-  selected?: boolean;
-  select?: () => void;
-  // What dragging this row moves.
-  dragging?: string[];
-  printers: Printer[];
-  slicer: Slicer;
-  folder: string;
-  tags: Set<string>;
-  toggleTag: (tag: string) => void;
-  edit: (item: LibraryItem) => void;
-  versions: (item: LibraryItem) => void;
-  share: (item: LibraryItem) => void;
-  request: (item: LibraryItem) => void;
-  send: (item: LibraryItem) => void;
-  report: (message: string, bad?: boolean) => void;
-};
-// Where rows show short details and the warning icon. Same query as in styles.css.
-const compactRows = '(max-width: 960px), (pointer: coarse)';
+// Where folders open with one click, as there's no room or no mouse for two.
+export const compact = () => matchMedia('(max-width: 960px), (pointer: coarse)').matches;
 // Long names wrap after an underscore rather than in the middle of a word.
 const breakable = (name: string) =>
   name.split('_').map((part, index) => (
@@ -49,231 +31,204 @@ const breakable = (name: string) =>
       {part}
     </Fragment>
   ));
-function Tag({ tag, selected, toggle }: { tag: string; selected: boolean; toggle: () => void }) {
-  return (
-    <button
-      type="button"
-      className={`lib-tag${selected ? ' on' : ''}`}
-      aria-pressed={selected}
-      title={selected ? i18n.t('Stop filtering by {{tag}}', { tag }) : i18n.t('Show files tagged {{tag}}', { tag })}
-      onClick={toggle}
-    >
-      {tag}
-    </button>
-  );
+const control = (event: MouseEvent) =>
+  !!(event.target as Element).closest('input, a, .row-menu, button:not(.lib-name)');
+const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ') || undefined;
+
+// One click waits a moment, so that two don't show the details on their way.
+const doubleClickMs = 300;
+function useClicks() {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const cancel = () => clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  return {
+    cancel,
+    single: (event: MouseEvent, run: () => void) => {
+      cancel();
+      // From the keyboard, or where a tap is all there is, nothing can follow.
+      if (compact() || event.detail === 0) run();
+      else if (event.detail === 1) timer.current = setTimeout(run, doubleClickMs);
+    },
+  };
 }
+
 function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] }) {
   const source = item.thumb
     ? item
     : item.kind === 'model'
       ? items.find((entry) => entry.modelId === item.id && entry.thumb)
       : undefined;
-  return (
-    <button
-      type="button"
-      className="lib-thumb-btn"
-      title={i18n.t('Preview')}
-      aria-label={i18n.t('Preview {{name}}', { name: item.name })}
-      onClick={() => window.LibraryBridge.preview(item)}
-    >
-      {source ? (
-        <img className="lib-thumb" src={thumbUrl(source)} alt="" loading="lazy" draggable={false} />
-      ) : (
-        <span className="lib-thumb empty">{/\.([^.]+)$/.exec(item.name)?.[1]?.toUpperCase() || ''}</span>
-      )}
-    </button>
+  return source ? (
+    <img className="lib-thumb" src={thumbUrl(source)} alt="" loading="lazy" draggable={false} />
+  ) : (
+    <span className="lib-thumb empty">{/\.([^.]+)$/.exec(item.name)?.[1]?.toUpperCase() || ''}</span>
   );
 }
+
+export function FolderRow({
+  name,
+  match,
+  drop,
+  accepts,
+  facts,
+  shared,
+  owner,
+  active,
+  actions,
+  open,
+  details,
+  menu,
+  move,
+}: {
+  name: string;
+  match?: Match | null;
+  // Its path, when files from the computer can go in it, and those of the list.
+  drop?: string;
+  accepts?: string;
+  facts: ReturnType<typeof folderFacts>;
+  shared?: boolean;
+  owner?: string | null;
+  active?: boolean;
+  actions: MenuAction[];
+  open: () => void;
+  details: () => void;
+  menu: (at: MenuAt) => void;
+  move: Move;
+}) {
+  const label = i18n.t('Actions for folder {{name}}', { name }),
+    clicks = useClicks();
+  return (
+    <tr
+      className={classes('lib-folder-row', active && 'lib-active')}
+      data-drop-folder={drop}
+      {...dragSource(accepts === undefined ? undefined : { folder: accepts })}
+      {...dropTarget(accepts, move)}
+      onClick={(event) => {
+        if (control(event)) return;
+        // Enter on the name counts as a click with no pointer.
+        if (compact() || event.detail === 0) open();
+        else clicks.single(event, details);
+      }}
+      onDoubleClick={(event) => {
+        if (control(event)) return;
+        clicks.cancel();
+        open();
+      }}
+      onContextMenu={(event) => {
+        clicks.cancel();
+        event.preventDefault();
+        event.stopPropagation();
+        menu({ x: event.clientX, y: event.clientY, label, actions });
+      }}
+    >
+      <td className="lib-check" />
+      <td className="item lib-item">
+        <div className="lib-row">
+          <span className="lib-thumb lib-folder-icon">
+            <Icon name="folder" />
+          </span>
+          <span className="lib-text">
+            <span className="lib-title">
+              <button type="button" className="lib-name" title={name}>
+                <span>
+                  <Highlight text={name} match={match} />
+                </span>
+              </button>
+              {shared && (
+                <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
+                  <Icon name="people" />
+                </span>
+              )}
+            </span>
+            {owner && <span className="lib-sub">{i18n.t('From {{name}}', { name: owner })}</span>}
+          </span>
+        </div>
+      </td>
+      <td className="lib-made-for">—</td>
+      <td className="nowrap lib-date">{facts.modified ? shortDate(facts.modified) : '—'}</td>
+      <td className="num nowrap lib-size">{facts.count ? bytes(facts.size) : '—'}</td>
+      <td className="actions">
+        <div className="row-actions">
+          <RowMenu label={label} actions={actions} />
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+type Props = {
+  item: LibraryItem;
+  context: FileContext;
+  // The print files listed under this model, and whether they show.
+  prints?: LibraryItem[];
+  expanded?: boolean;
+  toggle?: () => void;
+  child?: boolean;
+  selected?: boolean;
+  select?: () => void;
+  // The one the details are about.
+  active?: boolean;
+  // What dragging this row moves.
+  dragging?: string[];
+  // Names the folder, where files of several are listed.
+  showFolder?: boolean;
+  // What was searched for, marked where it was found.
+  query?: string;
+  tags: Set<string>;
+  toggleTag: (tag: string) => void;
+  menu: (at: MenuAt) => void;
+};
 export function LibraryRow({
   item,
-  items,
+  context,
   prints = [],
   expanded = false,
   toggle,
   child = false,
   selected = false,
   select,
+  active = false,
   dragging,
-  printers,
-  slicer,
-  folder,
+  showFolder = false,
+  query = '',
   tags,
   toggleTag,
-  edit,
-  versions,
-  share,
-  request,
-  send,
-  report,
+  menu,
 }: Props) {
-  const model = item.kind === 'model',
-    [busy, setBusy] = useState(false);
-  const canEdit = !!item.can?.edit,
-    mine = !item.access || item.access === 'owner',
-    canStart = may('print:start'),
-    canSlice = may('library:slice');
-  const compatible = printers.some((entry) => fit(item, entry.id).ok);
-  const printerName = (id?: string) => printers.find((p) => p.id === id)?.name || id || '—';
-  const source = item.modelId && items.find((entry) => entry.id === item.modelId);
-  const blocked = model
-    ? slicer.available
-      ? ''
-      : i18n.t('The slicer service is not running')
-    : compatible
-      ? ''
-      : i18n.t('Not sliced for any of your printers');
-  // With a single printer that is ready there is nothing to choose.
-  const print = async () => {
-    const only = printers.length === 1 ? suggested(item, printers) : undefined;
-    if (!only || !canPrint(item, only)) return send(item);
-    setBusy(true);
-    try {
-      await sendItem(item, only, true);
-      window.PrinterFilesBridge.openPrint(only.id, item.name);
-    } catch (err) {
-      report((err as Error).message, true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const unknownPrinter = !model && !item.printerModel && !item.slicedFor;
-  const start = () => {
-    if (blocked) report(blocked, true);
-    else if (model) window.LibraryBridge.slice(item);
-    else if (!busy) void print();
-  };
-  const remove = async () => {
-    if (
-      !(await askConfirm({
-        message: model
-          ? i18n.t('Delete {{name}} and all its versions? Its sliced print files stay in the library.', {
-              name: item.name,
-            })
-          : i18n.t('Delete {{name}} from the hub library? Copies already on printers stay there.', { name: item.name }),
-        action: i18n.t('Delete'),
-        danger: true,
-      }))
-    )
-      return;
-    try {
-      await api(`/api/library/${encodeURIComponent(item.id)}`, 'DELETE');
-    } catch (err) {
-      report((err as Error).message, true);
-    }
-  };
-  const day = (time: number) =>
-    new Date(time).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' });
-  const outdated = !!source && !!item.modelVersion && item.modelVersion !== source.version;
-  const others = (item.plate || []).slice(1);
-  const replaced = others.filter((part) => {
-    const current = part.modelId && items.find((entry) => entry.id === part.modelId);
-    return current && part.modelVersion && current.version !== part.modelVersion;
-  });
-  const actions: MenuAction[] = [
-    ...(model && window.LibraryBridge?.supportsPreview(item.name)
-      ? [{ label: i18n.t('Preview'), run: () => window.LibraryBridge.preview(item) }]
-      : []),
-    { label: i18n.t('Download'), href: `/api/library/${encodeURIComponent(item.id)}/download` },
-    ...(item.can?.versions && !item.modelId ? [{ label: i18n.t('Versions…'), run: () => versions(item) }] : []),
-    ...(item.can?.share ? [{ label: i18n.t('Share…'), run: () => share(item) }] : []),
-    ...(may('print:submit') ? [{ label: i18n.t('Request print…'), run: () => request(item) }] : []),
-    ...(canEdit
-      ? [
-          { label: i18n.t(mine ? 'Rename, move or tag…' : 'Rename or tag…'), run: () => edit(item) },
-          { label: i18n.t('Delete…'), run: () => void remove(), danger: true },
-        ]
-      : []),
-  ];
-  const info = [
-    !folder && folderName(item),
-    model
-      ? i18n.t('Added {{date}}', {
-          date: day(item.addedAt),
-        })
-      : source && (!child || outdated)
-        ? outdated
-          ? i18n.t('Sliced from version {{number}} of {{name}}, now replaced', {
-              number: item.modelVersion,
-              name: source.name,
-            })
-          : i18n.t('Sliced from {{name}}', { name: source.name })
-        : i18n.t('Added {{date}}', {
-            date: day(item.addedAt),
-          }),
-    item.expiresAt && i18n.t('deleted on {{date}}', { date: day(item.expiresAt) }),
-    !!others.length && i18n.t('On the same plate: {{names}}', { names: others.map((part) => part.name).join(', ') }),
-    ...replaced.map((part) => i18n.t('{{name}} has a newer version', { name: part.name })),
-    !model &&
-      item.copies &&
-      item.copies > 1 &&
-      i18n.t(others.length ? '{{count}} objects' : '{{count}} copies', { count: item.copies }),
-    !model && item.material,
-    !model && item.grams && `${Math.round(item.grams)} g`,
-    !model && item.estimate,
-    !model &&
-      item.bedTemp != null &&
-      (item.bedTemp < 45
-        ? i18n.t('bed only {{temp}}°C ({{plate}}), re-slice', {
-            temp: item.bedTemp,
-            plate: item.bedType || i18n.t('plate'),
-          })
-        : i18n.t('bed {{temp}}°C', { temp: item.bedTemp })),
-    !model && item.sentTo?.length && `On ${item.sentTo.map(printerName).join(', ')}`,
-    unknownPrinter && i18n.t('Target printer unknown, check before printing'),
+  const { mine, allowed, blocked, busy, label, start, preview, actions } = useFileActions(item, context);
+  const clicks = useClicks(),
+    match = findItem(item, query),
+    printer = madeFor(item, prints, context.printers),
+    warnings = fileWarnings(item, context.items),
+    menuLabel = i18n.t('More actions for {{name}}', { name: item.name });
+  const sub = [
+    !mine && item.ownerName && i18n.t('From {{name}}', { name: item.ownerName }),
+    showFolder && folderName(item),
+    item.expiresAt && i18n.t('deleted on {{date}}', { date: shortDate(item.expiresAt) }),
   ]
     .filter(Boolean)
     .join(' · ');
-  const madeFor = model
-    ? [...new Set(prints.map((entry) => printerName(entry.slicedFor)).filter((name) => name !== '—'))].join(', ')
-    : item.printerModel || (item.slicedFor ? printerName(item.slicedFor) : '');
-  const warnings = [
-    unknownPrinter && i18n.t('Target printer unknown, check before printing'),
-    !model &&
-      item.bedTemp != null &&
-      item.bedTemp < 45 &&
-      i18n.t('bed only {{temp}}°C ({{plate}}), re-slice', {
-        temp: item.bedTemp,
-        plate: item.bedType || i18n.t('plate'),
-      }),
-    outdated &&
-      i18n.t('Sliced from version {{number}} of {{name}}, now replaced', {
-        number: item.modelVersion,
-        name: source.name,
-      }),
-    ...replaced.map((part) => i18n.t('{{name}} has a newer version', { name: part.name })),
-  ].filter((text): text is string => !!text);
-  const shortDay = (time: number) =>
-    new Date(time).toLocaleDateString(i18n.language, {
-      month: 'short',
-      day: 'numeric',
-      year: new Date(time).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-    });
-  const job = model
-    ? ''
-    : [
-        item.material,
-        item.grams && `${Math.round(item.grams)} g`,
-        // Seconds don't matter next to hours or minutes.
-        item.estimate?.replace(/([dhm])\s*\d+s$/, '$1'),
-      ]
-        .filter(Boolean)
-        .join(' · ');
-  const where = [
-    !folder && folderName(item),
-    item.expiresAt ? i18n.t('deleted on {{date}}', { date: shortDay(item.expiresAt) }) : shortDay(item.addedAt),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const owner = !mine && item.ownerName && <>{i18n.t('From {{name}}', { name: item.ownerName })} · </>;
   const version = `v${item.version}`,
     versionTitle = i18n.t('Version {{number}}', { number: item.version });
   return (
     <tr
-      className={[child && 'lib-child', selected && 'lib-selected'].filter(Boolean).join(' ') || undefined}
-      draggable={canEdit && mine}
-      onDragStart={(event) => {
-        event.dataTransfer.setData('application/x-lib-item', JSON.stringify(dragging || [item.id]));
-        event.dataTransfer.effectAllowed = 'move';
+      className={classes(child && 'lib-child', selected && 'lib-selected', active && 'lib-active')}
+      {...dragSource(item.can?.edit && mine ? { ids: dragging || [item.id] } : undefined)}
+      onClick={(event) => {
+        if (control(event)) return;
+        if ((event.metaKey || event.ctrlKey) && select) select();
+        else clicks.single(event, () => context.details(item));
+      }}
+      onDoubleClick={(event) => {
+        if (control(event) || event.metaKey || event.ctrlKey) return;
+        clicks.cancel();
+        preview();
+      }}
+      onContextMenu={(event) => {
+        clicks.cancel();
+        event.preventDefault();
+        event.stopPropagation();
+        menu({ x: event.clientX, y: event.clientY, label: menuLabel, actions });
       }}
     >
       <td className="lib-check">
@@ -286,30 +241,16 @@ export function LibraryRow({
           />
         )}
       </td>
-      <td
-        className="item lib-item"
-        title={[
-          item.name,
-          sliceSummary(item),
-          item.slicer && i18n.t('Sliced with {{name}}', { name: item.slicer }),
-          item.material,
-          item.estimate && i18n.t('Est. {{time}}', { time: item.estimate }),
-        ]
-          .filter(Boolean)
-          .join('\n')}
-      >
+      <td className="item lib-item">
         <div className="lib-row">
-          <Thumbnail item={item} items={items} />
+          <Thumbnail item={item} items={context.items} />
           <span className="lib-text">
             <span className="lib-title">
-              <button
-                type="button"
-                className="lib-name lib-name-btn"
-                disabled={model ? !canSlice : !canStart}
-                title={model ? i18n.t('Slice this model') : i18n.t('Print this file')}
-                onClick={start}
-              >
-                <span>{breakable(item.name)}</span>
+              <KindIcon kind={item.kind} />
+              <button type="button" className="lib-name" title={item.name}>
+                <span>
+                  <Highlight text={item.name} match={match} show={breakable} />
+                </span>
               </button>
               {(item.version || 1) > 1 &&
                 (item.can?.versions && !item.modelId ? (
@@ -318,7 +259,7 @@ export function LibraryRow({
                     className="lib-mark"
                     title={versionTitle}
                     aria-label={versionTitle}
-                    onClick={() => versions(item)}
+                    onClick={() => context.versions(item)}
                   >
                     {version}
                   </button>
@@ -333,50 +274,41 @@ export function LibraryRow({
                 </span>
               )}
             </span>
-            <span className="lib-sub lib-full">
-              {owner}
-              {info}
-            </span>
-            {job && (
-              <span className="lib-sub lib-brief">
-                {job}
-                {madeFor && <span className="lib-narrow"> · {madeFor}</span>}
+            {sub && (
+              <span className="lib-sub">
+                <Highlight text={sub} match={match} />
               </span>
             )}
-            <span className="lib-sub lib-brief">
-              {owner}
-              {where}
-            </span>
             <span className="lib-row-tags">
               {!!prints.length && toggle && (
                 <button type="button" className="lib-expand" aria-expanded={expanded} onClick={toggle}>
                   <span aria-hidden="true">▸</span> {i18n.t('{{count}} print files', { count: prints.length })}
                 </button>
               )}
-              {item.colors &&
-                item.colors.length > 1 &&
-                item.colors.map((color) => (
-                  <span
-                    key={color.index}
-                    className="swatch lib-dot"
-                    title={`Color ${color.index + 1} · ${color.material}${color.grams ? ` · ${Math.round(color.grams)} g` : ''}`}
-                    style={{ background: color.color }}
-                  />
-                ))}
-              {(item.tags || []).map((tag) => (
-                <Tag
-                  key={tag.toLowerCase()}
-                  tag={tag}
-                  selected={tags.has(tag.toLowerCase())}
-                  toggle={() => toggleTag(tag)}
-                />
-              ))}
+              {(item.tags || []).map((tag) => {
+                const on = tags.has(tag.toLowerCase());
+                return (
+                  <button
+                    key={tag.toLowerCase()}
+                    type="button"
+                    className={`lib-tag${on ? ' on' : ''}`}
+                    aria-pressed={on}
+                    title={i18n.t(on ? 'Stop filtering by {{tag}}' : 'Show files tagged {{tag}}', { tag })}
+                    onClick={() => toggleTag(tag)}
+                  >
+                    <Highlight text={tag} match={match} />
+                  </button>
+                );
+              })}
             </span>
           </span>
         </div>
       </td>
-      <td className="lib-made-for" title={madeFor}>
-        {madeFor || '—'}
+      <td className="lib-made-for" title={printer}>
+        {printer ? <Highlight text={printer} match={match} /> : '—'}
+      </td>
+      <td className="nowrap lib-date" title={fullDate(modified(item))}>
+        {shortDate(modified(item))}
       </td>
       <td className="num nowrap lib-size">{bytes(item.size)}</td>
       <td className="actions">
@@ -390,16 +322,19 @@ export function LibraryRow({
               {() => warnings.map((text) => <p key={text}>{text}</p>)}
             </Popover>
           )}
-          {(model ? canSlice : canStart) && (
-            <Button size="small" variant="primary" disabled={!!blocked || busy} title={blocked} onClick={start}>
-              {model ? i18n.t('Slice…') : i18n.t('Print…')}
+          {allowed && (
+            <Button
+              className="lib-start"
+              size="small"
+              variant="primary"
+              disabled={!!blocked || busy}
+              title={blocked}
+              onClick={start}
+            >
+              {label}
             </Button>
           )}
-          <RowMenu
-            label={i18n.t('More actions for {{name}}', { name: item.name })}
-            actions={actions}
-            note={[info, madeFor, bytes(item.size)].filter(Boolean).join(' · ')}
-          />
+          <RowMenu label={menuLabel} actions={actions} />
         </div>
       </td>
     </tr>

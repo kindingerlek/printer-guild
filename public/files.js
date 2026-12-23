@@ -103,6 +103,7 @@ const Files = (() => {
   async function refreshSlicer() {
     if (!window.HubCan?.('library:view')) return;
     try { slicer = await api('/api/slicer'); } catch { slicer = { available: false, printers: [] }; }
+    window.HubChrome?.update({ slicer });
     window.dispatchEvent(new Event('hub:library'));
   }
 

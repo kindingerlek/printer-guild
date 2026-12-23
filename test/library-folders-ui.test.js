@@ -17,7 +17,7 @@ const ui = new Module(path.join(__dirname, 'library-folders-ui.cjs'), module);
 ui.filename = path.join(__dirname, 'library-folders-ui.cjs');
 ui.paths = module.paths;
 ui._compile(output.outputFiles[0].text, ui.filename);
-const { renderSidebar, renderLibraryRow, moveWarning, folderWarning, selectItems, spaceText } = ui.exports;
+const { renderSidebar, renderLibraryRow, moveWarning, folderWarning, selectItems, spaceText, renderStorage } = ui.exports;
 
 const info = {
   mine: [
@@ -85,4 +85,21 @@ test('space says what is used, left or over, also at zero', () => {
   assert.equal(spaceText({ used: 20 * MB, quota: 20 * MB }), '20 MB of 20 MB used, 0 KB available');
   assert.equal(spaceText({ used: 15 * MB, quota: 40 * MB }), '15 MB of 40 MB used, 25 MB available');
   assert.equal(spaceText({ used: 50 * MB, quota: 20 * MB }), '50 MB of 20 MB used, 30 MB over the limit');
+});
+
+test('storage splits files, older versions and what is free', () => {
+  const MB = 1024 * 1024;
+  const widths = (html) => [...html.matchAll(/lib-space-(\w+)" style="width:([\d.]+)%/g)].map((m) => [m[1], Number(m[2])]);
+  const limited = renderStorage({ space: { used: 40 * MB, older: 10 * MB, quota: 100 * MB }, disk: 5000 * MB });
+  assert.deepEqual(widths(limited), [['files', 30], ['older', 10]]);
+  for (const text of ['40 MB of 100 MB used', 'Files <strong>30 MB', 'Older versions <strong>10 MB', 'Free <strong>60 MB']) assert.ok(limited.includes(text), text);
+  // Without a limit it's the disk that runs out, and with one the disk can be first.
+  const free = renderStorage({ space: { used: 25 * MB, older: 0, quota: null }, disk: 75 * MB });
+  assert.deepEqual(widths(free), [['files', 25]]);
+  assert.match(free, /Free <strong>75 MB/);
+  assert.match(renderStorage({ space: { used: 40 * MB, older: 0, quota: 100 * MB }, disk: 20 * MB }), /Free <strong>20 MB/);
+  const over = renderStorage({ space: { used: 50 * MB, older: 25 * MB, quota: 20 * MB }, disk: 75 * MB });
+  assert.deepEqual(widths(over), [['files', 50], ['older', 50]]);
+  assert.match(over, /30 MB over the limit[\s\S]*Your library is full/);
+  assert.doesNotMatch(renderStorage({ space: { used: 0, older: 0, quota: null }, disk: null }), /Free|NaN|Infinity/);
 });
