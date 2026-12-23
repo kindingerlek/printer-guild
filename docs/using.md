@@ -107,8 +107,8 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 
 ## Files: library, uploads and starting prints
 
-- **Library tab:** drop `.gcode`, `.gx`, `.3mf` or `.bgcode` files (up to 512 MB)
-  to store them on the hub, in `data/library/` (the `printer-hub-data` volume in
+- **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
+  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-hub-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
   each file was sliced for, and suggests a matching printer. **Send** copies the
   file to a printer. **Print…** sends it if needed, then opens the print dialog.
@@ -118,16 +118,30 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   up to 150 MB, and with the 3D preview in your browser for STL, OBJ and 3MF models
   up to 100 MB. A STEP model uses the picture of its latest slice. Anything else
   shows its file type.
-- **Clicking a file:** the picture opens a preview, and the name starts the job:
-  **Print…** for a print file, **Slice…** for a model.
-- **Rename, tag and move:** the ✎ button on a file changes its name, folder and
-  tags. The extension stays. A printer keeps any copy it already has under the
+- **Models and print files:** a cube before the name marks a model to slice, and a
+  nozzle a file ready to print.
+- **Clicking a file:** one click shows its details beside the list, and two open a
+  preview. **Print…** or **Slice…** shows on the row you point at. A right click, or
+  **⋯**, has everything you can do with it. On a phone, one tap shows a file's
+  details, with those buttons, or opens a folder.
+- **Sort:** click a column title, and again to reverse the order. Folders stay on
+  top.
+- **Details:** what the slicer and the hub know about a file, or what a folder
+  holds. **Activity** lists what happened to it: versions, slices, prints, sends,
+  renames, moves, tags and sharing. It's there for your own files and folders and
+  for files you collaborate on. The ⓘ button shows or hides the details.
+  They close when you go to another folder. The pin keeps them open and follows what
+  you open; the padlock keeps them on the file or folder they show.
+- **Rename, tag and move:** **Rename, move or tag…** changes a file's name, folder
+  and tags. The extension stays. A printer keeps any copy it already has under the
   old name, and the next **Send** or **Print…** uploads the new name. Prints
   already running or logged keep working, and past job log entries keep the old
   name, so **By item** lists the new name separately.
-- **Folders:** the list beside the table. **New** makes a folder inside the one
-  you're viewing, and new uploads go into the one you're viewing. Drag a file
-  onto a folder to move it. A folder shows the files in its subfolders too.
+- **Folders:** listed before the files, and beside the table. The arrow next to
+  **New** makes a folder inside the one you're viewing or uploads one from your
+  computer with its subfolders; new uploads go into the one you're viewing. Drag a
+  file or a folder onto another folder, in the list or beside it, to move it; holding it
+  over a closed one beside the list opens that. On **My files** it goes to the top level. Searching or filtering by tag looks in subfolders too.
   Removing a folder never deletes files: they move up a level. Files sliced from
   a model start in the model's folder with its tags. Folders go 5 levels deep.
 - **Share a folder:** choose **Share folder…** in its menu and pick who gets
@@ -139,7 +153,8 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
     hub warns you when a move changes who can open the file.
   - A renamed or moved folder stays shared. If it joins a folder that already
     exists, that folder's sharing counts. Removing a folder ends its sharing.
-- **Space:** the page shows what your library takes up. An admin can set a
+- **Space:** **Storage**, below the folders, shows what your library takes up: files,
+  their older versions, and what is free of your limit or, without one, of the disk. An admin can set a
   **Library limit** per user under **Settings → Users**. It counts all files the
   person owns, with older versions and sliced G-code, including versions added by
   others. Copies kept by print requests and timelapses don't count. When the
@@ -147,6 +162,9 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   frees space, as does the cleanup of replaced versions.
 - **Tags:** click a tag to show only files that have it, and click more to narrow
   it down. Search also finds tags and folder names.
+- **Search:** ignores accents, forgives a typo or two (`braket`) and takes
+  abbreviations (`brkt`) in words of four letters or more. What it found is marked,
+  and files with the words as you typed them come first.
 - **Start print… → Upload from computer:** uploads straight to that printer
   and keeps a copy in the library. With **Print after upload** on, the print
   dialog opens right after.
@@ -172,7 +190,7 @@ printer must be idle to receive files.
 
 ## Models and slicing
 
-- **Library → Models:** drop `.stl`, `.obj`, `.step`/`.stp`, `.amf` or a
+- **Library → Models:** upload `.stl`, `.obj`, `.step`/`.stp`, `.amf` or a
   `.3mf` project. A `.3mf` that already contains sliced plates goes to Print
   files instead. STL, OBJ and 3MF models get a 3D **Preview** with dimensions.
 - **Slice…** runs [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
@@ -186,6 +204,9 @@ printer must be idle to receive files.
     properly.
   - STEP files are meshed to STL first with OpenCASCADE (`slicer/step2stl.cpp`,
     same tolerances as Orca's desktop app), since Orca's CLI can't read STEP.
+
+  Slicing can take minutes: **Continue in the background** closes the window, and
+  a message says when the file is in the library.
 
   **Basics** has copies on the plate (they're auto-arranged), infill, walls,
   supports (off, normal or tree), brim and auto-orient. **Also on this plate**

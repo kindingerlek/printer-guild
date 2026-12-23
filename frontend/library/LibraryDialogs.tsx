@@ -5,7 +5,6 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { folderWarning, moveWarning, noInfo } from './folders';
 import type { LibraryInfo } from './folders';
-import { noFolder } from './types';
 import type { LibraryItem } from './types';
 
 // As the server reads it: "Magnets / Oval" is "Magnets/Oval".
@@ -158,6 +157,7 @@ export function FolderDialog({
   info = noInfo,
   close,
   saved,
+  renaming,
 }: {
   existing: string | null;
   folder: string;
@@ -166,10 +166,12 @@ export function FolderDialog({
   info?: LibraryInfo;
   close: () => void;
   saved: (folder: string) => void;
+  // Told before the request, as the page can get the new list before the answer.
+  renaming?: (from: string, to: string) => void;
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const parent = existing ? existing.split('/').slice(0, -1).join('/') : folder === noFolder ? '' : folder;
+  const parent = existing ? existing.split('/').slice(0, -1).join('/') : folder;
   const [name, setName] = useState(existing?.split('/').pop() || '');
   const warning =
     existing && name.trim() ? folderWarning(info, folders, items, existing, tidy([parent, name].join('/'))) : '';
@@ -186,6 +188,7 @@ export function FolderDialog({
             const path = [parent, name].filter(Boolean).join('/');
             setBusy(true);
             setError('');
+            if (existing) renaming?.(existing, tidy(path));
             try {
               const result = await api<{ folder: string }>(
                 '/api/library/folders',

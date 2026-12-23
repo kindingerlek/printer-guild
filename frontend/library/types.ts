@@ -1,3 +1,4 @@
+import { fuzzyMatch } from './fuzzy';
 import type { UploadProgressState } from '../components/UploadProgress';
 import type { Grants, LibraryInfo } from './folders';
 export const extensions = '.gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf';
@@ -100,7 +101,6 @@ export const inScope = (item: LibraryItem, scope: LibraryScope) =>
       : item.access === 'use' || item.access === 'edit';
 export const thumbUrl = (item: Pick<LibraryItem, 'id' | 'version'>) =>
   `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}`;
-export const noFolder = '\0';
 // Folders shared by others go by the id of the shared folder instead of a name.
 export const folderOf = (item: LibraryItem) =>
   item.folder || (item.sharedFolder ? [item.sharedFolder.id, item.sharedFolder.path].filter(Boolean).join('/') : '');
@@ -142,16 +142,16 @@ export function sliceSummary(item: LibraryItem) {
     .filter(Boolean)
     .join(', ');
 }
+// How a file matches a search, or null.
+export const findItem = (item: LibraryItem, query: string) =>
+  fuzzyMatch([item.name, item.printerModel, folderName(item), item.ownerName, ...(item.tags || [])], query);
 export function selectItems(items: LibraryItem[], folder: string, tags: Set<string>, query: string) {
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
   return items.filter(
     (item) =>
-      (!folder || (folder === noFolder ? !item.folder : within(item, folder))) &&
+      (!folder || within(item, folder)) &&
       [...tags].every((tag) => (item.tags || []).some((value) => value.toLowerCase() === tag)) &&
-      (!q ||
-        [item.name, item.printerModel, folderName(item), item.ownerName, ...(item.tags || [])].some((value) =>
-          (value || '').toLowerCase().includes(q)
-        ))
+      (!q || !!findItem(item, q))
   );
 }
 
@@ -165,9 +165,13 @@ export function groupItems(
   folder: string,
   tags: Set<string>,
   query: string,
-  kind: LibraryKind
+  kind: LibraryKind,
+  // Only what is right in the folder, not in those inside it.
+  direct = false
 ): LibraryGroup[] {
-  const inFolder = selectItems(items, folder, new Set(), ''),
+  const inFolder = direct
+      ? items.filter((item) => folderOf(item) === folder)
+      : selectItems(items, folder, new Set(), ''),
     matched = new Set(selectItems(items, folder, tags, query)),
     models = new Set(inFolder.filter(isModel).map((item) => item.id)),
     sliced = new Map<string, LibraryItem[]>();
@@ -188,29 +192,40 @@ export function groupItems(
   return groups;
 }
 
-export type LibrarySort = { by: 'date' | 'name' | 'size' | 'time'; desc: boolean };
-// "1d 2h 5m" in seconds, or null.
-export function duration(value?: string) {
-  const units: Record<string, number> = { d: 86400, h: 3600, m: 60, s: 1 };
-  const parts = [...(value || '').matchAll(/(\d+)\s*([dhms])/gi)];
-  return parts.length ? parts.reduce((sum, part) => sum + Number(part[1]) * units[part[2].toLowerCase()], 0) : null;
-}
-export function sortGroups(groups: LibraryGroup[], sort: LibrarySort): LibraryGroup[] {
+export const sortKeys = ['date', 'name', 'printer', 'size'] as const;
+// Files with every word as typed go before those that only come close.
+export const exactFirst = (groups: LibraryGroup[], query: string) => {
+  if (!query.trim()) return groups;
+  const close = ({ item, prints, forced }: LibraryGroup) =>
+    !(forced ? prints : [item]).some((entry) => findItem(entry, query)?.exact);
+  return [...groups].sort((a, b) => Number(close(a)) - Number(close(b)));
+};
+
+export type LibrarySort = { by: (typeof sortKeys)[number]; desc: boolean };
+// Words start at A, the rest with the latest or largest.
+export const sortedBy = (by: LibrarySort['by']): LibrarySort => ({ by, desc: by !== 'name' && by !== 'printer' });
+export function sortGroups(
+  groups: LibraryGroup[],
+  sort: LibrarySort,
+  // The printer a row names, '' for none.
+  printerOf: (group: LibraryGroup) => string = () => ''
+): LibraryGroup[] {
   const value = ({ item, prints }: LibraryGroup) => {
     if (sort.by === 'size') return item.size || 0;
-    if (sort.by === 'date') return Math.max(...[item, ...prints].map((entry) => entry.versionAt || entry.addedAt));
-    const times = [item, ...prints].map((entry) => duration(entry.estimate)).filter((time) => time !== null);
-    return times.length ? Math.max(...times) : null;
+    return Math.max(...[item, ...prints].map((entry) => entry.versionAt || entry.addedAt));
   };
   const direction = sort.desc ? -1 : 1;
   const compare = (a: LibraryGroup, b: LibraryGroup) => {
-    if (sort.by !== 'name') {
-      const x = value(a),
-        y = value(b);
-      // What has no print time goes last either way.
-      if (x === null || y === null) {
-        if (x !== y) return x === null ? 1 : -1;
-      } else if (x !== y) return (x - y) * direction;
+    if (sort.by === 'printer') {
+      const x = printerOf(a),
+        y = printerOf(b);
+      // What has no printer goes last either way.
+      if (!x !== !y) return x ? -1 : 1;
+      const order = x.localeCompare(y, undefined, { sensitivity: 'base', numeric: true });
+      if (order) return order * direction;
+    } else if (sort.by !== 'name') {
+      const order = value(a) - value(b);
+      if (order) return order * direction;
     }
     const names = a.item.name.localeCompare(b.item.name, undefined, { sensitivity: 'base', numeric: true });
     return sort.by === 'name' ? names * direction : names;

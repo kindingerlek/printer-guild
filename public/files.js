@@ -9,23 +9,30 @@ const Files = (() => {
   const printerName = (id) => cards.get(id)?.state.name || id;
 
   // Raw-body upload with progress (XHR, since fetch has no upload progress).
+  // The status bar follows every upload, also after leaving the page it's on.
+  let uploads = 0;
   function upload(url, file, onProgress) {
+    const id = ++uploads;
+    const report = (progress) => {
+      window.dispatchEvent(new CustomEvent('hub:upload', { detail: { id, name: file.name, percent: progress ? progress.percent : null } }));
+      onProgress?.(progress);
+    };
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      onProgress?.({ percent: 0, message: t('Uploading {{file}}…', { file: file.name }) });
+      report({ percent: 0, message: t('Uploading {{file}}…', { file: file.name }) });
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable) return;
         const percent = Math.round((e.loaded / e.total) * 100);
-        onProgress?.({ percent, message: percent < 100 ? t('Uploading {{file}}… {{percent}}%', { file: file.name, percent }) : t('Sending {{file}} on…', { file: file.name }) });
+        report({ percent, message: percent < 100 ? t('Uploading {{file}}… {{percent}}%', { file: file.name, percent }) : t('Sending {{file}} on…', { file: file.name }) });
       };
       xhr.onload = () => {
-        onProgress?.(null);
+        report(null);
         let body = {};
         try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
         if (xhr.status >= 200 && xhr.status < 300) resolve(body);
         else reject(new Error(body.error ? t(body.error) : t('Upload failed ({{status}})', { status: xhr.status })));
       };
-      xhr.onerror = () => { onProgress?.(null); reject(new Error(t('Upload failed: network error'))); };
+      xhr.onerror = () => { report(null); reject(new Error(t('Upload failed: network error'))); };
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       xhr.send(file);
@@ -103,6 +110,7 @@ const Files = (() => {
   async function refreshSlicer() {
     if (!window.HubCan?.('library:view')) return;
     try { slicer = await api('/api/slicer'); } catch { slicer = { available: false, printers: [] }; }
+    window.HubChrome?.update({ slicer });
     window.dispatchEvent(new Event('hub:library'));
   }
 

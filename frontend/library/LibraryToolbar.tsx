@@ -1,7 +1,9 @@
 import i18n from '../i18n';
-import { Button } from '../components/Button';
+import type { ReactNode } from 'react';
+import { Select } from '../components/Select';
+import { Icon } from './LibrarySidebar';
 import { Popover } from './RowMenu';
-import type { LibraryKind, LibrarySort } from './types';
+import type { LibraryKind } from './types';
 
 export function LibraryToolbar({
   query,
@@ -11,8 +13,7 @@ export function LibraryToolbar({
   tagNames,
   tags,
   toggleTag,
-  sort,
-  setSort,
+  children,
 }: {
   query: string;
   setQuery: (value: string) => void;
@@ -21,8 +22,8 @@ export function LibraryToolbar({
   tagNames: string[];
   tags: Set<string>;
   toggleTag: (tag: string) => void;
-  sort: LibrarySort;
-  setSort: (value: LibrarySort) => void;
+  // Shown after the filters.
+  children?: ReactNode;
 }) {
   const active = tagNames.filter((tag) => tags.has(tag.toLowerCase()));
   return (
@@ -35,15 +36,17 @@ export function LibraryToolbar({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <select
-          aria-label={i18n.t('Type')}
+        <Select<LibraryKind>
+          label={i18n.t('Type')}
           value={kind}
-          onChange={(event) => setKind(event.target.value as LibraryKind)}
-        >
-          <option value="all">{i18n.t('All types')}</option>
-          <option value="model">{i18n.t('Models')}</option>
-          <option value="print">{i18n.t('Print files')}</option>
-        </select>
+          pick={setKind}
+          active={kind !== 'all'}
+          options={[
+            { id: 'all', text: i18n.t('All types'), icon: <Icon name="file" /> },
+            { id: 'model', text: i18n.t('Models'), icon: <Icon name="model" /> },
+            { id: 'print', text: i18n.t('Print files'), icon: <Icon name="print" /> },
+          ]}
+        />
         {!!tagNames.length && (
           <Popover
             className="btn"
@@ -60,29 +63,7 @@ export function LibraryToolbar({
             }
           </Popover>
         )}
-        <span className="lib-sort">
-          <select
-            aria-label={i18n.t('Sort by')}
-            value={sort.by}
-            onChange={(event) => {
-              const by = event.target.value as LibrarySort['by'];
-              setSort({ by, desc: by !== 'name' });
-            }}
-          >
-            <option value="date">{i18n.t('Date')}</option>
-            <option value="name">{i18n.t('Name')}</option>
-            <option value="size">{i18n.t('Size')}</option>
-            <option value="time">{i18n.t('Print time')}</option>
-          </select>
-          <Button
-            className="icon"
-            title={i18n.t(sort.desc ? 'Descending' : 'Ascending')}
-            aria-label={i18n.t(sort.desc ? 'Descending, reverse the order' : 'Ascending, reverse the order')}
-            onClick={() => setSort({ ...sort, desc: !sort.desc })}
-          >
-            {sort.desc ? '↓' : '↑'}
-          </Button>
-        </span>
+        {children}
       </div>
       {!!active.length && (
         <div className="lib-active-tags">

@@ -342,7 +342,7 @@ test('past print dialog offers the original fields and simulated printer', () =>
 });
 
 test('library filters nested folders, tags and search without mixing unfiled items', () => {
-  const { selectItems, noFolder, sliceSummary } = componentModule.exports;
+  const { selectItems, sliceSummary } = componentModule.exports;
   const files = [
     { id: 'a', name: 'bracket.stl', folder: 'Parts/Brackets', tags: ['PLA', 'Gift'] },
     { id: 'b', name: 'case.stl', folder: 'Parts', tags: ['PETG'] },
@@ -351,10 +351,6 @@ test('library filters nested folders, tags and search without mixing unfiled ite
   assert.deepEqual(
     selectItems(files, 'Parts', new Set(['pla']), 'bracket').map((item) => item.id),
     ['a']
-  );
-  assert.deepEqual(
-    selectItems(files, noFolder, new Set(), '').map((item) => item.id),
-    ['c']
   );
   assert.match(
     sliceSummary({ sliceSettings: { process: 'Fine @ Printer', options: { infill: 15, brim: true } } }),
@@ -489,10 +485,10 @@ test('slicing dialog presents basic and advanced settings for simulated printer'
   }
 });
 
-test('React header reflects role, connection, and selected section', () => {
+test('React header reflects role and selected section', () => {
   const admin = componentModule.exports.renderHeader('admin', 'settings');
   assert.match(admin, /class="menu-trigger" href="#settings" aria-current="true"/);
-  assert.match(admin, /class="conn live"/);
+  assert.doesNotMatch(admin, /class="(conn|summary)/); // in the status bar
   assert.match(admin, /alex/);
   const member = componentModule.exports.renderHeader('member', 'printers');
   assert.doesNotMatch(member, /href="#settings"/);
@@ -1020,7 +1016,7 @@ test('library row offers only what the user may do with that file', () => {
 });
 
 test('library shows print files under their model, sorted and filtered', () => {
-  const { groupItems, sortGroups, duration } = componentModule.exports;
+  const { groupItems, sortGroups } = componentModule.exports;
   const files = [
     { id: 'm', name: 'box.stl', kind: 'model', folder: 'A', addedAt: 1, size: 5 },
     { id: 'p', name: 'box_plate.gcode', kind: 'print', modelId: 'm', folder: 'B', tags: ['PETG'], addedAt: 9, estimate: '1h 5m' },
@@ -1033,6 +1029,9 @@ test('library shows print files under their model, sorted and filtered', () => {
   assert.deepEqual(list('', none, '', 'all'), [['m', 'pq', false], ['l', '', false]]);
   // Browsing a folder that holds only the print file still finds it.
   assert.deepEqual(list('B', none, '', 'all'), [['p', '', false]]);
+  // Without a search only what is right in the folder is listed.
+  assert.deepEqual(list('', none, '', 'all', true), [['l', '', false]]);
+  assert.deepEqual(list('A', none, '', 'all', true), [['m', 'pq', false]]);
   // A match among the print files brings their model, with only what matches.
   assert.deepEqual(list('', new Set(['petg']), '', 'all'), [['m', 'p', true]]);
   assert.deepEqual(list('', none, '', 'model'), [['m', 'pq', false]]);
@@ -1042,10 +1041,12 @@ test('library shows print files under their model, sorted and filtered', () => {
   assert.equal(order('date', true)[0].item.id, 'm');
   assert.equal(order('size', true)[0].item.id, 'l');
   assert.equal(order('name', true)[0].item.id, 'l');
-  // No print time goes last in both directions.
-  for (const desc of [true, false]) assert.equal(order('time', desc)[1].item.id, 'l');
-  assert.equal(duration('1d 2h 5m'), 93900);
-  assert.equal(duration('unknown'), null);
+  // So does no printer, also among the print files of a model.
+  const printerOf = ({ item }) => ({ m: 'Kobra', q: 'Kobra' })[item.id] || '';
+  for (const desc of [true, false]) {
+    const sorted = sortGroups(groupItems(files, '', none, '', 'all'), { by: 'printer', desc }, printerOf);
+    assert.deepEqual([sorted.map(({ item }) => item.id), sorted[0].prints.map((p) => p.id)], [['m', 'l'], ['q', 'p']]);
+  }
 });
 
 test('library sidebar marks one place and counts every kind of file', () => {
@@ -1562,4 +1563,157 @@ test('spool selection and adjustment format fractional weights', () => {
   const { renderSpoolWeightOptions, renderRollAdjustment } = componentModule.exports;
   assert.match(renderSpoolWeightOptions(), /216\.1 g/);
   assert.match(renderRollAdjustment(), /estimated 216\.1 g left of 1,000 g/);
+});
+
+test('the details of a file hold what its row leaves out', () => {
+  const { renderFileDetails, renderLibraryRow } = componentModule.exports;
+  const can = { edit: true, share: true, versions: true, addVersion: true };
+  const file = { id: 'p', name: 'part.gcode', kind: 'print', folder: 'Work/Sub', addedAt: 1, size: 2048, material: 'PETG', estimate: '1h 5m', bedTemp: 40, can };
+  const html = signedIn('operator', () => renderFileDetails(file));
+  for (const text of ['Work/Sub', 'PETG', '1h 5m', '2 KB', 'Activity', 'Print file']) assert.ok(html.includes(text), text);
+  assert.match(html, /re-slice/);
+  const row = signedIn('operator', () => renderLibraryRow(file));
+  assert.doesNotMatch(row, /PETG|1h 5m/);
+  assert.match(row, /re-slice/, 'what to check before printing stays in the row');
+  assert.match(row, /lib-start/);
+  // Its history is for those who work on it.
+  const theirs = signedIn('operator', () => renderFileDetails({ ...file, access: 'use', can: { edit: false, share: false, versions: false, addVersion: false } }));
+  assert.doesNotMatch(theirs, /Activity/);
+});
+
+test('the New button uploads, and only makes folders for those who can only do that', () => {
+  const { renderNewButton } = componentModule.exports;
+  const both = renderNewButton(true, ['Upload files', 'Upload folder', 'New folder']);
+  assert.match(both, /<\/span> New<\/button>/);
+  assert.match(both, /More ways to add[\s\S]*New folder/);
+  assert.match(renderNewButton(false, ['New folder']), /^<button[^>]*>New folder<\/button>$/);
+  assert.equal(renderNewButton(false, []), '');
+});
+
+test('uploaded folders keep their structure, as deep as the library goes', () => {
+  const { uploadFolder, accepted } = componentModule.exports;
+  assert.equal(uploadFolder('', ''), '');
+  assert.equal(uploadFolder('Work', 'Parts/Small'), 'Work/Parts/Small');
+  assert.equal(uploadFolder('a/b', 'c/d/e/f'), 'a/b/c/d/e');
+  assert.ok(accepted('Box.STL') && accepted('a.gcode.3mf'));
+  assert.ok(!accepted('.DS_Store') && !accepted('notes.txt'));
+});
+
+test('every kind of library activity has words in both languages', () => {
+  const { activityText, renderLibraryActivity, testI18n } = componentModule.exports;
+  const actions = ['added', 'sliced', 'sliced-to', 'version', 'restored', 'printed', 'sent', 'renamed', 'moved', 'tagged', 'shared', 'deleted',
+    'folder-created', 'folder-renamed', 'folder-shared', 'folder-removed'];
+  const event = { at: 1, by: 'ana', name: 'a.stl', folder: 'Work', from: 'x', to: 'y', version: 2, printer: 'Sim', tags: ['PLA'] };
+  const before = testI18n.language;
+  const words = {};
+  try {
+    for (const language of ['en', 'pt-BR']) {
+      testI18n.changeLanguage(language);
+      words[language] = actions.map((action) => activityText({ ...event, action }));
+    }
+  } finally {
+    testI18n.changeLanguage(before);
+  }
+  actions.forEach((action, i) => {
+    assert.notEqual(words.en[i], action);
+    assert.notEqual(words.en[i], words['pt-BR'][i]);
+    assert.doesNotMatch(words.en[i], /\{\{/);
+  });
+  assert.match(renderLibraryActivity([{ ...event, action: 'moved', from: '', to: 'Work' }]), /Moved a\.stl from My files to Work[\s\S]*ana/);
+});
+
+test('library search forgives typos, accents and abbreviations, and marks what it found', () => {
+  const { fuzzyMatch, renderLibraryRow, exactFirst, groupItems } = componentModule.exports;
+  // The marked parts, or null when nothing is found.
+  const found = (text, query) => {
+    const match = fuzzyMatch([text], query);
+    return match && match.ranges(text).map(([from, to]) => text.slice(from, to));
+  };
+  assert.deepEqual(found('Wall_Bracket.stl', 'BRACK'), ['Brack']);
+  assert.deepEqual(found('Peça São João.stl', 'peca joao'), ['Peça', 'João']);
+  assert.deepEqual(found('Pec\u0327a.stl', 'peca'), ['Pec\u0327a']);
+  assert.deepEqual(found('wall_bracket.stl', 'braket'), ['bracket']);
+  assert.deepEqual(found('wall_bracket.stl', 'barcket'), ['bracket']);
+  assert.deepEqual(found('rootPart.stl', 'patr'), ['Part']);
+  assert.deepEqual(found('wall_bracket.stl', 'brkt').join(''), 'brkt');
+  assert.deepEqual(found('wall_bracket.stl', 'stl wall'), ['wall', 'stl']);
+  for (const [text, query] of [['wall_bracket.stl', 'wall vase'], ['cart.stl', 'part'], ['plan 2023.stl', '2024'], ['box.stl', 'bax'], ['a.stl', ' ']])
+    assert.equal(found(text, query), null, query);
+  // Each word may be in another text; one found as typed isn't guessed at elsewhere.
+  const both = fuzzyMatch(['petl.stl', 'PETG'], 'petg');
+  assert.ok(both.exact);
+  assert.deepEqual(both.ranges('petl.stl'), []);
+
+  const files = ['braket.stl', 'bracket.stl', 'vase.stl'].map((name, i) => ({ id: name, name, kind: 'model', addedAt: i }));
+  const list = (query) => exactFirst(groupItems(files, '', new Set(), query, 'all'), query).map(({ item }) => item.name);
+  assert.deepEqual(list('bracket'), ['bracket.stl', 'braket.stl']);
+  assert.deepEqual(list('braket'), ['braket.stl', 'bracket.stl']);
+  const html = signedIn('operator', () => renderLibraryRow({ name: 'wall_<b>.gcode', tags: ['PETG'] }, { query: 'wall petg' }));
+  assert.match(html, /<mark class="lib-found">wall<\/mark>/);
+  assert.match(html, /<mark class="lib-found">PETG<\/mark>/);
+  assert.doesNotMatch(html, /<b>/);
+  assert.doesNotMatch(signedIn('operator', () => renderLibraryRow({})), /<mark/);
+});
+
+test('a dragged folder goes anywhere but inside itself or where it already is', () => {
+  const { canMoveTo, activityText } = componentModule.exports;
+  const to = (folder) => canMoveTo({ folder: 'Work/Parts' }, folder);
+  assert.deepEqual(['', 'Other', 'Work/Parts 2', 'Work/Other'].map(to), [true, true, true, true]);
+  assert.deepEqual(['Work', 'Work/Parts', 'Work/Parts/Small'].map(to), [false, false, false]);
+  assert.equal(canMoveTo({ folder: 'Work' }, ''), false);
+  assert.equal(canMoveTo({ ids: ['a'] }, 'Work'), true);
+  assert.match(activityText({ action: 'folder-renamed', from: 'A', to: 'B/A' }), /^Moved the folder/);
+  assert.match(activityText({ action: 'folder-renamed', from: 'A', to: 'B' }), /^Renamed the folder/);
+});
+
+test('an icon tells models from print files, in the list and the details', () => {
+  const { renderLibraryRow, renderFileDetails } = componentModule.exports;
+  for (const [kind, label, other] of [['model', 'Model', 'Print file'], ['print', 'Print file', 'Model']]) {
+    const row = signedIn('operator', () => renderLibraryRow({ kind }));
+    assert.match(row, new RegExp(`role="img" title="${label}"[\\s\\S]*class="lib-name"`));
+    assert.ok(!row.includes(`title="${other}"`));
+    assert.ok(signedIn('operator', () => renderFileDetails({ id: 'a', name: 'a', addedAt: 1, kind })).includes(`title="${label}"`));
+  }
+});
+
+test('the status bar shows the checkout, running prints and the slicer', () => {
+  const { renderStatusLine } = componentModule.exports;
+  const plain = renderStatusLine({});
+  assert.match(plain, /status-live all">Connected</);
+  assert.match(plain, /status-version">.*?v1\.0\.0</);
+  const reach = (...online) =>
+    /status-live (\w+)">([^<]*)<strong>([^<]*)/
+      .exec(renderStatusLine({ printers: online.map((on, i) => ({ id: `${i}`, name: 'P', status: 'idle', online: on })) }))
+      .slice(1);
+  assert.deepEqual(reach(true, true), ['all', 'Connected', '2/2']);
+  assert.deepEqual(reach(true, false, false), ['some', 'Connected', '1/3']);
+  assert.deepEqual(reach(false, false), ['none', 'Disconnected', '0/2']);
+  const html = renderStatusLine({
+    hub: { development: { branch: 'feature/x', worktree: '/home/a/hub-x' } },
+    printers: [
+      { id: 'a b', name: 'Kobra', status: 'printing', online: true, job: { file: 'part.gcode', progress: 42.9, remaining: 4200 } },
+      { id: 'c', name: 'Idle one', status: 'idle', online: true },
+      { id: 'd', name: 'Jammed', status: 'error', online: true },
+    ],
+  });
+  assert.match(html, /feature\/x · hub-x</);
+  assert.match(html, /href="#control\/a%20b">.*?Kobra 42% · 1h 10m left/);
+  assert.match(html, /href="#control\/d" class="warn">.*?Jammed: Error/);
+  assert.doesNotMatch(html, /Idle one/);
+  const slicer = { available: false };
+  assert.match(renderStatusLine({ slicer }), /Slicer: not reachable</);
+  assert.match(renderStatusLine({ slicer, view: 'library' }), /class="warn"[^>]*>Slicer offline/);
+  const quiet = renderStatusLine({ status: { queue: { count: 0, next: null }, reviews: 0, overdue: [], spoolmanOffline: false, slicing: [] } });
+  assert.match(quiet, /href="#queue" class="status-empty">.*?Queue empty/);
+  assert.doesNotMatch(quiet, /review|overdue|Disk|Spoolman/);
+  const full = renderStatusLine({
+    status: {
+      queue: { count: 3, next: 'Hook' }, reviews: 2, overdue: ['Kobra: Belts'], diskFree: 5 * 1073741824, spoolmanOffline: true,
+      slicing: [{ id: 's', name: 'a.stl', printer: 'Kobra' }],
+    },
+    uploads: [{ id: 1, name: 'big.stl', percent: 40 }],
+  });
+  for (const text of [/href="#queue">.*?3 in the queue/, /href="#requests\/pending">.*?2 to review/, /href="#maintenance" class="warn">.*?1 maintenance overdue/,
+    /href="#settings\/storage" class="warn">.*?Disk: 5\.0 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
+    assert.match(full, text);
 });

@@ -36,6 +36,27 @@ export function changeTags(current: string[], add: string[], remove: Set<string>
   return [...kept, ...add.filter((tag) => !known.has(tag.toLowerCase()))];
 }
 
+// Asks first. Says how it went, or nothing when the answer was no.
+export async function removeItems(items: LibraryItem[], report: (message: string, bad?: boolean) => void) {
+  if (
+    !(await askConfirm({
+      message: i18n.t(
+        'Delete {{count}} selected files? Models lose all their versions, but their sliced print files stay unless selected too. Copies on printers stay.',
+        { count: items.length }
+      ),
+      action: i18n.t('Delete'),
+      danger: true,
+    }))
+  )
+    return;
+  try {
+    await forEachItem(items, (item) => api(url(item), 'DELETE'));
+    report(i18n.t('{{count}} files deleted', { count: items.length }));
+  } catch (err) {
+    report((err as Error).message, true);
+  }
+}
+
 type Task = 'move' | 'tag' | 'share';
 export function BulkBar({
   items,
@@ -53,26 +74,9 @@ export function BulkBar({
     move = items.every(movable),
     share = items.every((item) => item.can?.share);
   const remove = async () => {
-    if (
-      !(await askConfirm({
-        message: i18n.t(
-          'Delete {{count}} selected files? Models lose all their versions, but their sliced print files stay unless selected too. Copies on printers stay.',
-          { count: items.length }
-        ),
-        action: i18n.t('Delete'),
-        danger: true,
-      }))
-    )
-      return;
     setBusy(true);
-    try {
-      await forEachItem(items, (item) => api(url(item), 'DELETE'));
-      report(i18n.t('{{count}} files deleted', { count: items.length }));
-    } catch (err) {
-      report((err as Error).message, true);
-    } finally {
-      setBusy(false);
-    }
+    await removeItems(items, report);
+    setBusy(false);
   };
   const denied = i18n.t('Not allowed for every selected file');
   return (

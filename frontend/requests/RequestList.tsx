@@ -10,6 +10,11 @@ const stageIds = Object.keys(stageLabels) as StageId[];
 // Kept while the app is open, so coming back from a request finds the same place.
 type Place = { filter: Filter; offset: number };
 const places = new Map<string, Place>();
+// A link can open the list on one status: #requests/pending.
+const linked = (id: string): Filter | null => {
+  const [page, name] = (typeof location === 'undefined' ? '' : location.hash.slice(1)).split('/');
+  return id === 'request-list' && page === 'requests' && stageIds.includes(name as StageId) ? (name as StageId) : null;
+};
 
 export function RequestList({
   id = 'request-list',
@@ -26,11 +31,29 @@ export function RequestList({
   notify: (message: string, error?: boolean) => void;
   repeated?: (created: RequestItem) => void;
 }) {
-  const [{ filter, offset }, setPlace] = useState<Place>(() => places.get(id) || { filter: 'all', offset: 0 });
+  const [{ filter, offset }, setPlace] = useState<Place>(() => {
+    const place = places.get(id) || { filter: 'all', offset: 0 },
+      wanted = linked(id);
+    return wanted && wanted !== place.filter ? { filter: wanted, offset: 0 } : place;
+  });
   const top = useRef<HTMLDivElement>(null);
   function go(next: Place) {
     places.set(id, next);
     setPlace(next);
+  }
+  useEffect(() => {
+    const follow = () => {
+      const wanted = linked(id);
+      if (wanted) go({ filter: wanted, offset: 0 });
+    };
+    if (linked(id)) places.set(id, { filter, offset });
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [id]);
+  // Picking another status leaves the link's, so the same link works again.
+  function pick(name: Filter) {
+    if (linked(id)) history.replaceState(history.state, '', '#requests');
+    go({ filter: name, offset: 0 });
   }
   const counts = new Map<Filter, number>([['all', items.length]]);
   for (const item of items) counts.set(stage(item), (counts.get(stage(item)) || 0) + 1);
@@ -47,12 +70,7 @@ export function RequestList({
         {(['all', ...stageIds] as Filter[])
           .filter((name) => name === 'all' || name === filter || counts.has(name))
           .map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={name === filter}
-              onClick={() => go({ filter: name, offset: 0 })}
-            >
+            <button key={name} type="button" aria-pressed={name === filter} onClick={() => pick(name)}>
               {i18n.t(name === 'all' ? 'All requests' : stageLabels[name])} <span>{counts.get(name) || 0}</span>
             </button>
           ))}

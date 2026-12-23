@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { followPushes } from './highlight';
 import i18n from './i18n';
 import { useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { RequestsPage } from './RequestsPage';
 import { MyRequestsPage } from './requests/MyRequestsPage';
 import { RequestDetailPage } from './requests/RequestDetailPage';
@@ -32,12 +33,16 @@ import { SettingsTabs, type SettingsView } from './components/SettingsTabs';
 import { MaintenancePage } from './maintenance/MaintenancePage';
 import { NotificationBell } from './notifications/NotificationBell';
 import { api } from './api';
+import { busyStatuses, duration } from './control/types';
+import { useTooltip } from './components/Tooltip';
+import { bytes } from './library/types';
+import { useHubStatus, useUploads, type HubStatus, type Upload } from './hubStatus';
 
-type Hub = { version: string; released?: string };
+type Hub = { version: string; released?: string; development?: { branch: string; worktree: string } };
 type ChromeState = {
   user: User | null;
   hub: Hub | null;
-  slicer: { available: boolean; version?: string; step?: boolean } | null;
+  slicer: { available: boolean; version?: string; step?: boolean; error?: string | null } | null;
   live: boolean;
 };
 type Notification = { id: number; message: string; bad: boolean };
@@ -98,15 +103,218 @@ function useHubDetails(state: ChromeState) {
   const role = state.user?.role === 'operator' ? '' : t(roleLabels[state.user?.role || ''] || '');
   return { date, slicer, role };
 }
-// On phones and tablets: what the header has no room for, in a line at the bottom of the screen.
-export function StatusLine({ state, summary }: { state: ChromeState; summary: string }) {
+type StatusPrinter = {
+  id: string;
+  name: string;
+  status: string;
+  online: boolean;
+  error?: string;
+  job?: { file?: string; progress?: number; remaining?: number };
+};
+const StatusIcon = ({ path }: { path: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d={path} />
+  </svg>
+);
+// What it means shows above it when pointed at.
+function StatusItem({
+  tip,
+  href,
+  className,
+  children,
+}: {
+  tip: string;
+  href?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { props, tooltip } = useTooltip(tip);
+  return (
+    <>
+      {href ? (
+        <a {...props} href={href} className={className}>
+          {children}
+        </a>
+      ) : (
+        <span {...props} className={className}>
+          {children}
+        </span>
+      )}
+      {tooltip}
+    </>
+  );
+}
+// One line at the bottom of the screen. On phones and tablets it also has what
+// the header has no room for.
+export function StatusLine({
+  state,
+  summary,
+  view,
+  printers,
+  status = {},
+  uploads = [],
+}: {
+  state: ChromeState;
+  summary: string;
+  view: string;
+  printers: StatusPrinter[];
+  status?: HubStatus;
+  uploads?: Upload[];
+}) {
+  const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
-  if (!state.user) return null;
+  const { user, hub, live } = state;
+  if (!user) return null;
+  const development = hub?.development,
+    worktree = development?.worktree.split(/[\\/]/).pop(),
+    running = printers.filter((printer) => printer.online && printer.job && busyStatuses.includes(printer.status)),
+    failed = printers.filter((printer) => printer.online && printer.status === 'error'),
+    // Said in full where it gets in the way.
+    noSlicing = view === 'library' && can(user, 'library:slice') && !!state.slicer && !state.slicer.available;
+  const online = printers.filter((printer) => printer.online).length,
+    // Green with every printer connected, blue with some, gray with none.
+    reach = !live || (printers.length && !online) ? 'none' : online < printers.length ? 'some' : 'all';
+  const control = (printer: StatusPrinter) =>
+    canOpen(user, 'control') ? `#control/${encodeURIComponent(printer.id)}` : undefined;
+  const link = (page: string, hash = `#${page}`) => (canOpen(user, page) ? hash : undefined);
+  const { queue, reviews, overdue, diskFree, spoolmanOffline, slicing = [] } = status;
+  const lines = (...parts: (string | false | null | undefined | 0)[]) => parts.filter(Boolean).join('\n');
   return (
     <footer className="status-line">
-      {[summary, state.user.username, role, state.hub && `v${state.hub.version}`, date, slicer]
-        .filter(Boolean)
-        .join(' · ')}
+      <StatusItem
+        className={`status-live ${reach}`}
+        tip={
+          !live
+            ? t('No connection to the server. Trying again…')
+            : lines(...printers.map(({ name, online }) => `${name}: ${online ? t('Connected') : t('Offline')}`)) ||
+              t('Live connection to server')
+        }
+      >
+        {!live ? t('Connecting…') : reach === 'none' ? t('Disconnected') : t('Connected')}
+        {live && !!printers.length && <strong>{`${online}/${printers.length}`}</strong>}
+      </StatusItem>
+      {hub && (
+        <StatusItem
+          className="status-version"
+          tip={lines(
+            development && `${t('Branch')}: ${development.branch}`,
+            development && `${t('Worktree')}: ${development.worktree}`,
+            `${t('Version')}: ${hub.version}`,
+            date && t('released {{date}}', { date })
+          )}
+        >
+          <StatusIcon
+            path={
+              development
+                ? 'M7 8v8M7 8a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM7 21a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM17 10a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM17 10c0 4-10 2-10 6'
+                : 'M4 4h8l8.500 8.500-8 8L4 12zM8.200 8.200v.1'
+            }
+          />
+          <span>{development ? [development.branch, worktree].filter(Boolean).join(' · ') : `v${hub.version}`}</span>
+        </StatusItem>
+      )}
+      {failed.map((printer) => (
+        <StatusItem
+          key={printer.id}
+          className="warn"
+          href={control(printer)}
+          tip={lines(printer.name, printer.error || t('Error'))}
+        >
+          <StatusIcon path="M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1" />
+          {printer.name}: {t('Error')}
+        </StatusItem>
+      ))}
+      {diskFree !== undefined && (
+        <StatusItem className="warn" href={link('storage', '#settings/storage')} tip={t('Little disk space left')}>
+          <StatusIcon path="M4 6h16v12H4zM4 13h16M16 15.500v.1" />
+          {t('Disk: {{size}} free', { size: bytes(diskFree) })}
+        </StatusItem>
+      )}
+      {spoolmanOffline && (
+        <StatusItem
+          className="warn"
+          href={link('spools')}
+          tip={t('Spoolman isn’t answering. Roll weights may be out of date.')}
+        >
+          <StatusIcon path="M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1" />
+          {t('Spoolman offline')}
+        </StatusItem>
+      )}
+      {!!overdue?.length && (
+        <StatusItem className="warn" href={link('maintenance')} tip={lines(...overdue)}>
+          <StatusIcon path="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" />
+          {t('{{count}} maintenance overdue', { count: overdue.length })}
+        </StatusItem>
+      )}
+      {summary && <span className="status-narrow">{summary}</span>}
+      {uploads.map(({ id, name, percent }) => (
+        <StatusItem key={`upload-${id}`} className="status-task" tip={lines(name, `${t('Progress')}: ${percent}%`)}>
+          <StatusIcon path="M12 16V4M7 9l5-5 5 5M4 20h16" />
+          <span className="status-name">{name}</span> {percent}%
+        </StatusItem>
+      ))}
+      {slicing.map(({ id, name, printer }) => (
+        <StatusItem
+          key={`slice-${id}`}
+          className="status-task"
+          tip={lines(name, `${t('Slicing for')} ${printer}`, t('It’s saved to the library when it’s ready.'))}
+        >
+          <StatusIcon path="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5" />
+          {t('Slicing')} <span className="status-name">{name}</span>
+        </StatusItem>
+      ))}
+      {running.map((printer) => {
+        const { file, progress, remaining } = printer.job!,
+          percent = `${Math.floor(progress || 0)}%`,
+          paused = printer.status === 'paused',
+          left = !paused && !!remaining && t('{{time}} left', { time: duration(remaining) }),
+          ends =
+            left &&
+            new Date(Date.now() + remaining! * 1000).toLocaleString(i18n.language, {
+              weekday: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+        return (
+          <StatusItem
+            key={printer.id}
+            href={control(printer)}
+            tip={lines(
+              file || printer.name,
+              `${t('Progress')}: ${percent}`,
+              paused ? t('Paused') : left,
+              ends && `${t('Finishes')} ${ends}`
+            )}
+          >
+            <StatusIcon path="M7 3h10v7l-3.500 4.500h-3L7 10zM7 7h10M4 20h16" />
+            {[`${printer.name} ${percent}`, paused ? t('Paused') : left].filter(Boolean).join(' · ')}
+          </StatusItem>
+        );
+      })}
+      {queue && (
+        <StatusItem
+          className={queue.count ? undefined : 'status-empty'}
+          href={link('queue')}
+          tip={lines(t('Approved requests queue'), queue.next && t('Next: {{title}}', { title: queue.next }))}
+        >
+          <StatusIcon path="M4 6h16M4 12h16M4 18h10" />
+          {queue.count ? t('{{count}} in the queue', { count: queue.count }) : t('Queue empty')}
+        </StatusItem>
+      )}
+      {!!reviews && (
+        <StatusItem href={link('requests', '#requests/pending')} tip={t('Print requests waiting for a decision')}>
+          <StatusIcon path="M4 4h16v16H4zM8 12.500l3 3 5-6.500" />
+          {t('{{count}} to review', { count: reviews })}
+        </StatusItem>
+      )}
+      <span className="status-gap" />
+      <span className="status-narrow">{[user.username, role].filter(Boolean).join(' · ')}</span>
+      {date && <span className="status-narrow">{date}</span>}
+      {slicer && (
+        <StatusItem className={noSlicing ? 'warn' : undefined} tip={lines(slicer, state.slicer?.error)}>
+          {noSlicing ? t('Slicer offline: models can’t be sliced until its service is running.') : slicer}
+        </StatusItem>
+      )}
     </footer>
   );
 }
@@ -170,7 +378,7 @@ function AccountMenu({ user, role, view }: { user: User; role: string; view: str
   );
 }
 
-export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
+export function Header({ view, state }: { view: string; state: ChromeState }) {
   const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
   const short = state.hub?.version.replace(/\.0$/, '');
@@ -295,8 +503,6 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
           .filter((group) => !!group)
           .filter((group) => !('items' in group) || !!group.items?.length)}
       />
-      <p className="summary">{summary}</p>
-      <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
       {state.user && <NotificationBell />}
       {state.user && <AccountMenu user={state.user} role={role} view={view} />}
     </header>
@@ -377,13 +583,15 @@ export function App() {
             .filter(Boolean)
             .join(' · ')
         : i18n.t('Connecting…');
+  const status = useHubStatus(chrome.user?.id, chrome.live),
+    uploads = useUploads();
   // Until the user is known, only the page's place is shown.
   const show = (name: string, place = false) =>
     view === name && (chrome.user ? canOpen(chrome.user, name) : place || name === 'account');
   return (
     <>
-      <Header view={view} state={chrome} summary={summary} />
-      <StatusLine state={chrome} summary={summary} />
+      <Header view={view} state={chrome} />
+      <StatusLine state={chrome} summary={summary} view={view} printers={printers} status={status} uploads={uploads} />
       {!!chrome.user && !canOpen(chrome.user, view) && (
         <section className="view page narrow">
           <h2 className="page-h">{i18n.t('No access to this page')}</h2>
