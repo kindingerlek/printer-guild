@@ -41,7 +41,7 @@ const { Notifications } = require('./lib/notifications');
 const { Push } = require('./lib/push');
 const { describeNotification } = require('./lib/notification-text');
 const { byType, defaultsFor } = require('./lib/notification-catalog');
-const { Notifier } = require('./lib/notifier');
+const { Notifier, lowDisk } = require('./lib/notifier');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { HomeAssistant } = require('./lib/homeassistant-settings');
 const { HomeActions } = require('./lib/home-actions');
@@ -339,6 +339,7 @@ const EVENTS = {
   // Only says that something changed; the page asks for what it may see.
   maintenance: (user) => (can(user, 'maintenance:view') ? {} : undefined),
   queue: (user) => (can(user, 'queue:view') ? {} : undefined),
+  status: () => ({}),
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
 };
@@ -485,6 +486,7 @@ const queueNews = () => {
 const noted = (item, actor) => {
   tell(() => notifier.requestChanged(item, actor));
   queueNews();
+  broadcast('status', {});
   return item;
 };
 // Someone said who a print was for: its request may leave the queue.
@@ -495,13 +497,51 @@ function attemptLinked(job, user, link) {
   ownerNews(job);
   tell(() => notifier.requestAssigned(job, previous));
 }
-async function checkDisk() {
+async function diskSpace() {
   try {
     const { bavail, blocks, bsize } = await fs.promises.statfs(dataDir);
-    tell(() => notifier.checkDisk({ free: bavail * bsize, size: blocks * bsize }));
+    return { free: bavail * bsize, size: blocks * bsize };
   } catch {
-    /* not available on this system */
+    return null; // not available on this system
   }
+}
+async function checkDisk() {
+  const disk = await diskSpace();
+  if (disk) tell(() => notifier.checkDisk(disk));
+}
+
+// For the status bar: what waits for someone or needs attention.
+const slicing = new Map();
+let spoolmanOffline = false;
+async function hubStatus(user) {
+  const status = { slicing: [...slicing.values()].filter((s) => s.userId === user.id).map(({ id, name, printer }) => ({ id, name, printer })) };
+  if (can(user, 'queue:view')) {
+    const { items } = printRequests.queue(user);
+    status.queue = { count: items.length, next: items[0]?.title || null };
+  }
+  if (can(user, 'print:review')) status.reviews = printRequests.pendingCount();
+  if (can(user, 'maintenance:view'))
+    status.overdue = maintenance
+      .active()
+      .filter((p) => p.status === 'overdue' && canPrinter(user, p.printer))
+      .map((p) => `${printers.get(p.printer)?.state.name || p.printer}: ${p.title}`);
+  if (can(user, 'storage:view')) {
+    const disk = await diskSpace();
+    if (disk && lowDisk(disk)) status.diskFree = disk.free;
+  }
+  if (canAny(user, ['spools:view', 'inventory:manage', 'print:start'])) status.spoolmanOffline = spoolmanOffline;
+  return status;
+}
+async function checkSpoolman() {
+  let offline = false;
+  try {
+    await spoolman.get('/health');
+  } catch (err) {
+    offline = !err.status || err.status >= 500; // any other answer is still an answer
+  }
+  if (offline === spoolmanOffline) return;
+  spoolmanOffline = offline;
+  broadcast('status', {});
 }
 
 // "1h 23m 4s" / "1d 2h 3m" (slicer headers) -> seconds.
@@ -697,7 +737,7 @@ spools.on('change', () => {
 });
 const spoolmanSync = new SpoolmanSync({
   client: spoolman,
-  refresh: () => spools.refreshExternal(spoolman),
+  refresh: () => Promise.all([spools.refreshExternal(spoolman), checkSpoolman()]),
   notify: () => {
     broadcast('spoolman-change', {});
     void autoUsage?.retry();
@@ -2055,6 +2095,7 @@ async function handle(req, res) {
       return json(res, err.status || 400, { error: err.message });
     }
   }
+  if (parts[1] === 'status' && parts.length === 2 && req.method === 'GET') return json(res, 200, await hubStatus(user));
   // For Users → Permissions: every printer, and the latest changes.
   if (parts[1] === 'permissions' && parts.length === 2 && req.method === 'GET') {
     return json(res, 200, {
@@ -3065,6 +3106,9 @@ async function handle(req, res) {
         if (!p) throw new Error('Unknown printer');
         if (item.kind !== 'model') throw new Error('Only models can be sliced');
         const on = { id: p.state.id, name: p.state.name };
+        const id = crypto.randomUUID();
+        slicing.set(id, { id, userId: user.id, name: item.name, printer: on.name });
+        broadcast('status', {});
         try {
           const print = await sliceModel(item, p, body, user);
           tell(() => notifier.sliced(item, on, user.id, { name: print.name }));
@@ -3072,6 +3116,9 @@ async function handle(req, res) {
         } catch (err) {
           tell(() => notifier.sliced(item, on, user.id, { error: err.message }));
           throw err;
+        } finally {
+          slicing.delete(id);
+          broadcast('status', {});
         }
       }
       if (parts[3] === 'send' && req.method === 'POST') {

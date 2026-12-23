@@ -35,6 +35,8 @@ import { NotificationBell } from './notifications/NotificationBell';
 import { api } from './api';
 import { busyStatuses, duration } from './control/types';
 import { useTooltip } from './components/Tooltip';
+import { bytes } from './library/types';
+import { useHubStatus, useUploads, type HubStatus, type Upload } from './hubStatus';
 
 type Hub = { version: string; released?: string; development?: { branch: string; worktree: string } };
 type ChromeState = {
@@ -149,11 +151,15 @@ export function StatusLine({
   summary,
   view,
   printers,
+  status = {},
+  uploads = [],
 }: {
   state: ChromeState;
   summary: string;
   view: string;
   printers: StatusPrinter[];
+  status?: HubStatus;
+  uploads?: Upload[];
 }) {
   const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
@@ -170,6 +176,8 @@ export function StatusLine({
     reach = !live || (printers.length && !online) ? 'none' : online < printers.length ? 'some' : 'all';
   const control = (printer: StatusPrinter) =>
     canOpen(user, 'control') ? `#control/${encodeURIComponent(printer.id)}` : undefined;
+  const link = (page: string, hash = `#${page}`) => (canOpen(user, page) ? hash : undefined);
+  const { queue, reviews, overdue, diskFree, spoolmanOffline, slicing = [] } = status;
   const lines = (...parts: (string | false | null | undefined | 0)[]) => parts.filter(Boolean).join('\n');
   return (
     <footer className="status-line">
@@ -202,10 +210,9 @@ export function StatusLine({
                 : 'M4 4h8l8.500 8.500-8 8L4 12zM8.200 8.200v.1'
             }
           />
-          {development ? [development.branch, worktree].filter(Boolean).join(' · ') : `v${hub.version}`}
+          <span>{development ? [development.branch, worktree].filter(Boolean).join(' · ') : `v${hub.version}`}</span>
         </StatusItem>
       )}
-      {summary && <span className="status-narrow">{summary}</span>}
       {failed.map((printer) => (
         <StatusItem
           key={printer.id}
@@ -215,6 +222,45 @@ export function StatusLine({
         >
           <StatusIcon path="M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1" />
           {printer.name}: {t('Error')}
+        </StatusItem>
+      ))}
+      {diskFree !== undefined && (
+        <StatusItem className="warn" href={link('storage', '#settings/storage')} tip={t('Little disk space left')}>
+          <StatusIcon path="M4 6h16v12H4zM4 13h16M16 15.500v.1" />
+          {t('Disk: {{size}} free', { size: bytes(diskFree) })}
+        </StatusItem>
+      )}
+      {spoolmanOffline && (
+        <StatusItem
+          className="warn"
+          href={link('spools')}
+          tip={t('Spoolman isn’t answering. Roll weights may be out of date.')}
+        >
+          <StatusIcon path="M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1" />
+          {t('Spoolman offline')}
+        </StatusItem>
+      )}
+      {!!overdue?.length && (
+        <StatusItem className="warn" href={link('maintenance')} tip={lines(...overdue)}>
+          <StatusIcon path="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" />
+          {t('{{count}} maintenance overdue', { count: overdue.length })}
+        </StatusItem>
+      )}
+      {summary && <span className="status-narrow">{summary}</span>}
+      {uploads.map(({ id, name, percent }) => (
+        <StatusItem key={`upload-${id}`} className="status-task" tip={lines(name, `${t('Progress')}: ${percent}%`)}>
+          <StatusIcon path="M12 16V4M7 9l5-5 5 5M4 20h16" />
+          <span className="status-name">{name}</span> {percent}%
+        </StatusItem>
+      ))}
+      {slicing.map(({ id, name, printer }) => (
+        <StatusItem
+          key={`slice-${id}`}
+          className="status-task"
+          tip={lines(name, `${t('Slicing for')} ${printer}`, t('It’s saved to the library when it’s ready.'))}
+        >
+          <StatusIcon path="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5" />
+          {t('Slicing')} <span className="status-name">{name}</span>
         </StatusItem>
       ))}
       {running.map((printer) => {
@@ -245,6 +291,22 @@ export function StatusLine({
           </StatusItem>
         );
       })}
+      {queue && (
+        <StatusItem
+          className={queue.count ? undefined : 'status-empty'}
+          href={link('queue')}
+          tip={lines(t('Approved requests queue'), queue.next && t('Next: {{title}}', { title: queue.next }))}
+        >
+          <StatusIcon path="M4 6h16M4 12h16M4 18h10" />
+          {queue.count ? t('{{count}} in the queue', { count: queue.count }) : t('Queue empty')}
+        </StatusItem>
+      )}
+      {!!reviews && (
+        <StatusItem href={link('requests', '#requests/pending')} tip={t('Print requests waiting for a decision')}>
+          <StatusIcon path="M4 4h16v16H4zM8 12.500l3 3 5-6.500" />
+          {t('{{count}} to review', { count: reviews })}
+        </StatusItem>
+      )}
       <span className="status-gap" />
       <span className="status-narrow">{[user.username, role].filter(Boolean).join(' · ')}</span>
       {date && <span className="status-narrow">{date}</span>}
@@ -521,13 +583,15 @@ export function App() {
             .filter(Boolean)
             .join(' · ')
         : i18n.t('Connecting…');
+  const status = useHubStatus(chrome.user?.id, chrome.live),
+    uploads = useUploads();
   // Until the user is known, only the page's place is shown.
   const show = (name: string, place = false) =>
     view === name && (chrome.user ? canOpen(chrome.user, name) : place || name === 'account');
   return (
     <>
       <Header view={view} state={chrome} />
-      <StatusLine state={chrome} summary={summary} view={view} printers={printers} />
+      <StatusLine state={chrome} summary={summary} view={view} printers={printers} status={status} uploads={uploads} />
       {!!chrome.user && !canOpen(chrome.user, view) && (
         <section className="view page narrow">
           <h2 className="page-h">{i18n.t('No access to this page')}</h2>

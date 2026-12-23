@@ -1703,4 +1703,17 @@ test('the status bar shows the checkout, running prints and the slicer', () => {
   const slicer = { available: false };
   assert.match(renderStatusLine({ slicer }), /Slicer: not reachable</);
   assert.match(renderStatusLine({ slicer, view: 'library' }), /class="warn"[^>]*>Slicer offline/);
+  const quiet = renderStatusLine({ status: { queue: { count: 0, next: null }, reviews: 0, overdue: [], spoolmanOffline: false, slicing: [] } });
+  assert.match(quiet, /href="#queue" class="status-empty">.*?Queue empty/);
+  assert.doesNotMatch(quiet, /review|overdue|Disk|Spoolman/);
+  const full = renderStatusLine({
+    status: {
+      queue: { count: 3, next: 'Hook' }, reviews: 2, overdue: ['Kobra: Belts'], diskFree: 5 * 1073741824, spoolmanOffline: true,
+      slicing: [{ id: 's', name: 'a.stl', printer: 'Kobra' }],
+    },
+    uploads: [{ id: 1, name: 'big.stl', percent: 40 }],
+  });
+  for (const text of [/href="#queue">.*?3 in the queue/, /href="#requests\/pending">.*?2 to review/, /href="#maintenance" class="warn">.*?1 maintenance overdue/,
+    /href="#settings\/storage" class="warn">.*?Disk: 5\.0 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
+    assert.match(full, text);
 });

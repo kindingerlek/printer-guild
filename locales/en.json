@@ -1924,5 +1924,20 @@
   "Disconnected": "Disconnected",
   "No connection to the server. Trying again…": "No connection to the server. Trying again…",
   "Branch": "Branch",
-  "Worktree": "Worktree"
+  "Worktree": "Worktree",
+  "Slicing": "Slicing",
+  "Continue in the background": "Continue in the background",
+  "It’s saved to the library when it’s ready.": "It’s saved to the library when it’s ready.",
+  "Next: {{title}}": "Next: {{title}}",
+  "Queue empty": "Queue empty",
+  "{{count}} in the queue_one": "{{count}} in the queue",
+  "{{count}} in the queue_other": "{{count}} in the queue",
+  "Print requests waiting for a decision": "Print requests waiting for a decision",
+  "{{count}} to review_one": "{{count}} to review",
+  "{{count}} to review_other": "{{count}} to review",
+  "{{count}} maintenance overdue_one": "{{count}} maintenance overdue",
+  "{{count}} maintenance overdue_other": "{{count}} maintenance overdue",
+  "Disk: {{size}} free": "Disk: {{size}} free",
+  "Spoolman isn’t answering. Roll weights may be out of date.": "Spoolman isn’t answering. Roll weights may be out of date.",
+  "Spoolman offline": "Spoolman offline"
 }

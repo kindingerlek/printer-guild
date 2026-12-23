@@ -205,6 +205,9 @@ printer must be idle to receive files.
   - STEP files are meshed to STL first with OpenCASCADE (`slicer/step2stl.cpp`,
     same tolerances as Orca's desktop app), since Orca's CLI can't read STEP.
 
+  Slicing can take minutes: **Continue in the background** closes the window, and
+  a message says when the file is in the library.
+
   **Basics** has copies on the plate (they're auto-arranged), infill, walls,
   supports (off, normal or tree), brim and auto-orient. **Also on this plate**
   adds other models from the library, each with its own copies: a pegboard and

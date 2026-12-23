@@ -2192,5 +2192,20 @@
   "Disconnected": "Desconectado",
   "No connection to the server. Trying again…": "Sem conexão com o servidor. Tentando de novo…",
   "Branch": "Branch",
-  "Worktree": "Worktree"
+  "Worktree": "Worktree",
+  "Slicing": "Fatiando",
+  "Continue in the background": "Continuar em segundo plano",
+  "It’s saved to the library when it’s ready.": "O arquivo vai para a biblioteca quando ficar pronto.",
+  "Next: {{title}}": "Próxima: {{title}}",
+  "Queue empty": "Fila vazia",
+  "{{count}} in the queue_one": "{{count}} na fila",
+  "{{count}} in the queue_other": "{{count}} na fila",
+  "Print requests waiting for a decision": "Solicitações de impressão aguardando decisão",
+  "{{count}} to review_one": "{{count}} para aprovar",
+  "{{count}} to review_other": "{{count}} para aprovar",
+  "{{count}} maintenance overdue_one": "{{count}} manutenção atrasada",
+  "{{count}} maintenance overdue_other": "{{count}} manutenções atrasadas",
+  "Disk: {{size}} free": "Disco: {{size}} livres",
+  "Spoolman isn’t answering. Roll weights may be out of date.": "O Spoolman não responde. O peso dos rolos pode estar desatualizado.",
+  "Spoolman offline": "Spoolman desconectado"
 }

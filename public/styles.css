@@ -2669,6 +2669,10 @@ dialog.side-panel .btn { justify-content: center; color: var(--text); }
 .status-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .status-live.some::before { background: var(--status-some); }
 .status-live.all::before { background: var(--ok); }
+.status-line > .status-version { flex-shrink: 1; min-width: 90px; }
+.status-version svg { flex: none; }
+.status-version > span { overflow: hidden; text-overflow: ellipsis; }
+.status-name { overflow: hidden; max-width: 180px; text-overflow: ellipsis; }
 .status-live strong { font-weight: 600; color: var(--text); }
 .status-line > :not(.status-gap, .status-narrow):hover { background: var(--surface-2); }
 @media (min-width: 1001px) {
@@ -2679,8 +2683,9 @@ dialog.side-panel .btn { justify-content: center; color: var(--text); }
   :root:has(.status-line) { --bottom-h: calc(var(--bottomnav-h, 0px) + var(--status-h, calc(21px + env(safe-area-inset-bottom, 0px)))); }
   .status-line { align-items: flex-start; background: var(--bg); font-size: 11px; }
   .status-line > * { height: 20px; padding: 0 5px; }
-  .status-line > .status-version { order: 1; } /* the rest matters more there */
-  .status-line > .status-gap { display: none; }
+  .status-line > .status-version { flex-shrink: 0; order: 1; } /* the rest matters more there */
+  .status-line > :is(.status-gap, .status-empty) { display: none; }
+  .status-name { max-width: 110px; }
 }
 .development-footer {
   position: fixed;

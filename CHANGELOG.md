@@ -23,6 +23,10 @@ the app's top bar.
   connected, the hub's version, each print's progress and time left, and the slicer.
   Point at an item for more. A hub run from a branch shows that and its checkout
   instead of the version. The header no longer repeats the connection and printers.
+  It also shows the print queue, and when there are any: requests to review, overdue
+  maintenance, uploads and slicing under way, little disk space and Spoolman offline.
+- **Slice in the background.** Close the slicing window while it works and carry on;
+  a message says when the file is ready.
 - **Pin or lock the library's details.** They close when you go to another folder. A
   pin keeps them open and follows along, and a padlock keeps them on one item.
 - **Move folders by dragging.** Drop one on another folder, in the list or the

@@ -1,6 +1,6 @@
 import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
@@ -124,6 +124,7 @@ export function SliceDialog({
     [orient, setOrient] = useState(!!saved.orient),
     [vase, setVase] = useState(false),
     [busy, setBusy] = useState(false),
+    [slicing, setSlicing] = useState(false),
     [error, setError] = useState(''),
     [result, setResult] = useState<Result | null>(null);
   useEffect(() => {
@@ -240,6 +241,10 @@ export function SliceDialog({
         />
       </label>
     );
+  // Closed while slicing, the outcome is told in a message instead.
+  const left = useRef(false);
+  const toast = (message: string, bad = false) =>
+    window.dispatchEvent(new CustomEvent('hub:toast', { detail: { message, bad } }));
   const slice = async () => {
     if (!process || !filament || !printerId) return;
     const body = {
@@ -285,13 +290,18 @@ export function SliceDialog({
       /* storage unavailable */
     }
     setBusy(true);
+    setSlicing(true);
     setError('');
     setTab('basics');
     try {
-      setResult(await api<Result>(`/api/library/${encodeURIComponent(model.id)}/slice`, 'POST', body));
+      const sliced = await api<Result>(`/api/library/${encodeURIComponent(model.id)}/slice`, 'POST', body);
+      if (left.current) toast(`${i18n.t('Slicing finished')}: ${sliced.name}`);
+      setResult(sliced);
     } catch (err) {
+      if (left.current) toast(`${i18n.t('Slicing failed')}: ${model.name}. ${(err as Error).message}`, true);
       setError((err as Error).message);
     } finally {
+      setSlicing(false);
       setBusy(false);
     }
   };
@@ -600,9 +610,21 @@ export function SliceDialog({
               {i18n.t('Reset to preset')}
             </Button>
           )}
-          <Button variant="ghost" disabled={busy} onClick={close}>
-            {result ? i18n.t('Done') : i18n.t('Cancel')}
-          </Button>
+          {slicing ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                left.current = true;
+                close();
+              }}
+            >
+              {i18n.t('Continue in the background')}
+            </Button>
+          ) : (
+            <Button variant="ghost" disabled={busy} onClick={close}>
+              {result ? i18n.t('Done') : i18n.t('Cancel')}
+            </Button>
+          )}
           {!result && (
             <Button
               variant="primary"
