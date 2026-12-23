@@ -3,6 +3,9 @@
 // and shades it as if it were round. That takes 28 bytes per line instead of
 // hundreds, so big files keep their shading.
 //
+// Lines buried inside the part are left out while the layers around them are whole:
+// `buried.ts` finds them.
+//
 // It plugs into ChestnutLabs' viewer by replacing one internal method, so the
 // version in package.json is exact and test/gcode-preview.test.js checks the fit.
 import * as THREE from 'three';
@@ -93,6 +96,27 @@ void main() {
 const corners = new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2);
 const strip = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 1, 3, 2]), 1);
 
+function lineSet(positions) {
+  const lines = new THREE.InstancedInterleavedBuffer(positions, 6);
+  return {
+    lines,
+    from: new THREE.InterleavedBufferAttribute(lines, 3, 0),
+    to: new THREE.InterleavedBufferAttribute(lines, 3, 3),
+    tint: new THREE.InstancedBufferAttribute(new Uint8Array((positions.length / 6) * 4), 4, true),
+  };
+}
+
+// The place in a sorted list of the first value that is at least `value`.
+function firstFrom(list, value) {
+  let low = 0;
+  for (let high = list.length; low < high;) {
+    const middle = (low + high) >> 1;
+    if (list[middle] < value) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 // Takes what the viewer does to its own meshes (new colors, hidden types, a cut)
 // and applies it per line.
 export class BeadGeometry extends THREE.InstancedBufferGeometry {
@@ -101,16 +125,19 @@ export class BeadGeometry extends THREE.InstancedBufferGeometry {
     const count = positions.length / 6;
     this.shown = new Int32Array([0, count]);
     this.size = new THREE.Vector2(beadWidth(height), height);
-    const lines = new THREE.InstancedInterleavedBuffer(positions, 6);
+    this.every = lineSet(positions);
     super.setAttribute('corner', corners);
-    super.setAttribute('from', new THREE.InterleavedBufferAttribute(lines, 3, 0));
-    super.setAttribute('to', new THREE.InterleavedBufferAttribute(lines, 3, 3));
     this.setIndex(strip);
-    this.instanceCount = count;
+    this.wanted = [0, count];
+    this.whole = () => true; // whether buried lines may show
+    this.refresh();
+    const bead = this;
     this.lines = {
       array: positions,
+      // Set when a line type is hidden or comes back, which uncovers buried lines.
       set needsUpdate(value) {
-        lines.needsUpdate = value;
+        bead.every.lines.needsUpdate = value;
+        bead.refresh();
       },
     };
     const box = new THREE.Box3().setFromArray(positions);
@@ -118,29 +145,60 @@ export class BeadGeometry extends THREE.InstancedBufferGeometry {
     this.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     this.boundingSphere.radius += this.size.x;
   }
+  // Makes a second set of lines without the buried ones, to draw when it will do.
+  leaveOut(isBuried) {
+    const { every } = this;
+    const { array } = every.lines;
+    this.kept = [];
+    for (let i = 0; i < every.tint.count; i++) if (!isBuried(i)) this.kept.push(i);
+    if (this.kept.length === every.tint.count) return;
+    this.seen = lineSet(new Float32Array(this.kept.length * 6));
+    const from = new Uint32Array(every.tint.array.buffer),
+      to = new Uint32Array(this.seen.tint.array.buffer);
+    this.kept.forEach((line, i) => {
+      for (let c = 0; c < 6; c++) this.seen.lines.array[i * 6 + c] = array[line * 6 + c];
+      to[i] = from[line];
+    });
+    this.refresh();
+  }
   getAttribute(name) {
     return name === 'position' ? this.lines : super.getAttribute(name);
   }
   // Colors come as two RGB ends per line.
   setAttribute(name, attribute) {
     if (name !== 'color') return super.setAttribute(name, attribute);
-    const count = attribute.array.length / 6;
-    let tint = this.attributes.tint;
-    if (!tint)
-      super.setAttribute('tint', (tint = new THREE.InstancedBufferAttribute(new Uint8Array(count * 4), 4, true)));
-    for (let i = 0; i < count; i++)
-      for (let c = 0; c < 3; c++) tint.array[i * 4 + c] = Math.round(Math.sqrt(attribute.array[i * 6 + c]) * 255); // keeps dark colors apart
-    tint.needsUpdate = true;
+    this.eachTint((tint, at, line) => {
+      for (let c = 0; c < 3; c++) tint[at + c] = Math.round(Math.sqrt(attribute.array[line * 6 + c]) * 255); // keeps dark colors apart
+    });
     return this;
   }
   markWalls(isWall) {
-    const { array } = this.attributes.tint;
-    for (let i = 0; i < array.length / 4; i++) array[i * 4 + 3] = isWall(i) ? 255 : 0;
+    this.eachTint((tint, at, line) => {
+      tint[at + 3] = isWall(line) ? 255 : 0;
+    });
+  }
+  eachTint(change) {
+    const { every, seen, kept } = this;
+    for (let i = 0; i < every.tint.count; i++) change(every.tint.array, i * 4, i);
+    every.tint.needsUpdate = true;
+    if (!seen) return;
+    kept.forEach((line, i) => change(seen.tint.array, i * 4, line));
+    seen.tint.needsUpdate = true;
   }
   setDrawRange(start, count) {
+    this.wanted = [start, start + count];
+    this.refresh();
+  }
+  refresh() {
+    const few = this.seen && !this.whole();
+    const { from, to, tint } = few ? this.seen : this.every;
+    super.setAttribute('from', from);
+    super.setAttribute('to', to);
+    super.setAttribute('tint', tint);
+    const [start, end] = few ? this.wanted.map((line) => firstFrom(this.kept, line)) : this.wanted;
     this.shown[0] = start;
-    this.shown[1] = start + count;
-    this.instanceCount = start + count;
+    this.shown[1] = end;
+    this.instanceCount = end;
   }
 }
 
@@ -213,6 +271,49 @@ function draws() {
   }
 }
 
+// Whether a chunk has one of the first or last layers shown. Nothing covers the
+// outermost, and the next ones show through its gaps, or through a last layer that
+// isn't whole.
+function atTheEdge({ ir, startLayer, endLayer, scrubSegIndex }, chunk) {
+  const cut = scrubSegIndex !== null && scrubSegIndex < ir.segments.count;
+  const last = Math.min(endLayer, ir.layers.length - 1, cut ? ir.segments.layer[Math.max(0, scrubSegIndex)] : Infinity);
+  const has = (layer) => chunk.layerStart <= layer && layer <= chunk.layerEnd;
+  return [startLayer, startLayer + 1, last - 2, last - 1, last].some(has);
+}
+
+// Stops drawing the buried lines, a few chunks at a time to keep the page moving.
+export async function leaveOutBuried(viewer, buried) {
+  const { ir, hiddenFeatureRoles: hidden } = viewer;
+  let pause = performance.now() + 8;
+  for (const { geometry, userData } of viewer.chunkMeshes ?? []) {
+    if (!(geometry instanceof BeadGeometry)) continue;
+    if (performance.now() > pause) {
+      await new Promise((resolve) => setTimeout(resolve));
+      pause = performance.now() + 8;
+      if (viewer.disposed || viewer.ir !== ir) return;
+    }
+    if (hidden.size) return; // its positions have gaps now
+    geometry.leaveOut((i) => buried[userData.chunk.segIndices[i]]);
+  }
+}
+
+// Runs changes to what the viewer shows, each of which draws the print, and draws
+// it once. With `moving`, at the lower resolution it uses while turning.
+export function drawOnce(viewer, moving, change) {
+  if (!viewer) return change();
+  viewer.render = () => {};
+  try {
+    change();
+  } finally {
+    delete viewer.render;
+  }
+  const quality = viewer.stage?.interactionQuality;
+  if (moving && quality) quality.onFrame();
+  else viewer.render();
+}
+// Back to full resolution.
+export const settle = (viewer) => viewer?.stage?.interactionQuality?.settle();
+
 let ready;
 // True once the viewer draws beads. False leaves it as it came, with its own tubes.
 export function installBeads() {
@@ -229,6 +330,7 @@ export function installBeads() {
         return mesh;
       }
       const mesh = beadMesh(chunk.positions, layerHeight(this.ir));
+      mesh.geometry.whole = () => this.hiddenFeatureRoles.size > 0 || atTheEdge(this, chunk);
       // Lines and beads take the same colors, so ask the viewer for its line.
       const line = original.call({ ir: this.ir, colorMode: this.colorMode, active: 'lines' }, chunk);
       mesh.geometry.setAttribute('color', line.geometry.getAttribute('color'));

@@ -3,6 +3,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const https = require('node:https');
+const zlib = require('node:zlib');
+const { pipeline } = require('node:stream');
 const { FlashForgeDriver } = require('./drivers/flashforge');
 const { AnycubicDriver } = require('./drivers/anycubic');
 const { MockDriver } = require('./drivers/mock');
@@ -1504,7 +1506,7 @@ async function versionRoutes(req, res, url, parts, user, item) {
   }
   if (action === 'download' && get) {
     if (version.removedAt) return json(res, 410, { error: 'This file was removed' });
-    return sendDownload(res, version);
+    return sendDownload(req, res, version, url);
   }
   if (action === 'restore' && req.method === 'POST') {
     if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
@@ -1576,8 +1578,22 @@ function folderActivity(user, folder) {
   return latest([...events, ...created, ...history, ...elsewhere]);
 }
 
-// Streams a library file to the browser.
-function sendDownload(res, item) {
+// Streams a library file to the browser. The G-code preview asks for it with
+// ?compress=1, says which copy it has kept, and asks for the end on its own.
+function sendDownload(req, res, item, url) {
+  const headers = {
+    'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
+    ...(item.sha256 ? { ETag: `"${item.sha256}"`, 'Cache-Control': 'private, no-cache' } : {}),
+  };
+  if (item.sha256 && req.headers['if-none-match'] === headers.ETag) {
+    res.writeHead(304, { ...headers, ...SECURITY_HEADERS });
+    return res.end();
+  }
+  if (req.headers.range) return sendFile(req, res, library.filePath(item), 'application/octet-stream', headers);
+  const compress =
+    url.searchParams.get('compress') === '1' &&
+    /\.(gcode|gx)$/i.test(item.name) &&
+    /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   const file = fs.createReadStream(library.filePath(item));
   file.on('error', () =>
     res.headersSent ? res.destroy() : json(res, 404, { error: `${item.name} is missing from the library's storage` })
@@ -1585,10 +1601,13 @@ function sendDownload(res, item) {
   file.on('open', () => {
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
-      'Content-Length': item.size,
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
+      'X-File-Size': item.size,
+      ...(compress ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : { 'Content-Length': item.size }),
+      ...headers,
     });
-    file.pipe(res);
+    if (!compress) return file.pipe(res);
+    // The quickest level: G-code shrinks to a third with it.
+    pipeline(file, zlib.createGzip({ level: 1 }), res, () => {});
   });
 }
 
@@ -3122,7 +3141,7 @@ async function handle(req, res) {
         return p ? sendThumb(res, p) : json(res, 404, { error: 'No preview' });
       }
       if (parts[3] === 'download' && req.method === 'GET') {
-        return sendDownload(res, item);
+        return sendDownload(req, res, item, url);
       }
       if (parts[3] === 'slice' && req.method === 'POST') {
         const body = await readBody(req);

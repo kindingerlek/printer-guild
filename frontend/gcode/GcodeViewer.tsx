@@ -5,7 +5,8 @@ import type { WorkerLike } from '@chestnutlabs/gcode-parser';
 import type { DialectMetadata, FeatureRoleValue, ToolpathIR } from '@chestnutlabs/toolpath-core';
 import { PrintLoading } from '../components/PrintLoading';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { installBeads } from './beads';
+import { drawOnce, installBeads, leaveOutBuried, settle } from './beads';
+import type { BuriedMessage, Source } from './worker';
 import { IconButton } from './IconButton';
 import { LayerRange } from './LayerRange';
 import { LinePanel } from './LinePanel';
@@ -25,11 +26,19 @@ type Loaded = {
 };
 
 const plain = { mode: 'single' as const, color: rgb('#23998e') };
-const createWorker = () => new Worker('/build/gcode-worker.js', { type: 'module' }) as unknown as WorkerLike;
+// The worker downloads the file, so what goes through the viewer is only where it is.
+const asInput = (source: Source) => source as unknown as File;
 
-// `file` is null while it downloads; `failure` says why it couldn't.
-export function GcodeViewer({ file, failure }: { file: File | null; failure?: string }) {
+export function GcodeViewer({ url, name }: Source) {
   const [beads] = useState(installBeads);
+  const [buried, setBuried] = useState<Uint8Array | null>(null);
+  const [createWorker] = useState(() => () => {
+    const worker = new Worker('/build/gcode-worker.js', { type: 'module' });
+    worker.addEventListener('message', ({ data }: MessageEvent<BuriedMessage | { type: 'done' }>) => {
+      if (data.type === 'buried') setBuried(data.buried);
+    });
+    return worker as unknown as WorkerLike;
+  });
   const preview = useGcodePreview({
     createWorker,
     renderer: {
@@ -47,8 +56,7 @@ export function GcodeViewer({ file, failure }: { file: File | null; failure?: st
   const stage = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [drawn, setDrawn] = useState(false);
-  const [problem, setError] = useState('');
-  const error = failure || problem;
+  const [error, setError] = useState('');
   const [flat, setFlat] = useState(false);
   const [colorBy, setColorBy] = useState<ColorBy>('single');
   // On a phone the details would cover the print, so they wait to be asked for.
@@ -71,15 +79,15 @@ export function GcodeViewer({ file, failure }: { file: File | null; failure?: st
   useEffect(() => {
     let active = true;
     setLoaded(null);
+    setBuried(null);
     setDrawn(false);
     setError('');
     setFlat(false);
     if (stage.current) preview.controls.setTheme({ background: getComputedStyle(stage.current).backgroundColor });
-    if (!file) return;
-    void preview.parse(file).then((outcome) => {
+    void preview.parse(asInput({ url, name })).then((outcome) => {
       if (!active) return;
       if (!outcome.ok) {
-        if (!outcome.cancelled) setError(outcome.error.message);
+        if (!outcome.cancelled) setError(i18n.t(outcome.error.message));
         return;
       }
       const { ir, metadata } = outcome.result;
@@ -92,23 +100,28 @@ export function GcodeViewer({ file, failure }: { file: File | null; failure?: st
       active = false;
       preview.cancel();
     };
-  }, [file, preview]);
+  }, [url, name, preview]);
 
   const usage = loaded?.metadata?.filamentUsage;
   const seconds = loaded?.metadata?.printEstimate?.seconds;
   const playback = usePlayback(loaded?.ir, seconds);
-  const { first, last, step, steps, layer, layers } = playback;
-  useEffect(() => {
-    if (loaded) preview.controls.setLayerRange(first - 1, last - 1);
-  }, [loaded, first, last, preview]);
+  const { first, last, step, steps, layer, layers, playing } = playback;
   useEffect(() => {
     if (!loaded || !layer) return;
     const line = step === null ? null : layer.segStart + step - 1;
-    if (drawn) {
-      showNozzle(preview.raw.renderer(), loaded.ir, nozzle && steps ? nozzleAt(loaded.ir, layer, line) : null);
-    }
-    preview.controls.setScrubPosition(line); // draws the nozzle too
-  }, [loaded, drawn, layer, step, steps, nozzle, preview]);
+    const viewer = preview.raw.renderer();
+    drawOnce(viewer, playing, () => {
+      preview.controls.setLayerRange(first - 1, last - 1);
+      preview.controls.setScrubPosition(line);
+      if (drawn) showNozzle(viewer, loaded.ir, nozzle && steps ? nozzleAt(loaded.ir, layer, line) : null);
+    });
+  }, [loaded, drawn, layer, first, last, step, steps, nozzle, playing, preview]);
+  useEffect(() => {
+    if (beads && drawn && buried) void leaveOutBuried(preview.raw.renderer(), buried);
+  }, [beads, drawn, buried, preview]);
+  useEffect(() => {
+    if (playing) return () => settle(preview.raw.renderer());
+  }, [playing, preview]);
   useEffect(() => {
     const viewer = drawn ? preview.raw.renderer() : null;
     return () => removeNozzle(viewer);
@@ -141,7 +154,7 @@ export function GcodeViewer({ file, failure }: { file: File | null; failure?: st
       const url = URL.createObjectURL(await preview.capture());
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${(file?.name ?? '').replace(/\.[^.]+$/, '')}.png`;
+      link.download = `${name.replace(/\.[^.]+$/, '')}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {

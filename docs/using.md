@@ -201,7 +201,9 @@ printer must be idle to receive files.
   selected color button again to open or close its details: the print's time and
   filament, and how much each type of line uses; click a type to hide it. Travel
   moves, wipes and retractions are off until you tick them. Click a face of the cube
-  to see the print from that side.
+  to see the print from that side. Your browser keeps the last four big files it
+  read, up to 800 MB in all, so they open faster the next time. The hub still checks
+  that you may see them, and signing out removes them.
   Lines are drawn with one width, not the exact width of each. While you turn a big
   file the picture gets coarser, and sharp again when you stop.
 - **Slice…** runs [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)

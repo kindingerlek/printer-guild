@@ -1,5 +1,5 @@
 import i18n from '../i18n';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { PrintLoading } from '../components/PrintLoading';
@@ -10,22 +10,20 @@ import { resolveModelScene } from '@chestnutlabs/gcode-model-renderer';
 import type { ModelScene } from '@chestnutlabs/gcode-model-renderer';
 const modelColor: [number, number, number] = [0.016807, 0.318547, 0.270498];
 
-function ChestnutPreview({ item }: { item: LibraryItem }) {
+const fileUrl = (item: LibraryItem) => item.url || `/api/library/${encodeURIComponent(item.id)}/download`;
+
+function ModelPreview({ item }: { item: LibraryItem }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [modelScene, setModelScene] = useState<ModelScene | null>(null);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
-  const toolpath =
-    /\.(gcode|gx|bgcode)$/i.test(item.name) ||
-    /\.gcode\.3mf$/i.test(item.name) ||
-    (item.kind === 'print' && /\.3mf$/i.test(item.name));
   useEffect(() => {
     const controller = new AbortController();
     setBytes(null);
     setModelScene(null);
     setError('');
     setReady(false);
-    fetch(item.url || `/api/library/${encodeURIComponent(item.id)}/download`, { signal: controller.signal })
+    fetch(fileUrl(item), { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(i18n.t('Could not load the file'));
         return response.arrayBuffer();
@@ -36,9 +34,8 @@ function ChestnutPreview({ item }: { item: LibraryItem }) {
       });
     return () => controller.abort();
   }, [item]);
-  const file = useMemo(() => (bytes ? new File([bytes as BlobPart], item.name) : null), [bytes, item.name]);
   useEffect(() => {
-    if (!bytes || toolpath) return;
+    if (!bytes) return;
     let active = true;
     setModelScene(null);
     void resolveModelScene({ kind: /\.stl$/i.test(item.name) ? 'stl' : '3mf', bytes })
@@ -59,9 +56,7 @@ function ChestnutPreview({ item }: { item: LibraryItem }) {
     return () => {
       active = false;
     };
-  }, [bytes, item.name, toolpath]);
-  // From the start, so the dialog has its final size while the file downloads.
-  if (toolpath) return <GcodeViewer file={file} failure={error} />;
+  }, [bytes, item.name]);
   return (
     <div className="chestnut-stage">
       {modelScene && !error && (
@@ -75,6 +70,14 @@ function ChestnutPreview({ item }: { item: LibraryItem }) {
       )}
     </div>
   );
+}
+
+function ChestnutPreview({ item }: { item: LibraryItem }) {
+  const toolpath =
+    /\.(gcode|gx|bgcode)$/i.test(item.name) ||
+    /\.gcode\.3mf$/i.test(item.name) ||
+    (item.kind === 'print' && /\.3mf$/i.test(item.name));
+  return toolpath ? <GcodeViewer url={fileUrl(item)} name={item.name} /> : <ModelPreview item={item} />;
 }
 
 function PreviewDialog({ item, close }: { item: LibraryItem; close: () => void }) {

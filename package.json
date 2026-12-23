@@ -24,7 +24,7 @@
     "format": "prettier --write frontend",
     "format:check": "prettier --check frontend",
     "format:all": "prettier --write .",
-    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js --metafile=public/build/fork.meta.json && esbuild node_modules/@chestnutlabs/gcode-parser/dist/worker.js --bundle --minify --format=esm --target=es2020 --outfile=public/build/gcode-worker.js --metafile=public/build/gcode-worker.meta.json && node scripts/licenses.js",
+    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js --metafile=public/build/fork.meta.json && esbuild frontend/gcode/worker.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/gcode-worker.js --metafile=public/build/gcode-worker.meta.json && node scripts/licenses.js",
     "typecheck": "tsc --noEmit",
     "prestart": "npm run build:frontend",
     "predemo": "npm run build:frontend",
