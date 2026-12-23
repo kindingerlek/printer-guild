@@ -39,9 +39,12 @@ the app's top bar.
   moves, tags, sharing, sends and deletions, and when folders were made, are recorded
   from this version on.
 - **More to see in the G-code preview.** Colors by line type or filament, with a
-  legend; hide types of line, show travel moves, start at any layer, follow a
-  layer line by line with a cone at the nozzle's place, pick a view and save a picture. Big files keep their
-  shading instead of turning into flat lines, and take much less memory.
+  panel that shows how much filament each type uses and hides the ones you click.
+  Pick the first and last layer on one slider, follow a layer line by line or play
+  the print with a cone at the nozzle's place, turn the print with a cube, show travel moves, wipes
+  and retractions, and save a picture. Big files keep their shading instead of
+  turning into flat lines, and take much less memory.
+- **A little boat while a preview loads,** with a line of printing humor under it.
 - **A virtual camera for the simulator.** Its camera now shows a 3D printer at
   work: the bed and toolhead move, and the part grows with the print's progress.
   Multi-color simulators are an open printer, with the camera on the beam as on a

@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { PrintLoading } from '../components/PrintLoading';
 import type { LibraryItem } from '../library/types';
 import { GcodeViewer } from '../gcode/GcodeViewer';
 import { ModelViewer } from '@chestnutlabs/gcode-preview-react/model';
@@ -59,13 +60,14 @@ function ChestnutPreview({ item }: { item: LibraryItem }) {
       active = false;
     };
   }, [bytes, item.name, toolpath]);
-  if (toolpath && file && !error) return <GcodeViewer file={file} />;
+  // From the start, so the dialog has its final size while the file downloads.
+  if (toolpath) return <GcodeViewer file={file} failure={error} />;
   return (
     <div className="chestnut-stage">
       {modelScene && !error && (
         <ModelViewer source={modelScene} onReady={() => setReady(true)} onError={(err) => setError(err.message)} />
       )}
-      {!ready && !error && <p className="pv-msg dlg-hint">{i18n.t('Loading…')}</p>}
+      {!ready && !error && <PrintLoading />}
       {error && (
         <p className="pv-msg err" role="alert">
           {error}
@@ -103,7 +105,12 @@ function PreviewDialog({ item, close }: { item: LibraryItem; close: () => void }
   return (
     <Modal full titleId="preview-title" onClose={close} className="preview-dialog">
       <Modal.Body>
-        <h3 id="preview-title">{item.name}</h3>
+        <Modal.Header className="finance-dialog-head">
+          <h3 id="preview-title">{item.name}</h3>
+          <Button variant="ghost" size="small" onClick={close} aria-label={i18n.t('Close')}>
+            ✕
+          </Button>
+        </Modal.Header>
         {chestnut ? (
           <ChestnutPreview item={item} />
         ) : (
@@ -114,16 +121,14 @@ function PreviewDialog({ item, close }: { item: LibraryItem; close: () => void }
               ) : (
                 <canvas ref={canvas} className="pv-canvas" />
               )}
-              {!item.imageUrl && !fallbackImage && message && <p className="pv-msg dlg-hint">{message}</p>}
+              {!item.imageUrl &&
+                !fallbackImage &&
+                message &&
+                (message === 'Loading…' ? <PrintLoading /> : <p className="pv-msg dlg-hint">{message}</p>)}
             </div>
             <p className="dlg-hint pv-dims">{dimensions}</p>
           </>
         )}
-        <Modal.Actions>
-          <Button variant="ghost" onClick={close}>
-            {i18n.t('Close')}
-          </Button>
-        </Modal.Actions>
       </Modal.Body>
     </Modal>
   );

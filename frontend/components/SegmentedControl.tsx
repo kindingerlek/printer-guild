@@ -3,19 +3,22 @@ import type { CSSProperties, ReactNode } from 'react';
 export type Segment<T extends string> = { id: T; label: ReactNode };
 
 // A choice between a few views, in columns of the same width. The highlight
-// slides to the one selected.
+// slides to the one selected. With `expanded`, the selected one also shows whether
+// its details are open; pressing it again calls onChange, to open or close them.
 export function SegmentedControl<T extends string>({
   label,
   options,
   value,
   onChange,
   className = '',
+  expanded,
 }: {
   label: string;
   options: Segment<T>[];
   value: T;
   onChange: (id: T) => void;
   className?: string;
+  expanded?: boolean;
 }) {
   const at = options.findIndex((option) => option.id === value);
   return (
@@ -27,8 +30,19 @@ export function SegmentedControl<T extends string>({
     >
       {at >= 0 && <span className="segmented-thumb" aria-hidden="true" />}
       {options.map(({ id, label: text }) => (
-        <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange(id)}>
+        <button
+          key={id}
+          type="button"
+          aria-pressed={id === value}
+          aria-expanded={id === value ? expanded : undefined}
+          onClick={() => onChange(id)}
+        >
           {text}
+          {id === value && expanded !== undefined && (
+            <svg className="segmented-chevron" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 5.5l5 5 5-5" />
+            </svg>
+          )}
         </button>
       ))}
     </div>

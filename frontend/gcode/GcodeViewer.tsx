@@ -2,56 +2,33 @@ import i18n from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGcodePreview } from '@chestnutlabs/gcode-preview-react';
 import type { WorkerLike } from '@chestnutlabs/gcode-parser';
-import type { FeatureRoleValue, ToolpathIR } from '@chestnutlabs/toolpath-core';
-import { Button } from '../components/Button';
+import type { DialectMetadata, FeatureRoleValue, ToolpathIR } from '@chestnutlabs/toolpath-core';
+import { PrintLoading } from '../components/PrintLoading';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { installBeads } from './beads';
-import { filamentColors, lineTypes, rgb, typeColors } from './lineTypes';
-import type { LegendItem } from './lineTypes';
+import { IconButton } from './IconButton';
+import { LayerRange } from './LayerRange';
+import { LinePanel } from './LinePanel';
+import { duration } from '../jobs/model';
+import { TRAVEL, WIPE, filamentColors, lineTypes, rgb, typeColors } from './lineTypes';
+import { PlayBar } from './PlayBar';
+import { usePlayback } from './playback';
+import { ViewCube } from './ViewCube';
 import { nozzleAt, removeNozzle, showNozzle } from './nozzle';
 
 type ColorBy = 'type' | 'filament' | 'single';
-type Loaded = { ir: ToolpathIR; types: ReturnType<typeof lineTypes>; filaments: ReturnType<typeof filamentColors> };
+type Loaded = {
+  ir: ToolpathIR;
+  metadata?: DialectMetadata;
+  types: ReturnType<typeof lineTypes>;
+  filaments: ReturnType<typeof filamentColors>;
+};
 
 const plain = { mode: 'single' as const, color: rgb('#23998e') };
 const createWorker = () => new Worker('/build/gcode-worker.js', { type: 'module' }) as unknown as WorkerLike;
 
-function Slider(props: {
-  id: string;
-  label: string;
-  value: number;
-  max: number;
-  onChange: (value: number) => void;
-  vertical?: boolean;
-}) {
-  const { id, label, value, max, onChange, vertical } = props;
-  return (
-    <div className={vertical ? 'gcode-slider vertical' : 'gcode-slider'}>
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        type="range"
-        min={1}
-        max={max}
-        value={value}
-        aria-valuetext={`${value} / ${max}`}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-      <output htmlFor={id}>
-        {value} / {max}
-      </output>
-    </div>
-  );
-}
-
-const Swatch = ({ item }: { item: LegendItem }) => (
-  <>
-    <span className="gcode-swatch" style={{ background: item.color }} aria-hidden="true" />
-    {item.label}
-  </>
-);
-
-export function GcodeViewer({ file }: { file: File }) {
+// `file` is null while it downloads; `failure` says why it couldn't.
+export function GcodeViewer({ file, failure }: { file: File | null; failure?: string }) {
   const [beads] = useState(installBeads);
   const preview = useGcodePreview({
     createWorker,
@@ -70,14 +47,16 @@ export function GcodeViewer({ file }: { file: File }) {
   const stage = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [drawn, setDrawn] = useState(false);
-  const [error, setError] = useState('');
+  const [problem, setError] = useState('');
+  const error = failure || problem;
   const [flat, setFlat] = useState(false);
-  const [first, setFirst] = useState(1);
-  const [last, setLast] = useState(1);
-  const [step, setStep] = useState<number | null>(null); // null: the whole layer
   const [colorBy, setColorBy] = useState<ColorBy>('single');
+  // On a phone the details would cover the print, so they wait to be asked for.
+  const [details, setDetails] = useState(() => !matchMedia('(max-width: 600px)').matches);
   const [hidden, setHidden] = useState<FeatureRoleValue[]>([]);
   const [travel, setTravel] = useState(false);
+  const [wipe, setWipe] = useState(false);
+  const [retractions, setRetractions] = useState(false);
   const [nozzle, setNozzle] = useState(true);
 
   useEffect(
@@ -95,8 +74,8 @@ export function GcodeViewer({ file }: { file: File }) {
     setDrawn(false);
     setError('');
     setFlat(false);
-    preview.controls.setKindVisible('travel', false);
     if (stage.current) preview.controls.setTheme({ background: getComputedStyle(stage.current).backgroundColor });
+    if (!file) return;
     void preview.parse(file).then((outcome) => {
       if (!active) return;
       if (!outcome.ok) {
@@ -105,10 +84,7 @@ export function GcodeViewer({ file }: { file: File }) {
       }
       const { ir, metadata } = outcome.result;
       const types = preview.controls.isColorModeAvailable('feature') ? lineTypes(ir) : [];
-      setLoaded({ ir, types, filaments: filamentColors(ir, metadata?.filaments) });
-      setFirst(1);
-      setLast(Math.max(1, ir.layers.length));
-      setStep(null);
+      setLoaded({ ir, metadata, types, filaments: filamentColors(ir, metadata?.filaments) });
       setHidden([]);
       setColorBy(types.length ? 'type' : 'single');
     });
@@ -118,24 +94,28 @@ export function GcodeViewer({ file }: { file: File }) {
     };
   }, [file, preview]);
 
-  const layers = loaded?.ir.layers.length ?? 0;
-  const top = loaded?.ir.layers[last - 1];
-  const steps = top ? top.segEnd - top.segStart : 0;
+  const usage = loaded?.metadata?.filamentUsage;
+  const seconds = loaded?.metadata?.printEstimate?.seconds;
+  const playback = usePlayback(loaded?.ir, seconds);
+  const { first, last, step, steps, layer, layers } = playback;
   useEffect(() => {
     if (loaded) preview.controls.setLayerRange(first - 1, last - 1);
   }, [loaded, first, last, preview]);
   useEffect(() => {
-    if (loaded) preview.controls.setScrubPosition(top && step !== null ? top.segStart + step - 1 : null);
-  }, [loaded, top, step, preview]);
-  useEffect(() => {
-    if (!loaded || !top || !drawn) return;
-    const line = step === null ? null : top.segStart + step - 1;
-    showNozzle(preview.raw.renderer(), loaded.ir, nozzle && steps ? nozzleAt(loaded.ir, top, line) : null);
-  }, [loaded, drawn, top, step, steps, nozzle, preview]);
+    if (!loaded || !layer) return;
+    const line = step === null ? null : layer.segStart + step - 1;
+    if (drawn) {
+      showNozzle(preview.raw.renderer(), loaded.ir, nozzle && steps ? nozzleAt(loaded.ir, layer, line) : null);
+    }
+    preview.controls.setScrubPosition(line); // draws the nozzle too
+  }, [loaded, drawn, layer, step, steps, nozzle, preview]);
   useEffect(() => {
     const viewer = drawn ? preview.raw.renderer() : null;
     return () => removeNozzle(viewer);
   }, [drawn, preview]);
+  useEffect(() => preview.controls.setKindVisible('travel', travel), [travel, preview]);
+  useEffect(() => preview.controls.setKindVisible('wipe', wipe), [wipe, preview]);
+  useEffect(() => preview.controls.setShowRetractions(retractions), [retractions, preview]);
   useEffect(() => {
     if (!loaded) return;
     preview.controls.setColorMode(
@@ -161,7 +141,7 @@ export function GcodeViewer({ file }: { file: File }) {
       const url = URL.createObjectURL(await preview.capture());
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${file.name.replace(/\.[^.]+$/, '')}.png`;
+      link.download = `${(file?.name ?? '').replace(/\.[^.]+$/, '')}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
@@ -172,123 +152,96 @@ export function GcodeViewer({ file }: { file: File }) {
   return (
     <>
       <div className="gcode-colors">
-        {colorOptions.length > 1 && (
-          <SegmentedControl label={i18n.t('Color')} options={colorOptions} value={colorBy} onChange={setColorBy} />
+        {loaded && layers > 0 && (
+          <SegmentedControl
+            label={i18n.t('Color')}
+            options={colorOptions}
+            value={colorBy}
+            expanded={details}
+            onChange={(id) => {
+              setDetails(id === colorBy && !details); // another color closes them, to show the print
+              setColorBy(id);
+            }}
+          />
         )}
       </div>
       <div className="gcode-stage">
         <div className="chestnut-stage" ref={stage}>
           <canvas ref={preview.canvasRef} className="pv-canvas" />
-          {!drawn && !error && <p className="pv-msg dlg-hint">{i18n.t('Loading…')}</p>}
+          {!drawn && !error && <PrintLoading />}
           {error && (
             <p className="pv-msg err" role="alert">
               {error}
             </p>
           )}
+          {drawn && (
+            <div className="gcode-views">
+              <IconButton icon="angle" label={i18n.t('Angled view')} onClick={() => preview.controls.setView('iso')} />
+              <IconButton icon="fit" label={i18n.t('Fit to view')} onClick={() => preview.controls.frame()} />
+              <IconButton icon="save" label={i18n.t('Save picture')} onClick={() => void save()} />
+              <ViewCube
+                camera={() => preview.controls.getCameraState()}
+                onView={(view) => preview.controls.setView(view)}
+              />
+            </div>
+          )}
         </div>
-        {loaded && layers > 0 && (
-          <Slider
-            vertical
-            id="gcode-layer-slider"
-            label={i18n.t('Layer')}
-            value={last}
-            max={layers}
-            onChange={(value) => {
-              setLast(value);
-              setFirst(Math.min(first, value));
-              setStep(null);
-            }}
+        {loaded && drawn && layers > 0 && (
+          <>
+            <LayerRange playback={playback} heights={loaded.ir.layers} />
+            <PlayBar playback={playback} />
+          </>
+        )}
+        {loaded && layers > 0 && details && (
+          <LinePanel
+            at={colorOptions.findIndex(({ id }) => id === colorBy)}
+            segments={colorOptions.length}
+            title={colorOptions.find(({ id }) => id === colorBy)?.label ?? ''}
+            time={seconds ? duration(Math.round(seconds / 60) * 60) : undefined}
+            grams={usage?.weightG}
+            meters={usage?.lengthMm && usage.lengthMm / 1000}
+            filaments={colorBy === 'filament' ? loaded.filaments?.legend : undefined}
+            types={loaded.types}
+            colored={colorBy === 'type'}
+            hidden={hidden}
+            onToggle={toggle}
+            moves={[
+              {
+                id: 'travel',
+                label: i18n.t('Travel moves'),
+                colors: [TRAVEL],
+                shown: travel,
+                toggle: () => setTravel(!travel),
+              },
+              { id: 'wipe', label: i18n.t('Wipe'), colors: [WIPE], shown: wipe, toggle: () => setWipe(!wipe) },
+              {
+                id: 'retract',
+                label: i18n.t('Retractions'),
+                colors: ['#ff6d00', '#00b8d4'],
+                shown: retractions,
+                toggle: () => setRetractions(!retractions),
+              },
+              {
+                id: 'nozzle',
+                label: i18n.t('Nozzle'),
+                colors: ['#2f7df6'],
+                shown: nozzle,
+                toggle: () => setNozzle(!nozzle),
+              },
+            ]}
           />
         )}
-      </div>
-      {flat && (
-        <p className="dlg-hint" role="status">
-          {i18n.t('This file is too complex for the shaded view on this device; showing lines instead.')}
-        </p>
-      )}
-      {loaded && !loaded.ir.header.complete && (
-        <p className="dlg-hint" role="status">
-          {i18n.t('This file is too big to show whole; the last layers are missing.')}
-        </p>
-      )}
-      {loaded && layers > 0 && (
-        <>
-          {steps > 1 && (
-            <Slider
-              id="gcode-step-slider"
-              label={i18n.t('Within the layer')}
-              value={step ?? steps}
-              max={steps}
-              onChange={(value) => setStep(value === steps ? null : value)}
-            />
+        <div className="gcode-notes">
+          {flat && (
+            <p role="status">
+              {i18n.t('This file is too complex for the shaded view on this device; showing lines instead.')}
+            </p>
           )}
-          <details className="gcode-options">
-            <summary>{i18n.t('Display options')}</summary>
-            <div className="gcode-options-body">
-              {colorBy === 'filament' && (
-                <ul className="gcode-legend">
-                  {loaded.filaments?.legend.map((item) => (
-                    <li key={item.id}>
-                      <Swatch item={item} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <fieldset className="gcode-legend">
-                <legend>{i18n.t('Show')}</legend>
-                {loaded.types.map((item) => (
-                  <label key={item.id}>
-                    <input type="checkbox" checked={!hidden.includes(item.id)} onChange={() => toggle(item.id)} />
-                    {colorBy === 'type' ? <Swatch item={item} /> : item.label}
-                  </label>
-                ))}
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={travel}
-                    onChange={() => {
-                      preview.controls.setKindVisible('travel', !travel);
-                      setTravel(!travel);
-                    }}
-                  />
-                  {i18n.t('Travel moves')}
-                </label>
-                <label>
-                  <input type="checkbox" checked={nozzle} onChange={() => setNozzle(!nozzle)} />
-                  {i18n.t('Nozzle')}
-                </label>
-              </fieldset>
-              <Slider
-                id="gcode-first-slider"
-                label={i18n.t('Start at layer')}
-                value={first}
-                max={last}
-                onChange={setFirst}
-              />
-              <div className="gcode-views">
-                {(
-                  [
-                    ['iso', 'Angled view'],
-                    ['top', 'From above'],
-                    ['front', 'From the front'],
-                    ['right', 'From the side'],
-                  ] as const
-                ).map(([view, label]) => (
-                  <Button key={view} size="small" onClick={() => preview.controls.setView(view)}>
-                    {i18n.t(label)}
-                  </Button>
-                ))}
-                <Button size="small" onClick={() => preview.controls.frame()}>
-                  {i18n.t('Fit to view')}
-                </Button>
-                <Button size="small" onClick={() => void save()}>
-                  {i18n.t('Save picture')}
-                </Button>
-              </div>
-            </div>
-          </details>
-        </>
-      )}
+          {loaded && !loaded.ir.header.complete && (
+            <p role="status">{i18n.t('This file is too big to show whole; the last layers are missing.')}</p>
+          )}
+        </div>
+      </div>
     </>
   );
 }

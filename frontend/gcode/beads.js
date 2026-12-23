@@ -8,7 +8,9 @@
 import * as THREE from 'three';
 import { FeatureRole } from '@chestnutlabs/toolpath-core';
 import { ToolpathRenderer } from '@chestnutlabs/gcode-renderer-three';
+import { TRAVEL, WIPE } from './lineTypes';
 
+const MOVES = { travel: TRAVEL, wipe: WIPE };
 const WALLS = new Set([FeatureRole.Perimeter, FeatureRole.ExternalPerimeter]);
 // One width for the whole file, in mm: a bit over a 0.4 nozzle's line, so neighbours
 // touch, or more for thick layers, which take a bigger nozzle.
@@ -29,6 +31,8 @@ varying vec3 vFar;
 varying vec3 vTint;
 varying float vAcross;
 varying float vRound;
+varying vec3 vEye;
+varying vec3 vSquash;
 void main() {
   // The viewer hides a line type by making its positions NaN.
   if (gl_InstanceID < shown.x || gl_InstanceID >= shown.y || isnan(from.x) || isnan(to.x)) {
@@ -50,9 +54,11 @@ void main() {
   // surface they make up: upright for walls, level for the rest.
   float pixels = size.y * projectionMatrix[1][1] * viewHeight * 0.5 / max(gl_Position.w, 1e-6);
   vRound = smoothstep(1.0, 3.0, pixels);
+  vEye = eye - p;
   vSide = side;
   vFront = cross(side, along);
-  vFar = tint.a > 0.5 ? vec3(vFront.xy, vFront.z * 0.25) : vec3(vFront.xy * 0.25, vFront.z);
+  vSquash = tint.a > 0.5 ? vec3(1.0, 1.0, 0.25) : vec3(0.25, 0.25, 1.0);
+  vFar = vFront * vSquash;
   vAcross = corner.x;
   vTint = tint.rgb * tint.rgb;
 }`;
@@ -64,13 +70,23 @@ varying vec3 vFar;
 varying vec3 vTint;
 varying float vAcross;
 varying float vRound;
+varying vec3 vEye;
+varying vec3 vSquash;
 const vec3 KEY = vec3(-0.40, -0.50, 0.77);
 const vec3 FILL = vec3(0.74, 0.64, 0.21);
 void main() {
   vec3 near = vSide * vAcross + vFront * sqrt(max(0.0, 1.0 - vAcross * vAcross));
   vec3 n = normalize(mix(normalize(vFar), near, vRound));
-  float light = 0.26 + 0.62 * max(dot(n, KEY), 0.0) + 0.26 * max(dot(n, FILL), 0.0);
-  gl_FragColor = vec4(vTint * light, 1.0);
+  float light = 0.23 + 0.66 * max(dot(n, KEY), 0.0) + 0.24 * max(dot(n, FILL), 0.0);
+  // A soft shine, as plastic has. Its lamp is above the camera's left shoulder, to
+  // show from every side. Round beads always have a spot that catches it, so the
+  // surface they make up does too, whatever the lamp's height.
+  vec3 toEye = normalize(vEye);
+  vec3 lamp = normalize(toEye + vec3(toEye.y, -toEye.x, 0.0) * 0.6 + vec3(0.0, 0.0, 0.7));
+  vec3 halfway = normalize(toEye + lamp);
+  halfway = normalize(mix(halfway * vSquash, halfway, vRound));
+  float shine = pow(max(dot(n, halfway), 0.0), mix(22.0, 30.0, vRound)) * mix(0.05, 0.13, vRound);
+  gl_FragColor = vec4(vTint * light + shine, 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -206,7 +222,12 @@ export function installBeads() {
   ready = typeof original === 'function' && draws();
   if (ready)
     viewer.makeChunkMesh = function (chunk) {
-      if (this.active !== 'tubes' || chunk.kind !== 'extrude') return original.call(this, chunk);
+      if (this.active !== 'tubes' || chunk.kind !== 'extrude') {
+        const mesh = original.call(this, chunk);
+        const color = MOVES[chunk.kind];
+        if (color) mesh.material = new THREE.LineBasicMaterial({ color }); // as in the legend, however the print is colored
+        return mesh;
+      }
       const mesh = beadMesh(chunk.positions, layerHeight(this.ir));
       // Lines and beads take the same colors, so ask the viewer for its line.
       const line = original.call({ ir: this.ir, colorMode: this.colorMode, active: 'lines' }, chunk);

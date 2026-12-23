@@ -13,7 +13,7 @@ export function nozzleAt(ir, layer, line) {
 
 const cones = new WeakMap();
 
-// `point` in printer coordinates, or null to hide it.
+// `point` in printer coordinates, or null to hide it. Seen at the next drawing.
 export function showNozzle(viewer, ir, point) {
   if (!viewer?.root) return; // an internal of the viewer library, like the one beads.js uses
   let cone = cones.get(viewer);
@@ -39,7 +39,6 @@ export function showNozzle(viewer, ir, point) {
     cone.scale.setScalar(Math.min(25, Math.max(5, size || 0)));
     cone.position.fromArray(point);
   }
-  viewer.render();
 }
 
 export function removeNozzle(viewer) {

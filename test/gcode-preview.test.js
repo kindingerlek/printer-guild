@@ -11,6 +11,7 @@ const page = `
 import { ToolpathRenderer, createDefaultGLRenderer } from '@chestnutlabs/gcode-renderer-three';
 import { parseInThread } from '@chestnutlabs/gcode-parser/in-thread';
 import { installBeads } from './frontend/gcode/beads.js';
+import { cubeTransform } from './frontend/gcode/ViewCube';
 import { nozzleAt, showNozzle } from './frontend/gcode/nozzle.js';
 import { filamentColors, lineTypes, typeColors } from './frontend/gcode/lineTypes';
 
@@ -49,7 +50,9 @@ window.check = async () => {
     }
     return { ...n, shades: shades.size };
   };
-  const result = { beads, types: lineTypes(ir).map((t) => t.id), errors: events.filter((e) => e.type === 'error' || e.type === 'qualityFallback').map((e) => e.message || e.reason) };
+  const result = { beads, types: lineTypes(ir).map((t) => t.id), shares: lineTypes(ir).map((t) => t.share),
+    cube: [[0, 0, 5], [5, 0, 0], [0, 5, 0]].map(([x, y, z]) => new DOMMatrix(cubeTransform({ position: { x, y, z }, target: { x: 0, y: 0, z: 0 } })))
+      .map((m, i) => m.transformPoint(new DOMPoint(...[[0, 0, 1], [1, 0, 0], [0, -1, 0]][i])).z), errors: events.filter((e) => e.type === 'error' || e.type === 'qualityFallback').map((e) => e.message || e.reason) };
   result.all = count();
   viewer.setFeatureRoleVisible(4, false);
   result.noFilling = count();
@@ -69,8 +72,10 @@ window.check = async () => {
   result.end = nozzleAt(ir, end)[0];
   viewer.setView('front');
   showNozzle(viewer, ir, nozzleAt(ir, end));
+  viewer.render();
   result.nozzle = count();
   showNozzle(viewer, ir, null);
+  viewer.render();
   result.noNozzle = count();
   return result;
 };`;
@@ -94,6 +99,9 @@ test('the G-code viewer shades every line, and hides, cuts and recolors them', {
     assert.equal(seen.beads, true, 'the viewer library no longer fits the bead shader');
     assert.deepEqual(seen.errors, []);
     assert.deepEqual(seen.types, [2, 4]);
+    // Ten layers of 4 mm of filament in walls and 44 in filling.
+    assert.ok(Math.abs(seen.shares[0] - 4 / 48) < 0.01, JSON.stringify(seen.shares));
+    assert.deepEqual(seen.cube, [1, 1, 1], 'from the front, right and top, that face of the cube is the nearest');
     assert.ok(seen.all.purple > 2000 && seen.all.orange > 100, JSON.stringify(seen));
     assert.ok(seen.all.shades > 5, `beads look flat: ${JSON.stringify(seen)}`);
     assert.ok(seen.noFilling.purple < seen.all.purple / 20 && seen.noFilling.orange > 100, JSON.stringify(seen));
