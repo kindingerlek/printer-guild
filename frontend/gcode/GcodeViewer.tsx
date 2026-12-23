@@ -2,11 +2,12 @@ import i18n from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGcodePreview } from '@chestnutlabs/gcode-preview-react';
 import type { WorkerLike } from '@chestnutlabs/gcode-parser';
-import type { DialectMetadata, FeatureRoleValue, ToolpathIR } from '@chestnutlabs/toolpath-core';
+import type { DialectMetadata, FeatureRoleValue } from '@chestnutlabs/toolpath-core';
 import { PrintLoading } from '../components/PrintLoading';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { drawOnce, installBeads, leaveOutBuried, settle } from './beads';
-import type { BuriedMessage, Source } from './worker';
+import { drawOnce, installBeads, setCover, settle } from './beads';
+import type { PreviewIR } from './layout';
+import type { CoverMessage, Source } from './worker';
 import { IconButton } from './IconButton';
 import { LayerRange } from './LayerRange';
 import { LinePanel } from './LinePanel';
@@ -19,7 +20,7 @@ import { nozzleAt, removeNozzle, showNozzle } from './nozzle';
 
 type ColorBy = 'type' | 'filament' | 'single';
 type Loaded = {
-  ir: ToolpathIR;
+  ir: PreviewIR;
   metadata?: DialectMetadata;
   types: ReturnType<typeof lineTypes>;
   filaments: ReturnType<typeof filamentColors>;
@@ -31,11 +32,11 @@ const asInput = (source: Source) => source as unknown as File;
 
 export function GcodeViewer({ url, name }: Source) {
   const [beads] = useState(installBeads);
-  const [buried, setBuried] = useState<Uint8Array | null>(null);
+  const [cover, setCovered] = useState<Uint8Array[] | null>(null);
   const [createWorker] = useState(() => () => {
     const worker = new Worker('/build/gcode-worker.js', { type: 'module' });
-    worker.addEventListener('message', ({ data }: MessageEvent<BuriedMessage | { type: 'done' }>) => {
-      if (data.type === 'buried') setBuried(data.buried);
+    worker.addEventListener('message', ({ data }: MessageEvent<CoverMessage | { type: 'done' }>) => {
+      if (data.type === 'cover') setCovered(data.cover);
     });
     return worker as unknown as WorkerLike;
   });
@@ -79,7 +80,7 @@ export function GcodeViewer({ url, name }: Source) {
   useEffect(() => {
     let active = true;
     setLoaded(null);
-    setBuried(null);
+    setCovered(null);
     setDrawn(false);
     setError('');
     setFlat(false);
@@ -90,7 +91,8 @@ export function GcodeViewer({ url, name }: Source) {
         if (!outcome.cancelled) setError(i18n.t(outcome.error.message));
         return;
       }
-      const { ir, metadata } = outcome.result;
+      const { metadata } = outcome.result;
+      const ir: PreviewIR = outcome.result.ir;
       const types = preview.controls.isColorModeAvailable('feature') ? lineTypes(ir) : [];
       setLoaded({ ir, metadata, types, filaments: filamentColors(ir, metadata?.filaments) });
       setHidden([]);
@@ -117,8 +119,8 @@ export function GcodeViewer({ url, name }: Source) {
     });
   }, [loaded, drawn, layer, first, last, step, steps, nozzle, playing, preview]);
   useEffect(() => {
-    if (beads && drawn && buried) void leaveOutBuried(preview.raw.renderer(), buried);
-  }, [beads, drawn, buried, preview]);
+    if (beads && drawn && cover) void setCover(preview.raw.renderer(), cover);
+  }, [beads, drawn, cover, preview]);
   useEffect(() => {
     if (playing) return () => settle(preview.raw.renderer());
   }, [playing, preview]);

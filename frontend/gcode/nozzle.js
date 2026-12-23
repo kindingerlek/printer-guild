@@ -6,7 +6,7 @@ import { MoveKind } from '@chestnutlabs/toolpath-core';
 // ends: what follows is often a move away, to the next layer or to park.
 export function nozzleAt(ir, layer, line) {
   const { kind, x1, y1, z1 } = ir.segments;
-  let at = line ?? layer.segEnd - 1;
+  let at = line ?? layer.segEnd;
   if (line == null) while (at > layer.segStart && !(kind[at] & MoveKind.Extrude)) at--;
   return [x1[at], y1[at], z1[at]];
 }

@@ -9,18 +9,20 @@ import type {
 } from '../../node_modules/@chestnutlabs/gcode-parser/dist/protocol.js';
 // The parser's own set of slicers and containers, which it doesn't export.
 import { createBatteriesHandlerOptions } from '../../node_modules/@chestnutlabs/gcode-parser/dist/batteries.js';
-import { findBuried } from './buried';
+import { findCover } from './cover';
+import { layOut } from './layout';
+import type { PreviewIR } from './layout';
 import { keep, keptEtag, readKept } from './previewCache';
 import type { Parts } from './previewCache';
 
 export type Source = { url: string; name: string };
-// Comes after the lines, as working it out takes a while: see buried.ts.
-export type BuriedMessage = { type: 'buried'; buried: Uint8Array };
+// Comes after the lines, as working it out takes a while: see cover.ts.
+export type CoverMessage = { type: 'cover'; cover: Uint8Array[] };
 const WORTH_KEEPING = 8e6; // bytes of G-code; smaller files are read in a moment
 const TAIL = 16 * 1024;
 
 const scope = self as unknown as {
-  postMessage: (message: WorkerResponse | BuriedMessage, transfer?: Transferable[]) => void;
+  postMessage: (message: WorkerResponse | CoverMessage, transfer?: Transferable[]) => void;
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
 };
 let download: AbortController | null = null;
@@ -28,28 +30,42 @@ let keepAs: { url: string; etag: string } | null = null;
 
 const handle = createWorkerHandler((message, transfer) => {
   if (message.type !== 'done') return scope.postMessage(message, transfer);
-  const { ir, stats, metadata } = message;
-  // Links back to the text and between objects, which the preview doesn't use.
-  ir.segments.srcByte = new Uint32Array(0);
-  ir.segments.object = new Uint32Array(0);
+  const { stats, metadata } = message;
+  const ir = message.ir as PreviewIR;
+  ir.layout = layOut(ir);
+  // What the preview has no use for, or has in the layout already.
+  ir.segments.e = ir.segments.feedrate = new Float32Array(0);
+  ir.segments.srcByte = ir.segments.object = new Uint32Array(0);
   ir.sourceIndex = { byteOffsets: new Uint32Array(0), segmentIndices: new Uint32Array(0) };
-  scope.postMessage(message); // a copy: the lines are still needed here
-  const buried = findBuried(ir);
-  if (buried) scope.postMessage({ type: 'buried', buried });
+  const copy = structuredClone(ir); // the page takes the original, which costs it nothing
+  scope.postMessage(message, buffersOf(ir));
+  const send = (cover: Uint8Array[]) => scope.postMessage({ type: 'cover', cover });
+  const cover = findCover(copy, copy.layout!, send);
+  send(cover);
   if (!keepAs) return;
-  const { count, ...columns } = ir.segments;
-  const bytes = irTransferList(ir).reduce((sum, buffer) => sum + buffer.byteLength, buried?.byteLength ?? 0);
-  const rest = { ir: { ...ir, segments: { count } }, stats, metadata };
-  void keep(keepAs.url, keepAs.etag, bytes, { ...columns, rest, ...(buried && { buried }) });
+  const { layout: groups, ...rest } = copy;
+  const { count, ...columns } = rest.segments;
+  const bytes = buffersOf(copy).reduce((sum, buffer) => sum + buffer.byteLength, 0);
+  void keep(keepAs.url, keepAs.etag, bytes, {
+    ...columns,
+    layout: { ...groups, cover },
+    rest: { ir: { ...rest, segments: { count } }, stats, metadata },
+  });
 }, createBatteriesHandlerOptions());
+
+function buffersOf(ir: PreviewIR) {
+  const { groups, ms, cover } = ir.layout!;
+  const views = [ms, ...(cover ?? []), ...groups.flatMap(({ lines, joined }) => (joined ? [lines, joined] : [lines]))];
+  return [...new Set([...irTransferList(ir), ...views.map((view) => view.buffer as ArrayBuffer)])];
+}
 
 type Rest = Pick<DoneMessage, 'ir' | 'stats' | 'metadata'>;
 function restore(parts: Parts, id: number, v: number) {
-  const { rest, buried, ...columns } = parts;
+  const { rest, layout, ...columns } = parts;
   const { ir, stats, metadata } = rest as Rest;
   Object.assign(ir.segments, columns);
-  scope.postMessage({ v, type: 'done', id, ir, stats, metadata }, irTransferList(ir));
-  if (buried) scope.postMessage({ type: 'buried', buried: buried as Uint8Array });
+  Object.assign(ir, { layout });
+  scope.postMessage({ v, type: 'done', id, ir, stats, metadata }, buffersOf(ir));
 }
 
 async function read(request: Extract<WorkerRequest, { type: 'parse' }>) {

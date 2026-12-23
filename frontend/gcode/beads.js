@@ -1,29 +1,34 @@
 // Draws G-code as shaded beads of plastic without building a mesh for them. Each
 // extruded line is four corners: the graphics card turns the strip to the camera
-// and shades it as if it were round. That takes 28 bytes per line instead of
+// and shades it as if it were round. That takes 16 bytes per line instead of
 // hundreds, so big files keep their shading.
 //
-// Lines buried inside the part are left out while the layers around them are whole:
-// `buried.ts` finds them.
+// Most lines don't need drawing: those hidden inside the part (cover.ts), and the
+// short ones that look like one from afar (layout.ts). Groups of lines at a cut are
+// drawn whole.
 //
-// It plugs into ChestnutLabs' viewer by replacing one internal method, so the
+// It plugs into ChestnutLabs' viewer by replacing some internal methods, so the
 // version in package.json is exact and test/gcode-preview.test.js checks the fit.
 import * as THREE from 'three';
 import { FeatureRole } from '@chestnutlabs/toolpath-core';
 import { ToolpathRenderer } from '@chestnutlabs/gcode-renderer-three';
+import { beadWidth, layerHeight } from './bead';
+import { TOLERANCE, layOut } from './layout';
 import { TRAVEL, WIPE } from './lineTypes';
 
 const MOVES = { travel: TRAVEL, wipe: WIPE };
-const WALLS = new Set([FeatureRole.Perimeter, FeatureRole.ExternalPerimeter]);
-// One width for the whole file, in mm: a bit over a 0.4 nozzle's line, so neighbours
-// touch, or more for thick layers, which take a bigger nozzle.
-const beadWidth = (height) => Math.max(0.5, height * 1.35);
+const COLORS = 64;
 
 const vertexShader = `
 attribute vec2 corner;
-attribute vec3 from;
-attribute vec3 to;
-attribute vec4 tint; // a: 1 for walls
+attribute vec3 start; // 0 to 1 in the group's box
+attribute vec3 end;
+attribute vec2 ids; // its type + 256 * its tool, and the filament changes before it
+uniform vec3 origin;
+uniform vec3 span;
+uniform vec3 colors[COLORS];
+uniform int colorBy; // 0 one color, 1 type, 2 tool, 3 filament changes
+uniform int hidden; // a bit per type
 uniform vec2 size;
 uniform ivec2 shown;
 uniform vec3 eye;
@@ -37,11 +42,13 @@ varying float vRound;
 varying vec3 vEye;
 varying vec3 vSquash;
 void main() {
-  // The viewer hides a line type by making its positions NaN.
-  if (gl_InstanceID < shown.x || gl_InstanceID >= shown.y || isnan(from.x) || isnan(to.x)) {
+  int role = int(mod(ids.x, 256.0));
+  if (gl_InstanceID < shown.x || gl_InstanceID >= shown.y || ((hidden >> role) & 1) == 1) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
+  vec3 from = origin + start * span;
+  vec3 to = origin + end * span;
   vec3 along = to - from;
   float len = length(along);
   along = len > 1e-6 ? along / len : vec3(1.0, 0.0, 0.0);
@@ -60,10 +67,11 @@ void main() {
   vEye = eye - p;
   vSide = side;
   vFront = cross(side, along);
-  vSquash = tint.a > 0.5 ? vec3(1.0, 1.0, 0.25) : vec3(0.25, 0.25, 1.0);
+  vSquash = role == PERIMETER || role == OUTER ? vec3(1.0, 1.0, 0.25) : vec3(0.25, 0.25, 1.0);
   vFar = vFront * vSquash;
   vAcross = corner.x;
-  vTint = tint.rgb * tint.rgb;
+  int key = colorBy == 1 ? role : colorBy == 2 ? int(ids.x / 256.0) : colorBy == 3 ? int(ids.y) : 0;
+  vTint = colors[key % COLORS];
 }`;
 
 const fragmentShader = `
@@ -96,139 +104,136 @@ void main() {
 const corners = new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2);
 const strip = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 1, 3, 2]), 1);
 
-function lineSet(positions) {
-  const lines = new THREE.InstancedInterleavedBuffer(positions, 6);
-  return {
-    lines,
-    from: new THREE.InterleavedBufferAttribute(lines, 3, 0),
-    to: new THREE.InterleavedBufferAttribute(lines, 3, 3),
-    tint: new THREE.InstancedBufferAttribute(new Uint8Array((positions.length / 6) * 4), 4, true),
-  };
-}
-
-// The place in a sorted list of the first value that is at least `value`.
-function firstFrom(list, value) {
-  let low = 0;
-  for (let high = list.length; low < high;) {
-    const middle = (low + high) >> 1;
-    if (list[middle] < value) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-}
-
-// Takes what the viewer does to its own meshes (new colors, hidden types, a cut)
-// and applies it per line.
-export class BeadGeometry extends THREE.InstancedBufferGeometry {
-  constructor(positions, height) {
+// The lines of a group. The viewer sees it as one of its own meshes and tells it
+// which of them to show.
+class BeadGeometry extends THREE.InstancedBufferGeometry {
+  constructor(ir, group, situation) {
     super();
-    const count = positions.length / 6;
-    this.shown = new Int32Array([0, count]);
-    this.size = new THREE.Vector2(beadWidth(height), height);
-    this.every = lineSet(positions);
-    super.setAttribute('corner', corners);
+    this.ir = ir;
+    this.group = group;
+    this.situation = situation; // what's shown of the print: see situationOf
+    this.cover = null;
+    this.near = false;
+    this.shown = new Int32Array(2);
+    this.wanted = [0, group.lines.length];
+    const [x0, y0, z0, x1, y1, z1] = group.box;
+    this.origin = new THREE.Vector3(x0, y0, z0);
+    this.span = new THREE.Vector3(x1 - x0 || 1, y1 - y0 || 1, z1 - z0 || 1);
+    this.boundingBox = new THREE.Box3(this.origin.clone(), new THREE.Vector3(x1, y1, z1));
+    this.boundingSphere = this.boundingBox.getBoundingSphere(new THREE.Sphere());
+    this.boundingSphere.radius += 1;
+    this.setAttribute('corner', corners);
     this.setIndex(strip);
-    this.wanted = [0, count];
-    this.whole = () => true; // whether buried lines may show
     this.refresh();
-    const bead = this;
-    this.lines = {
-      array: positions,
-      // Set when a line type is hidden or comes back, which uncovers buried lines.
-      set needsUpdate(value) {
-        bead.every.lines.needsUpdate = value;
-        bead.refresh();
-      },
-    };
-    const box = new THREE.Box3().setFromArray(positions);
-    this.boundingBox = box;
-    this.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    this.boundingSphere.radius += this.size.x;
-  }
-  // Makes a second set of lines without the buried ones, to draw when it will do.
-  leaveOut(isBuried) {
-    const { every } = this;
-    const { array } = every.lines;
-    this.kept = [];
-    for (let i = 0; i < every.tint.count; i++) if (!isBuried(i)) this.kept.push(i);
-    if (this.kept.length === every.tint.count) return;
-    this.seen = lineSet(new Float32Array(this.kept.length * 6));
-    const from = new Uint32Array(every.tint.array.buffer),
-      to = new Uint32Array(this.seen.tint.array.buffer);
-    this.kept.forEach((line, i) => {
-      for (let c = 0; c < 6; c++) this.seen.lines.array[i * 6 + c] = array[line * 6 + c];
-      to[i] = from[line];
-    });
-    this.refresh();
-  }
-  getAttribute(name) {
-    return name === 'position' ? this.lines : super.getAttribute(name);
-  }
-  // Colors come as two RGB ends per line.
-  setAttribute(name, attribute) {
-    if (name !== 'color') return super.setAttribute(name, attribute);
-    this.eachTint((tint, at, line) => {
-      for (let c = 0; c < 3; c++) tint[at + c] = Math.round(Math.sqrt(attribute.array[line * 6 + c]) * 255); // keeps dark colors apart
-    });
-    return this;
-  }
-  markWalls(isWall) {
-    this.eachTint((tint, at, line) => {
-      tint[at + 3] = isWall(line) ? 255 : 0;
-    });
-  }
-  eachTint(change) {
-    const { every, seen, kept } = this;
-    for (let i = 0; i < every.tint.count; i++) change(every.tint.array, i * 4, i);
-    every.tint.needsUpdate = true;
-    if (!seen) return;
-    kept.forEach((line, i) => change(seen.tint.array, i * 4, line));
-    seen.tint.needsUpdate = true;
   }
   setDrawRange(start, count) {
     this.wanted = [start, start + count];
     this.refresh();
   }
+  setCover(cover) {
+    this.cover = cover;
+    this.far = this.close = null;
+    this.refresh();
+  }
+  setNear(near) {
+    this.near = near;
+    this.refresh();
+  }
   refresh() {
-    const few = this.seen && !this.whole();
-    const { from, to, tint } = few ? this.seen : this.every;
-    super.setAttribute('from', from);
-    super.setAttribute('to', to);
-    super.setAttribute('tint', tint);
-    const [start, end] = few ? this.wanted.map((line) => firstFrom(this.kept, line)) : this.wanted;
+    const [start, end] = this.wanted;
+    const { bare, whole } = this.situation();
+    if (bare || start > 0 || end < this.group.lines.length) {
+      this.use((this.all ??= this.pack(null, null)), start, end);
+      return;
+    }
+    this.all = null;
+    if (!this.near) this.close = null;
+    const set = this.near
+      ? (this.close ??= this.pack(null, this.cover))
+      : (this.far ??= this.pack(this.group.joined, this.cover));
+    this.use(set, 0, whole ? set.outside : set.count);
+  }
+  use(set, start, end) {
+    this.setAttribute('start', set.start);
+    this.setAttribute('end', set.end);
+    this.setAttribute('ids', set.ids);
     this.shown[0] = start;
     this.shown[1] = end;
     this.instanceCount = end;
+    this._maxInstanceCount = undefined; // three.js keeps the first set's, which can be shorter
+  }
+  // Puts lines in the form the graphics card takes: joined ones or all, without the
+  // buried ones, and last those only seen once the print is cut.
+  pack(joined, cover) {
+    const { lines } = this.group;
+    const { x0, y0, z0, x1, y1, z1, feature, tool } = this.ir.segments;
+    const { colorChanges } = this.ir;
+    const total = joined ? joined.length - 1 : lines.length;
+    const degree = (n) => {
+      if (!cover) return 0;
+      if (!joined) return cover[n];
+      let least = 2;
+      for (let i = joined[n]; i < joined[n + 1] && least; i++) least = Math.min(least, cover[i]);
+      return least;
+    };
+    const degrees = new Uint8Array(total);
+    const counts = [0, 0, 0];
+    for (let n = 0; n < total; n++) counts[(degrees[n] = degree(n))]++;
+    const count = counts[0] + counts[1];
+    const data = new Uint16Array(count * 8);
+    const next = [0, counts[0]];
+    const { origin, span } = this;
+    const sx = 65535 / span.x,
+      sy = 65535 / span.y,
+      sz = 65535 / span.z;
+    let swaps = 0;
+    for (let n = 0; n < total; n++) {
+      if (degrees[n] === 2) continue;
+      const a = lines[joined ? joined[n] : n],
+        b = joined ? lines[joined[n + 1] - 1] : a;
+      while (swaps < colorChanges.length && colorChanges[swaps].segIndex <= a) swaps++;
+      const at = next[degrees[n]]++ * 8;
+      data[at] = (x0[a] - origin.x) * sx + 0.5;
+      data[at + 1] = (y0[a] - origin.y) * sy + 0.5;
+      data[at + 2] = (z0[a] - origin.z) * sz + 0.5;
+      data[at + 3] = (x1[b] - origin.x) * sx + 0.5;
+      data[at + 4] = (y1[b] - origin.y) * sy + 0.5;
+      data[at + 5] = (z1[b] - origin.z) * sz + 0.5;
+      data[at + 6] = feature[a] + 256 * Math.min(tool[a], 255);
+      data[at + 7] = swaps;
+    }
+    const buffer = new THREE.InstancedInterleavedBuffer(data, 8);
+    return {
+      count,
+      outside: counts[0],
+      start: new THREE.InterleavedBufferAttribute(buffer, 3, 0, true),
+      end: new THREE.InterleavedBufferAttribute(buffer, 3, 3, true),
+      ids: new THREE.InterleavedBufferAttribute(buffer, 2, 6),
+    };
   }
 }
 
 const seen = new THREE.Vector2();
-const layerHeights = new WeakMap();
+const newPaint = () => ({
+  colors: { value: Array.from({ length: COLORS }, () => new THREE.Vector3(1, 1, 1)) },
+  colorBy: { value: 0 },
+  hidden: { value: 0 },
+});
 
-// The usual distance between layers, as the file doesn't give it per line.
-export function layerHeight(ir) {
-  let height = layerHeights.get(ir);
-  if (height) return height;
-  const steps = [];
-  for (let i = 1; i < ir.layers.length; i++) {
-    const step = ir.layers[i].z - ir.layers[i - 1].z;
-    if (step > 0.03 && step < 1.5) steps.push(step);
-  }
-  steps.sort((a, b) => a - b);
-  height = steps[steps.length >> 1] || 0.2;
-  layerHeights.set(ir, height);
-  return height;
-}
-
-function beadMesh(positions, height) {
-  const geometry = new BeadGeometry(positions, height);
+function beadMesh(ir, group, paint, situation) {
+  const geometry = new BeadGeometry(ir, group, situation);
+  const height = layerHeight(ir);
   const eye = new THREE.Vector3();
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
+    defines: { COLORS, PERIMETER: FeatureRole.Perimeter, OUTER: FeatureRole.ExternalPerimeter },
     side: THREE.DoubleSide,
     uniforms: {
-      size: { value: geometry.size },
+      ...paint, // shared, so one change recolors every group
+      origin: { value: geometry.origin },
+      span: { value: geometry.span },
+      size: { value: new THREE.Vector2(beadWidth(height), height) },
       shown: { value: geometry.shown },
       eye: { value: eye },
       viewHeight: { value: 1 },
@@ -254,8 +259,13 @@ function draws() {
     renderer.debug.onShaderError = () => {
       failed = true;
     };
-    mesh = beadMesh(new Float32Array([-1, 0, 0, 1, 0, 0]), 2);
-    mesh.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(6).fill(1), 3));
+    const segments = { x0: [-1], y0: [0], z0: [0], x1: [1], y1: [0], z1: [0], feature: [0], tool: [0] };
+    mesh = beadMesh(
+      { segments, layers: [], colorChanges: [] },
+      { lines: [0], joined: [0, 1], box: [-1, 0, 0, 1, 0, 0] },
+      newPaint(),
+      () => ({ bare: false, whole: true })
+    );
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
     camera.position.z = 2;
     camera.updateMatrixWorld();
@@ -271,29 +281,61 @@ function draws() {
   }
 }
 
-// Whether a chunk has one of the first or last layers shown. Nothing covers the
-// outermost, and the next ones show through its gaps, or through a last layer that
-// isn't whole.
-function atTheEdge({ ir, startLayer, endLayer, scrubSegIndex }, chunk) {
-  const cut = scrubSegIndex !== null && scrubSegIndex < ir.segments.count;
-  const last = Math.min(endLayer, ir.layers.length - 1, cut ? ir.segments.layer[Math.max(0, scrubSegIndex)] : Infinity);
-  const has = (layer) => chunk.layerStart <= layer && layer <= chunk.layerEnd;
-  return [startLayer, startLayer + 1, last - 2, last - 1, last].some(has);
+// Whether a group shows all its lines (a type is hidden, or it has one of the first
+// or last layers shown: nothing covers the outermost, and the next ones show through
+// its gaps, or through a last layer that isn't whole), and whether the print is whole.
+function situationOf({ ir, startLayer, endLayer, scrubSegIndex, hiddenFeatureRoles }, group) {
+  const end = ir.layers.length - 1;
+  const cut = scrubSegIndex !== null && scrubSegIndex < ir.segments.count - 1;
+  const last = Math.min(endLayer, end, cut ? ir.segments.layer[Math.max(0, scrubSegIndex)] : Infinity);
+  const has = (layer) => group.layerStart <= layer && layer <= group.layerEnd;
+  return {
+    bare: hiddenFeatureRoles.size > 0 || [startLayer, startLayer + 1, last - 2, last - 1, last].some(has),
+    whole: startLayer <= 0 && last === end && !cut,
+  };
 }
 
-// Stops drawing the buried lines, a few chunks at a time to keep the page moving.
-export async function leaveOutBuried(viewer, buried) {
-  const { ir, hiddenFeatureRoles: hidden } = viewer;
-  let pause = performance.now() + 8;
-  for (const { geometry, userData } of viewer.chunkMeshes ?? []) {
-    if (!(geometry instanceof BeadGeometry)) continue;
+const beadsOf = (viewer) => (viewer?.chunkMeshes ?? []).filter((mesh) => mesh.geometry instanceof BeadGeometry);
+// Spends a few ms at a time on something for each group, to keep the page moving.
+const SLICE = 6;
+
+// Takes in which lines are hidden, for a file that was just read.
+export async function setCover(viewer, cover) {
+  const { ir } = viewer ?? {};
+  if (!ir?.layout) return;
+  ir.layout.cover = cover;
+  let pause = performance.now() + SLICE;
+  for (const { geometry } of beadsOf(viewer)) {
     if (performance.now() > pause) {
       await new Promise((resolve) => setTimeout(resolve));
-      pause = performance.now() + 8;
-      if (viewer.disposed || viewer.ir !== ir) return;
+      pause = performance.now() + SLICE;
+      if (viewer.disposed || viewer.ir !== ir || ir.layout.cover !== cover) return;
     }
-    if (hidden.size) return; // its positions have gaps now
-    geometry.leaveOut((i) => buried[userData.chunk.segIndices[i]]);
+    geometry.setCover(cover[ir.layout.groups.indexOf(geometry.group)]);
+  }
+}
+
+// Before each drawing: groups near enough to tell joined lines from the real ones
+// get the real ones.
+const eye = new THREE.Vector3();
+function chooseDetail(viewer, renderer, camera) {
+  const canvas = renderer.domElement;
+  // Not the drawing's own height, which drops while the camera moves.
+  const height = canvas.clientHeight * devicePixelRatio || canvas.height;
+  const scale = 2 / (camera.projectionMatrix.elements[5] * height);
+  const stop = performance.now() + SLICE;
+  for (const mesh of beadsOf(viewer)) {
+    const { geometry } = mesh;
+    if (!mesh.visible) continue;
+    mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
+    const pixel = camera.isPerspectiveCamera ? scale * geometry.boundingBox.distanceToPoint(eye) : scale;
+    const near = pixel < TOLERANCE * (geometry.near ? 2.6 : 2); // not back and forth at the limit
+    if (near === geometry.near) continue;
+    if (performance.now() > stop) {
+      requestAnimationFrame(() => viewer.disposed || viewer.render()); // the rest
+      return;
+    }
+    geometry.setNear(near);
   }
 }
 
@@ -314,31 +356,101 @@ export function drawOnce(viewer, moving, change) {
 // Back to full resolution.
 export const settle = (viewer) => viewer?.stage?.interactionQuality?.settle();
 
+const paints = new WeakMap();
+function paint(viewer) {
+  let paint = paints.get(viewer);
+  if (!paint) paints.set(viewer, (paint = newPaint()));
+  const mode = viewer.colorMode;
+  const { palette = [], fallback = [0.6, 0.6, 0.6] } = mode;
+  const by = { feature: 1, tool: 2, colorChange: 3 }[mode.mode] ?? 0;
+  paint.colorBy.value = by;
+  paint.colors.value.forEach((color, i) => {
+    const place = by === 1 ? i - 1 : i; // the first type is the unknown one
+    color.fromArray(by === 0 ? mode.color : (place >= 0 && palette[place % palette.length]) || fallback);
+  });
+  return paint;
+}
+
+// A group as the viewer knows it. It asks for positions only to draw plain lines.
+const chunkOf = (ir, group) => ({
+  kind: group.kind,
+  layerStart: group.layerStart,
+  layerEnd: group.layerEnd,
+  count: group.lines.length,
+  segIndices: group.lines,
+  group,
+  get positions() {
+    const { x0, y0, z0, x1, y1, z1 } = ir.segments;
+    const positions = new Float32Array(group.lines.length * 6);
+    group.lines.forEach((i, n) => positions.set([x0[i], y0[i], z0[i], x1[i], y1[i], z1[i]], n * 6));
+    return positions;
+  },
+});
+const nothing = {
+  segments: { count: 0, kind: [], x0: [], y0: [], z0: [], x1: [], y1: [], z1: [] },
+  layers: [],
+};
+
 let ready;
 // True once the viewer draws beads. False leaves it as it came, with its own tubes.
 export function installBeads() {
   if (ready !== undefined) return ready;
   const viewer = ToolpathRenderer.prototype;
-  const original = viewer.makeChunkMesh;
-  ready = typeof original === 'function' && draws();
-  if (ready)
-    viewer.makeChunkMesh = function (chunk) {
-      if (this.active !== 'tubes' || chunk.kind !== 'extrude') {
-        const mesh = original.call(this, chunk);
-        const color = MOVES[chunk.kind];
-        if (color) mesh.material = new THREE.LineBasicMaterial({ color }); // as in the legend, however the print is colored
-        return mesh;
-      }
-      const mesh = beadMesh(chunk.positions, layerHeight(this.ir));
-      mesh.geometry.whole = () => this.hiddenFeatureRoles.size > 0 || atTheEdge(this, chunk);
-      // Lines and beads take the same colors, so ask the viewer for its line.
-      const line = original.call({ ir: this.ir, colorMode: this.colorMode, active: 'lines' }, chunk);
-      mesh.geometry.setAttribute('color', line.geometry.getAttribute('color'));
-      const { feature } = this.ir.segments;
-      mesh.geometry.markWalls((i) => WALLS.has(feature[chunk.segIndices[i]]));
-      line.geometry.dispose();
-      line.material.dispose();
-      return mesh;
+  const { startBuild, makeChunkMesh, applyFeatureVisibilityToMesh, setColorMode } = viewer;
+  ready =
+    [startBuild, makeChunkMesh, applyFeatureVisibilityToMesh, setColorMode].every((m) => typeof m === 'function') &&
+    draws();
+  if (!ready) return ready;
+  // The groups come ready with the file: have the viewer start on nothing, then hand them over.
+  viewer.startBuild = function (ir) {
+    if (this.requestedQuality !== 'tubes' || this.qualityMode !== 'full') return startBuild.call(this, ir);
+    ir.layout ??= layOut(ir);
+    startBuild.call(this, nothing);
+    const chunks = ir.layout.groups.map((group) => chunkOf(ir, group));
+    this.buildResult = {
+      chunks,
+      decimationApplied: 1,
+      travelHidden: false,
+      totalSegmentsIncluded: chunks.reduce((sum, { count }) => sum + count, 0),
+      skippedNonFinite: ir.layout.skipped,
     };
+    this.pendingChunks = [...chunks];
+    paint(this);
+    let scene = this.root;
+    while (scene?.parent) scene = scene.parent;
+    if (scene) scene.onBeforeRender = (renderer, _scene, camera) => chooseDetail(this, renderer, camera);
+  };
+  viewer.makeChunkMesh = function (chunk) {
+    if (this.active !== 'tubes' || !chunk.group?.joined) {
+      const mesh = makeChunkMesh.call(this, chunk);
+      const color = MOVES[chunk.kind];
+      if (color) mesh.material = new THREE.LineBasicMaterial({ color }); // as in the legend, however the print is colored
+      return mesh;
+    }
+    const { layout } = this.ir;
+    const mesh = beadMesh(this.ir, chunk.group, paints.get(this), () => situationOf(this, chunk.group));
+    if (layout.cover) mesh.geometry.setCover(layout.cover[layout.groups.indexOf(chunk.group)]);
+    return mesh;
+  };
+  viewer.applyFeatureVisibilityToMesh = function (mesh, chunk) {
+    if (!(mesh.geometry instanceof BeadGeometry)) return applyFeatureVisibilityToMesh.call(this, mesh, chunk);
+    paints.get(this).hidden.value = [...this.hiddenFeatureRoles].reduce((bits, role) => bits | (1 << role), 0);
+    mesh.geometry.refresh();
+  };
+  // Beads look their color up, so there's nothing to rewrite.
+  viewer.setColorMode = function (mode) {
+    if (!beadsOf(this).length) return setColorMode.call(this, mode);
+    let done;
+    drawOnce(this, false, () => {
+      Object.defineProperty(this, 'chunkMeshes', { value: [], configurable: true });
+      try {
+        done = setColorMode.call(this, mode);
+      } finally {
+        delete this.chunkMeshes;
+      }
+      paint(this);
+    });
+    return done;
+  };
   return ready;
 }

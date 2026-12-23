@@ -1,6 +1,7 @@
 import i18n from '../i18n';
-import { FeatureRole, MoveKind } from '@chestnutlabs/toolpath-core';
-import type { FeatureRoleValue, ToolpathIR } from '@chestnutlabs/toolpath-core';
+import { FeatureRole } from '@chestnutlabs/toolpath-core';
+import type { FeatureRoleValue } from '@chestnutlabs/toolpath-core';
+import type { PreviewIR } from './layout';
 
 type RGB = [number, number, number];
 
@@ -47,8 +48,8 @@ export const TRAVEL = '#5566d6';
 export const WIPE = '#d9d02f';
 
 // The types of line this file really prints.
-export function lineTypes(ir: ToolpathIR): (LegendItem & { id: FeatureRoleValue })[] {
-  const used = printed(ir, ir.segments.feature);
+export function lineTypes(ir: PreviewIR): (LegendItem & { id: FeatureRoleValue })[] {
+  const used = new Map<number, number>(ir.layout?.shares.feature);
   return TYPES.filter(([role]) => used.has(role)).map(([id, label, color]) => ({
     id,
     label: i18n.t(label),
@@ -59,14 +60,11 @@ export function lineTypes(ir: ToolpathIR): (LegendItem & { id: FeatureRoleValue 
 
 // The filaments it prints with, when the file gives their colors. A file that
 // pauses to change the filament by hand uses the next color after each change.
-export function filamentColors(
-  ir: ToolpathIR,
-  listed: readonly { slot: number; type?: string; color?: string }[] = []
-) {
+export function filamentColors(ir: PreviewIR, listed: readonly { slot: number; type?: string; color?: string }[] = []) {
   const swaps = ir.colorChanges.length;
   const used: Map<number, number | undefined> = swaps
     ? new Map(Array.from({ length: swaps + 1 }, (_, i) => [i, undefined]))
-    : printed(ir, ir.segments.tool);
+    : new Map(ir.layout?.shares.tool);
   const legend: LegendItem[] = listed.flatMap(({ slot, type, color }) => {
     const hex = /^#[0-9a-f]{6}/i.exec(color ?? '')?.[0];
     return used.has(slot) && hex
@@ -77,18 +75,4 @@ export function filamentColors(
   const palette: RGB[] = Array.from({ length: Math.max(...used.keys()) + 1 }, () => other);
   for (const { id, color } of legend) palette[id] = rgb(color);
   return { legend, colors: { mode: swaps ? ('colorChange' as const) : ('tool' as const), palette, fallback: other } };
-}
-
-// The share of the plastic for each value in a column.
-function printed(ir: ToolpathIR, column: ArrayLike<number>) {
-  const { count, kind, e } = ir.segments;
-  const used = new Map<number, number>();
-  let total = 0;
-  for (let i = 0; i < count; i++) {
-    if (!(kind[i] & MoveKind.Extrude)) continue;
-    used.set(column[i], (used.get(column[i]) ?? 0) + e[i]);
-    total += e[i];
-  }
-  for (const [id, plastic] of used) used.set(id, total ? plastic / total : 0);
-  return used;
 }

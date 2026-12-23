@@ -44,7 +44,7 @@ the app's top bar.
   the print with a cone at the nozzle's place, turn the print with a cube, show travel moves, wipes
   and retractions, and save a picture. Big files keep their shading instead of
   turning into flat lines, and take much less memory. They're read while they
-  download, open faster the second time, and play and turn more smoothly.
+  download, open faster the second time, and play and turn smoothly.
 - **A little boat while a preview loads,** with a line of printing humor under it.
 - **A virtual camera for the simulator.** Its camera now shows a 3D printer at
   work: the bed and toolhead move, and the part grows with the print's progress.

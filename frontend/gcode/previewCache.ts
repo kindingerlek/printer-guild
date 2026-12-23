@@ -6,7 +6,7 @@ const NAME = 'gcode-previews';
 const MAX_FILES = 4;
 const MAX_BYTES = 800e6;
 // Raise it when what is kept changes, such as with a new version of the parser.
-const VERSION = 1;
+const VERSION = 2;
 
 type Entry = { url: string; etag: string; bytes: number; usedAt: number };
 // In parts, as browsers refuse a single value over about 128 MB.

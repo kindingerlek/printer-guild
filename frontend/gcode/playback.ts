@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { computeToolpathTime, segmentsCompletedAtTime } from '@chestnutlabs/toolpath-core';
-import type { ToolpathIR } from '@chestnutlabs/toolpath-core';
+import { useEffect, useRef, useState } from 'react';
+import { segmentsCompletedAtTime } from '@chestnutlabs/toolpath-core';
+import type { PreviewIR } from './layout';
 
 export const SPEEDS = [10, 60, 300, 1000];
 
 // The layers shown, the place in the last one, and playing through them.
 // `seconds` is the slicer's estimate: the time worked out from the lines leaves
 // out acceleration, so it's stretched to match.
-export function usePlayback(ir: ToolpathIR | undefined, seconds?: number) {
+export function usePlayback(ir: PreviewIR | undefined, seconds?: number) {
   const [first, setFirst] = useState(1);
   const [last, setLast] = useState(1);
   const [step, setStep] = useState<number | null>(null); // null: the whole layer
@@ -15,15 +15,16 @@ export function usePlayback(ir: ToolpathIR | undefined, seconds?: number) {
   const [speed, setSpeed] = useState(60);
   const clock = useRef(0); // ms, before stretching
 
-  const time = useMemo(() => ir && computeToolpathTime(ir), [ir]);
-  const stretch = time?.totalMs && seconds ? (seconds * 1000) / time.totalMs : 1;
+  const ms = ir?.layout?.ms; // when each line ends
+  const total = ms?.[ms.length - 1];
+  const stretch = total && seconds ? (seconds * 1000) / total : 1;
   const layers = ir?.layers ?? [];
   const layer = layers[last - 1];
-  const steps = layer ? layer.segEnd - layer.segStart : 0;
+  const steps = layer ? layer.segEnd - layer.segStart + 1 : 0;
   const timeAt = (number: number, at: number | null) => {
     const { segStart, segEnd } = layers[number - 1];
-    const line = at === null ? segEnd - 1 : segStart + at - 1;
-    return line < 0 ? 0 : (time?.cumulativeMs[line] ?? 0);
+    const line = at === null ? segEnd : segStart + at - 1;
+    return line < 0 ? 0 : (ms?.[line] ?? 0);
   };
 
   const go = (to: { first?: number; last?: number; step?: number | null }) => {
@@ -43,7 +44,7 @@ export function usePlayback(ir: ToolpathIR | undefined, seconds?: number) {
   }, [ir]);
 
   useEffect(() => {
-    if (!playing || !ir || !time) return;
+    if (!playing || !ir || !ms) return;
     let frame = 0;
     let before = performance.now();
     const next = (now: number) => {
@@ -51,13 +52,13 @@ export function usePlayback(ir: ToolpathIR | undefined, seconds?: number) {
       clock.current += (Math.min(250, Math.max(0, now - before)) * speed) / stretch;
       before = now;
       const end = ir.layers.length;
-      if (clock.current >= time.cumulativeMs[ir.layers[end - 1].segEnd - 1]) {
+      if (clock.current >= ms[ir.layers[end - 1].segEnd]) {
         setLast(end);
         setStep(null);
         setPlaying(false);
         return;
       }
-      const line = segmentsCompletedAtTime(time.cumulativeMs, clock.current);
+      const line = segmentsCompletedAtTime(ms as unknown as Float64Array, clock.current);
       let low = 0;
       for (let high = end - 1; low < high;) {
         const middle = (low + high + 1) >> 1;
@@ -66,12 +67,12 @@ export function usePlayback(ir: ToolpathIR | undefined, seconds?: number) {
       }
       const { segStart, segEnd } = ir.layers[low];
       setLast(low + 1);
-      setStep(Math.max(1, Math.min(segEnd, line + 1) - segStart));
+      setStep(Math.min(segEnd, line) - segStart + 1);
       frame = requestAnimationFrame(next);
     };
     frame = requestAnimationFrame(next);
     return () => cancelAnimationFrame(frame);
-  }, [playing, ir, time, speed, stretch]);
+  }, [playing, ir, ms, speed, stretch]);
 
   const toggle = () => {
     // From the end, play again from the first layer shown.
