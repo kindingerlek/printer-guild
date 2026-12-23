@@ -224,6 +224,7 @@ project. Product names are trademarks of their owners.
 
 ## License
 
-[MIT](LICENSE). The slicer image downloads [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
+[MIT](LICENSE). The licenses of the libraries in the browser app are at
+`/build/licenses.txt` on your hub. The slicer image downloads [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
 (AGPL-3.0) and installs [Open CASCADE Technology](https://dev.opencascade.org/)
 (LGPL-2.1) from Ubuntu at build time; neither is included in this repository.

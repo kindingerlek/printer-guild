@@ -193,6 +193,12 @@ printer must be idle to receive files.
 - **Library → Models:** upload `.stl`, `.obj`, `.step`/`.stp`, `.amf` or a
   `.3mf` project. A `.3mf` that already contains sliced plates goes to Print
   files instead. STL, OBJ and 3MF models get a 3D **Preview** with dimensions.
+- **G-code preview:** the buttons above it color the lines by type or by filament.
+  Drag the slider beside it to go through the layers, and the one below to go
+  along the top layer: the see-through cone shows where the nozzle would be.
+  **Display options** has the legend, hides types of line, shows travel moves, and saves a picture. Lines are drawn with one
+  width, not the exact width of each. While you turn a big file the picture gets
+  coarser, and sharp again when you stop.
 - **Slice…** runs [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
   (2.4.2 by default) in the `slicer` container, with the printer's profile from
   Settings (FlashForge and Anycubic printers have one preset):

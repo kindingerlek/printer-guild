@@ -1906,9 +1906,24 @@ th[aria-sort] > .lib-sort-by > span { opacity: 1; }
 .request-preview-image { display: block; max-width: 100%; max-height: 65vh; object-fit: contain; margin: auto; }
 
 .chestnut-stage { position: relative; width: 100%; height: min(60vh, 520px); min-height: 280px; background: var(--surface-2); border-radius: var(--r); overflow: hidden; }
-.chestnut-layers { display: grid; grid-template-columns: auto minmax(0, 1fr) 11ch; align-items: center; gap: 12px; margin-top: 14px; color: var(--muted); font-size: 13px; }
-.chestnut-layers input { width: 100%; min-width: 0; accent-color: var(--accent); cursor: pointer; }
-.chestnut-layers output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gcode-slider { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 13ch; align-items: center; gap: 12px; margin-top: 14px; color: var(--muted); font-size: 13px; }
+.gcode-slider input { width: 100%; min-width: 0; padding: 0; border: 0; accent-color: var(--accent); cursor: pointer; }
+.gcode-slider output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gcode-colors { min-height: 42px; margin: 10px 0; } /* keeps its place while the file loads */
+.gcode-colors .seg { width: 100%; }
+.gcode-stage { display: grid; grid-template-columns: minmax(0, 1fr) 56px; gap: 8px; }
+.gcode-slider.vertical { display: flex; flex-direction: column; gap: 8px; min-height: 0; margin: 0; text-align: center; }
+.gcode-slider.vertical input { flex: 1; width: 44px; height: 0; min-height: 0; writing-mode: vertical-lr; direction: rtl; } /* the top layer at the top */
+.gcode-slider.vertical output { text-align: center; white-space: normal; }
+.gcode-options { margin-top: 14px; }
+.gcode-options > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.gcode-options-body { display: grid; gap: 14px; margin-top: 12px; }
+.gcode-options-body .gcode-slider { margin-top: 0; }
+.gcode-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; border: 0; list-style: none; font-size: 13px; }
+.gcode-legend legend { padding: 0; margin-bottom: 8px; color: var(--muted); }
+.gcode-legend label, .gcode-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.gcode-swatch { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.5); }
+.gcode-views { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .finance-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; margin: 14px 0; }
 .finance-metrics div { background: var(--surface-2); border-radius: var(--r); padding: 12px; overflow-wrap: anywhere; }
@@ -2649,6 +2664,10 @@ dialog.side-panel .btn { justify-content: center; color: var(--text); }
   input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, var(--surface)); }
   input[type="range"]::-webkit-slider-thumb { appearance: none; box-sizing: border-box; width: 28px; height: 28px; margin-top: -11px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--border); }
   input[type="range"]::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--border); }
+  .gcode-slider.vertical input { height: 0; }
+  .gcode-slider.vertical input::-webkit-slider-runnable-track { width: 6px; height: 100%; }
+  .gcode-slider.vertical input::-moz-range-track { width: 6px; height: 100%; }
+  .gcode-slider.vertical input::-webkit-slider-thumb { margin: 0 0 0 -11px; }
 }
 
 /* Fixed at the bottom, above the phone's navigation; everything else pinned there uses --bottom-h. */

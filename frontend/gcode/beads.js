@@ -1,0 +1,221 @@
+// Draws G-code as shaded beads of plastic without building a mesh for them. Each
+// extruded line is four corners: the graphics card turns the strip to the camera
+// and shades it as if it were round. That takes 28 bytes per line instead of
+// hundreds, so big files keep their shading.
+//
+// It plugs into ChestnutLabs' viewer by replacing one internal method, so the
+// version in package.json is exact and test/gcode-preview.test.js checks the fit.
+import * as THREE from 'three';
+import { FeatureRole } from '@chestnutlabs/toolpath-core';
+import { ToolpathRenderer } from '@chestnutlabs/gcode-renderer-three';
+
+const WALLS = new Set([FeatureRole.Perimeter, FeatureRole.ExternalPerimeter]);
+// One width for the whole file, in mm: a bit over a 0.4 nozzle's line, so neighbours
+// touch, or more for thick layers, which take a bigger nozzle.
+const beadWidth = (height) => Math.max(0.5, height * 1.35);
+
+const vertexShader = `
+attribute vec2 corner;
+attribute vec3 from;
+attribute vec3 to;
+attribute vec4 tint; // a: 1 for walls
+uniform vec2 size;
+uniform ivec2 shown;
+uniform vec3 eye;
+uniform float viewHeight;
+varying vec3 vSide;
+varying vec3 vFront;
+varying vec3 vFar;
+varying vec3 vTint;
+varying float vAcross;
+varying float vRound;
+void main() {
+  // The viewer hides a line type by making its positions NaN.
+  if (gl_InstanceID < shown.x || gl_InstanceID >= shown.y || isnan(from.x) || isnan(to.x)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  vec3 along = to - from;
+  float len = length(along);
+  along = len > 1e-6 ? along / len : vec3(1.0, 0.0, 0.0);
+  vec3 at = corner.y < 0.0 ? from : to;
+  vec3 side = cross(along, normalize(eye - at));
+  float turned = length(side);
+  side = turned > 1e-4 ? side / turned : vec3(1.0, 0.0, 0.0);
+  float halfWidth = 0.5 * length(vec2(size.x * length(side.xy), size.y * side.z));
+  vec3 p = at + side * corner.x * halfWidth + along * corner.y * min(size.x * 0.25, len);
+  p.z -= size.y * 0.5; // the nozzle is at the top of the bead
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  // Layers thinner than a couple of pixels would shimmer. Those are shaded as the
+  // surface they make up: upright for walls, level for the rest.
+  float pixels = size.y * projectionMatrix[1][1] * viewHeight * 0.5 / max(gl_Position.w, 1e-6);
+  vRound = smoothstep(1.0, 3.0, pixels);
+  vSide = side;
+  vFront = cross(side, along);
+  vFar = tint.a > 0.5 ? vec3(vFront.xy, vFront.z * 0.25) : vec3(vFront.xy * 0.25, vFront.z);
+  vAcross = corner.x;
+  vTint = tint.rgb * tint.rgb;
+}`;
+
+const fragmentShader = `
+varying vec3 vSide;
+varying vec3 vFront;
+varying vec3 vFar;
+varying vec3 vTint;
+varying float vAcross;
+varying float vRound;
+const vec3 KEY = vec3(-0.40, -0.50, 0.77);
+const vec3 FILL = vec3(0.74, 0.64, 0.21);
+void main() {
+  vec3 near = vSide * vAcross + vFront * sqrt(max(0.0, 1.0 - vAcross * vAcross));
+  vec3 n = normalize(mix(normalize(vFar), near, vRound));
+  float light = 0.26 + 0.62 * max(dot(n, KEY), 0.0) + 0.26 * max(dot(n, FILL), 0.0);
+  gl_FragColor = vec4(vTint * light, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+const corners = new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 2);
+const strip = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 1, 3, 2]), 1);
+
+// Takes what the viewer does to its own meshes (new colors, hidden types, a cut)
+// and applies it per line.
+export class BeadGeometry extends THREE.InstancedBufferGeometry {
+  constructor(positions, height) {
+    super();
+    const count = positions.length / 6;
+    this.shown = new Int32Array([0, count]);
+    this.size = new THREE.Vector2(beadWidth(height), height);
+    const lines = new THREE.InstancedInterleavedBuffer(positions, 6);
+    super.setAttribute('corner', corners);
+    super.setAttribute('from', new THREE.InterleavedBufferAttribute(lines, 3, 0));
+    super.setAttribute('to', new THREE.InterleavedBufferAttribute(lines, 3, 3));
+    this.setIndex(strip);
+    this.instanceCount = count;
+    this.lines = {
+      array: positions,
+      set needsUpdate(value) {
+        lines.needsUpdate = value;
+      },
+    };
+    const box = new THREE.Box3().setFromArray(positions);
+    this.boundingBox = box;
+    this.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    this.boundingSphere.radius += this.size.x;
+  }
+  getAttribute(name) {
+    return name === 'position' ? this.lines : super.getAttribute(name);
+  }
+  // Colors come as two RGB ends per line.
+  setAttribute(name, attribute) {
+    if (name !== 'color') return super.setAttribute(name, attribute);
+    const count = attribute.array.length / 6;
+    let tint = this.attributes.tint;
+    if (!tint)
+      super.setAttribute('tint', (tint = new THREE.InstancedBufferAttribute(new Uint8Array(count * 4), 4, true)));
+    for (let i = 0; i < count; i++)
+      for (let c = 0; c < 3; c++) tint.array[i * 4 + c] = Math.round(Math.sqrt(attribute.array[i * 6 + c]) * 255); // keeps dark colors apart
+    tint.needsUpdate = true;
+    return this;
+  }
+  markWalls(isWall) {
+    const { array } = this.attributes.tint;
+    for (let i = 0; i < array.length / 4; i++) array[i * 4 + 3] = isWall(i) ? 255 : 0;
+  }
+  setDrawRange(start, count) {
+    this.shown[0] = start;
+    this.shown[1] = start + count;
+    this.instanceCount = start + count;
+  }
+}
+
+const seen = new THREE.Vector2();
+const layerHeights = new WeakMap();
+
+// The usual distance between layers, as the file doesn't give it per line.
+export function layerHeight(ir) {
+  let height = layerHeights.get(ir);
+  if (height) return height;
+  const steps = [];
+  for (let i = 1; i < ir.layers.length; i++) {
+    const step = ir.layers[i].z - ir.layers[i - 1].z;
+    if (step > 0.03 && step < 1.5) steps.push(step);
+  }
+  steps.sort((a, b) => a - b);
+  height = steps[steps.length >> 1] || 0.2;
+  layerHeights.set(ir, height);
+  return height;
+}
+
+function beadMesh(positions, height) {
+  const geometry = new BeadGeometry(positions, height);
+  const eye = new THREE.Vector3();
+  const material = new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    side: THREE.DoubleSide,
+    uniforms: {
+      size: { value: geometry.size },
+      shown: { value: geometry.shown },
+      eye: { value: eye },
+      viewHeight: { value: 1 },
+    },
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.userData.drawUnitsPerSegment = 1;
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
+    material.uniforms.viewHeight.value = renderer.getDrawingBufferSize(seen).y;
+    material.uniformsNeedUpdate = true;
+  };
+  return mesh;
+}
+
+// Draws one bead off screen: some devices refuse a shader that others accept.
+function draws() {
+  let renderer, mesh;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas') });
+    renderer.setSize(8, 8, false);
+    let failed = false;
+    renderer.debug.onShaderError = () => {
+      failed = true;
+    };
+    mesh = beadMesh(new Float32Array([-1, 0, 0, 1, 0, 0]), 2);
+    mesh.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(6).fill(1), 3));
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
+    camera.position.z = 2;
+    camera.updateMatrixWorld();
+    renderer.render(new THREE.Scene().add(mesh), camera);
+    return !failed;
+  } catch {
+    return false;
+  } finally {
+    mesh?.geometry.dispose();
+    mesh?.material.dispose();
+    renderer?.dispose();
+    renderer?.forceContextLoss();
+  }
+}
+
+let ready;
+// True once the viewer draws beads. False leaves it as it came, with its own tubes.
+export function installBeads() {
+  if (ready !== undefined) return ready;
+  const viewer = ToolpathRenderer.prototype;
+  const original = viewer.makeChunkMesh;
+  ready = typeof original === 'function' && draws();
+  if (ready)
+    viewer.makeChunkMesh = function (chunk) {
+      if (this.active !== 'tubes' || chunk.kind !== 'extrude') return original.call(this, chunk);
+      const mesh = beadMesh(chunk.positions, layerHeight(this.ir));
+      // Lines and beads take the same colors, so ask the viewer for its line.
+      const line = original.call({ ir: this.ir, colorMode: this.colorMode, active: 'lines' }, chunk);
+      mesh.geometry.setAttribute('color', line.geometry.getAttribute('color'));
+      const { feature } = this.ir.segments;
+      mesh.geometry.markWalls((i) => WALLS.has(feature[chunk.segIndices[i]]));
+      line.geometry.dispose();
+      line.material.dispose();
+      return mesh;
+    };
+  return ready;
+}
