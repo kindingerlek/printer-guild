@@ -1086,7 +1086,13 @@ function json(res, status, body, headers = {}) {
 
 // ---- Sign-in -------------------------------------------------------------------
 
-const COOKIE = 'hub_session';
+// Browsers share cookies across ports. Give local development instances their
+// own cookie so signing in to one checkout does not sign out another.
+function cookieName(req) {
+  if (process.env.NODE_ENV !== 'development' && !process.env.HUB_WORKTREE) return 'hub_session';
+  const match = (req.headers.host || '').match(/:(\d+)$/);
+  return `hub_session_${match ? match[1] : isHttps(req) ? '443' : '80'}`;
+}
 const cookies = (req) =>
   Object.fromEntries(
     (req.headers.cookie || '').split(';').map((c) => {
@@ -1107,7 +1113,7 @@ const isHttps = (req) =>
     .split(',')[0]
     .trim() === 'https';
 function sessionCookie(req, token, maxAge) {
-  const attrs = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  const attrs = [`${cookieName(req)}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
   if (maxAge != null) attrs.push(`Max-Age=${maxAge}`);
   if (isHttps(req)) attrs.push('Secure');
   return attrs.join('; ');
@@ -2143,7 +2149,7 @@ async function handle(req, res) {
   }
 
   // Everything else under /api needs a signed-in user with a permission that allows it.
-  const ctx = auth.resolve(cookies(req)[COOKIE]);
+  const ctx = auth.resolve(cookies(req)[cookieName(req)]);
   if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req))
     return json(res, 403, { error: 'Cross-site request refused' });
   try {
