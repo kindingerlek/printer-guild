@@ -1,15 +1,27 @@
 import type { ReactNode } from 'react';
 import { Person } from '../components/Avatar';
-import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
 import { Panel } from '../components/Panel';
-import { Select } from '../components/Select';
+import { SortButton, type Sort } from '../components/SortHeader';
+import { SortPicker } from '../components/SortPicker';
+import { Hint } from '../components/Tooltip';
 import { formatMoney as money } from '../currency';
 import { Pagination } from '../finance/StatementEntries';
 import { pageSize } from '../finance/types';
 import i18n from '../i18n';
 import { may } from '../permissions';
-import { Hint, ItemLink, SpoolName, type Spools } from './ChargeParts';
-import { chargeHint, columns, costHint, grams, numeric, type Charge, type ChargeView, type Column } from './charges';
+import { ItemLink, SpoolName, type Spools } from './ChargeParts';
+import {
+  chargeHint,
+  columns,
+  costHint,
+  grams,
+  numeric,
+  startsDesc,
+  type Charge,
+  type ChargeView,
+  type Column,
+} from './charges';
 
 // What shares a column, one per line.
 const headings: Column[][] = [['date'], ['spool'], ['print'], ['consumer', 'owner'], ['grams'], ['cost', 'charge']];
@@ -30,8 +42,8 @@ export function SpoolCharges({
   change,
   ...spools
 }: Spools & { found: Charge[]; view: ChargeView; change: (next: Partial<ChargeView>) => void }) {
-  const sortBy = (sort: Column) =>
-    change({ sort, desc: view.sort === sort ? !view.desc : sort === 'date' || numeric.includes(sort) });
+  const sort: Sort<Column> = { by: view.sort, desc: view.desc };
+  const setSort = (next: Sort<Column>) => change({ sort: next.by, desc: next.desc });
   const start = Math.min(view.offset, Math.max(0, Math.ceil(found.length / pageSize) - 1) * pageSize);
   const sum = (value: (r: Charge) => number) => found.reduce((total, r) => total + value(r), 0);
   const label = Object.fromEntries(columns.map(([id, name]) => [id, i18n.t(name)])) as Record<Column, string>;
@@ -40,52 +52,35 @@ export function SpoolCharges({
       <Panel.Header>
         <Panel.Title>{i18n.t('Original charges by owner')}</Panel.Title>
       </Panel.Header>
-      {/* Narrow screens have no column headings to sort by. */}
-      <span className="lib-sort charges-sort">
-        <Select
-          label={i18n.t('Sort by')}
-          options={columns.map(([id]) => ({ id, text: label[id] }))}
-          value={view.sort}
-          pick={sortBy}
-        />
-        <Button
-          className="icon"
-          title={i18n.t(view.desc ? 'Descending' : 'Ascending')}
-          aria-label={i18n.t(view.desc ? 'Descending, reverse the order' : 'Ascending, reverse the order')}
-          onClick={() => sortBy(view.sort)}
-        >
-          {view.desc ? '↓' : '↑'}
-        </Button>
-      </span>
+      <SortPicker
+        columns={columns.map(([by]) => ({ by, label: label[by], startsDesc: startsDesc(by) }))}
+        sort={sort}
+        setSort={setSort}
+      />
       <div className="table-wrap">
         <table className="table finance-table charges-table" role="table">
           <thead role="rowgroup">
             <tr role="row">
-              {headings.map((ids) => {
-                const sorted = ids.includes(view.sort);
-                return (
-                  <th
-                    key={ids[0]}
-                    role="columnheader"
-                    className={numeric.includes(ids[0]) ? 'num' : undefined}
-                    aria-sort={sorted ? (view.desc ? 'descending' : 'ascending') : undefined}
-                  >
-                    {ids.map((id, line) => (
-                      <span key={id} className="finance-th-tools">
-                        <button
-                          type="button"
-                          aria-pressed={ids.length > 1 ? view.sort === id : undefined}
-                          data-sort={view.sort === id ? (view.desc ? 'desc' : 'asc') : undefined}
-                          onClick={() => sortBy(id)}
-                        >
-                          {label[id]}
-                        </button>
-                        {line < ids.length - 1 && <span aria-hidden="true">/</span>}
-                      </span>
-                    ))}
-                  </th>
-                );
-              })}
+              {headings.map((ids) => (
+                <th
+                  key={ids[0]}
+                  role="columnheader"
+                  className={numeric.includes(ids[0]) ? 'num' : undefined}
+                  aria-sort={ids.includes(sort.by) ? (sort.desc ? 'descending' : 'ascending') : undefined}
+                >
+                  {ids.map((id) => (
+                    <SortButton
+                      key={id}
+                      by={id}
+                      label={label[id]}
+                      sort={sort}
+                      setSort={setSort}
+                      startsDesc={startsDesc(id)}
+                      paired={ids.length > 1}
+                    />
+                  ))}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody role="rowgroup">
@@ -93,20 +88,20 @@ export function SpoolCharges({
               return (
                 <tr role="row" key={JSON.stringify([r.job, r.spool, r.owner])}>
                   <td role="cell" data-label={label.date}>
-                    {new Date(r.created).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' })}
+                    <DateTime value={r.created} />
                   </td>
                   <td role="cell" data-label={label.spool}>
                     <SpoolName id={r.spool} {...spools} />
                   </td>
                   <td role="cell" data-label={label.print}>
                     <span className="charge-item">
-                      <span title={r.print?.file}>
+                      <Hint text={r.print?.file || ''}>
                         {r.print?.listed ? (
                           <ItemLink to={`#jobs/print/${encodeURIComponent(r.job)}`}>{r.title}</ItemLink>
                         ) : (
                           r.title
                         )}
-                      </span>
+                      </Hint>
                       <small>
                         {r.print?.printer}
                         {r.request && may('requests:view', r.print?.own ? 'own' : 'all') && (

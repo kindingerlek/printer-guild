@@ -51,7 +51,9 @@ export function ExpenseHistory({ revision, spools = false }: { revision: number;
   if (!items.length) return <p className="finance-caption">{i18n.t('No spool expenses recorded yet.')}</p>;
   return (
     <Panel>
-      <Panel.Title>{i18n.t('Shared expense history')}</Panel.Title>
+      <Panel.Header>
+        <Panel.Title>{i18n.t('Shared expense history')}</Panel.Title>
+      </Panel.Header>
       <ExpenseList
         label={i18n.t('Shared expense history')}
         empty={i18n.t('No spool expenses recorded yet.')}

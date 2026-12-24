@@ -28,7 +28,7 @@ part in line; move the rest in a change of its own.
 - Title, description, tabs and main action always start at the same place.
 - Tables, grids and lists use the full width. Forms and long text stop at about
   812 px, aligned to the left of the frame, not centered.
-- Don't add page widths such as `narrow` or `finance-page`.
+- Don't add page widths such as `narrow`.
 
 Every page starts with the same header, in this order:
 
@@ -270,8 +270,8 @@ All in `frontend/components/`, unless noted.
 | Money | `formatMoney`, `parseMoney` in `frontend/currency.ts` |
 | Density | `Density` in `public/theme.js`, set before the first paint |
 
-The spools page doesn't follow this guide everywhere yet: it still has native selects
-and tooltips. Don't copy those; move them to these components when you change them.
+For a column title with two values, such as **Consumer / Reserve owner**, use
+`SortButton` for each, with `paired`.
 
 ## Before you finish
 

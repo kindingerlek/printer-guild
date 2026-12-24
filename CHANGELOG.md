@@ -173,12 +173,14 @@ the app's top bar.
 - **One look and one way of working on most pages.** Tables sort from their column
   titles, filters sit in one bar, and each row shows its main action with the rest
   under **⋯**, where Delete always is. Dates read the same everywhere, and dialogs
-  share their sizes and buttons. The spools page still has
-  part of the old look.
+  share their sizes and buttons.
 - **Nothing you typed is lost by accident.** Closing a dialog or leaving a page with
   something unsaved asks first. Missing or wrong fields say so below each one.
 - **Comfortable or compact.** Choose how close together things are under **Account →
   Preferences**. It is saved in the browser.
+- **Spools.** Search the filaments and filter them by material and location. Usage
+  waiting for a name takes one line each, and consumption, charges and what each
+  partner spent sort from their column titles.
 - **Statement.** Payments take an amount in money instead of cents, and an entry is
   reversed from its own menu. The two balances say what each one counts.
 - **Settings.** Currency and the energy tariff moved to the new **General** tab, and

@@ -713,13 +713,13 @@ export function App() {
       <section className="view page" data-view="queue" hidden={!show('queue', true)}>
         {show('queue') && <RequestsPage mode="queue" />}
       </section>
-      <section className="view page finance-page" data-view="spools" hidden={!show('spools', true)}>
+      <section className="view page" data-view="spools" hidden={!show('spools', true)}>
         {show('spools') && <SpoolsPage />}
       </section>
-      <section className="view page finance-page" data-view="maintenance" hidden={!show('maintenance', true)}>
+      <section className="view page" data-view="maintenance" hidden={!show('maintenance', true)}>
         {show('maintenance') && <MaintenancePage />}
       </section>
-      <section className="view page finance-page" data-view="statement" hidden={!show('statement', true)}>
+      <section className="view page" data-view="statement" hidden={!show('statement', true)}>
         <div id="fork-statement">{show('statement') && <StatementPage />}</div>
       </section>
       <section className="view ctl" data-view="control" hidden={!show('control', true)}>

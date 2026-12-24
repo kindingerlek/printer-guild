@@ -591,7 +591,14 @@ export function renderFinalCosts(list: FinalCost[]) {
 }
 export { suggestUsername } from './account/suggestUsername';
 import { SpoolUsage } from './spools/SpoolUsage';
-export { describeCharges, everyCharge, findCharges, groupCharges } from './spools/charges';
+export {
+  describeCharges,
+  everyCharge,
+  findCharges,
+  groupCharges,
+  sortGroups as sortConsumption,
+} from './spools/charges';
+export { everySpool, findSpools } from './spools/inventory';
 export const renderSpoolUsage = (props: Parameters<typeof SpoolUsage>[0]) =>
   renderToStaticMarkup(<SpoolUsage {...props} />);
 import { Select, type SelectProps } from './components/Select';

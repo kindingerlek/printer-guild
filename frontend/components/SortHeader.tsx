@@ -33,6 +33,30 @@ export type SortHeaderProps<K extends string> = {
   className?: string;
 };
 
+// The button of a column title. With `paired`, it says whether it is the one in use, for a
+// title with two of them.
+export function SortButton<K extends string>({
+  by,
+  label,
+  sort,
+  setSort,
+  startsDesc = false,
+  paired = false,
+}: Pick<SortHeaderProps<K>, 'by' | 'label' | 'sort' | 'setSort' | 'startsDesc'> & { paired?: boolean }) {
+  const active = sort.by === by;
+  return (
+    <button
+      type="button"
+      className="sort-by"
+      aria-pressed={paired ? active : undefined}
+      onClick={() => setSort(nextSort(sort, by, startsDesc))}
+    >
+      {label}
+      <span aria-hidden="true">{(active ? sort.desc : startsDesc) ? '↑' : '↓'}</span>
+    </button>
+  );
+}
+
 // A column title that sorts by it. Clicked again, it reverses the order.
 // Down is A to Z, oldest or smallest first; up is the reverse.
 export function SortHeader<K extends string>({
@@ -50,10 +74,7 @@ export function SortHeader<K extends string>({
       className={[numeric && 'num', className].filter(Boolean).join(' ') || undefined}
       aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}
     >
-      <button type="button" className="sort-by" onClick={() => setSort(nextSort(sort, by, startsDesc))}>
-        {label}
-        <span aria-hidden="true">{(active ? sort.desc : startsDesc) ? '↑' : '↓'}</span>
-      </button>
+      <SortButton by={by} label={label} sort={sort} setSort={setSort} startsDesc={startsDesc} />
     </th>
   );
 }

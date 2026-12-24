@@ -550,7 +550,7 @@ test('React application owns navigation and renders the active view', () => {
     assert.match(users, /href="#settings" aria-current="true"/);
     global.location.hash = '#statement/assets';
     const assets = componentModule.exports.renderApp();
-    assert.match(assets, /<section class="view page finance-page" data-view="statement"><div id="fork-statement">/);
+    assert.match(assets, /<section class="view page" data-view="statement"><div id="fork-statement">/);
     assert.match(assets, /href="#statement\/assets" aria-current="page"/);
     global.location.hash = '#spools';
     global.window.HubChrome.snapshot = () => ({ user: { id: 'b', username: 'bee', role: 'member' }, live: false });
@@ -754,8 +754,8 @@ test('statement shares settings navigation and uses a labelled spool dialog', ()
   assert.equal((statement.match(/aria-current="page"/g) || []).length, 1);
   assert.doesNotMatch(statement, /aria-pressed/);
   assert.doesNotMatch(statement, /name="grams"/);
-  assert.match(spool, /<dialog[^>]*aria-labelledby="spool-dialog-title"/);
-  assert.match(spool, /id="spool-dialog-title">Register spool/);
+  assert.match(spool, /<dialog[^>]*class="modal[^"]*modal-medium[^"]*spool-dialog"/);
+  assert.match(spool, /<h3 id="[^"]+">Register spool/);
   assert.match(spool, /name="filamentId"/);
   assert.match(spool, /New filament/);
   assert.match(spool, /aria-current="step"/);
@@ -819,7 +819,7 @@ test('spool details show filament data, distinguish empty stock and omit missing
   assert.doesNotMatch(empty, /<progress/); // the stock is on the line with the spool's name
   assert.match(renderSpoolStock({ ...spool, remaining_weight: 0 }), /<progress[^>]+value="0" max="750".*0 \/ 750 g/);
   assert.match(empty, /Edit · Location/);
-  assert.equal((empty.match(/<form hidden="" class="filament-editor"/g) || []).length, 9);
+  assert.equal((empty.match(/<form hidden="" noValidate="" class="filament-editor"/g) || []).length, 9);
   assert.match(empty, /<input[^>]+aria-label="Location"[^>]+disabled/);
   assert.match(empty, /filament-costs-heading.*Add contributions/);
   assert.match(empty, /No contributions or spending yet/);
@@ -1542,11 +1542,11 @@ test('usage awaiting assignment names the filament and the print instead of thei
   };
   const open = renderPendingUsage({ usage, ...props });
   assert.match(open, /src="\/api\/library\/lib\/versions\/2\/thumb"/);
-  assert.match(open, /62\.4 g.*PLA · Ocean.*Spool #4.*Who was it for\?.*Spiral vase.*Start: 12\/\d+\/26.*End: 12\/\d+\/26.*Kobra X/);
+  assert.match(open, /62\.4 g.*PLA · Ocean.*Spool #4.*Spiral vase.*Kobra X · <time dateTime="2026-12-\d+T.*3h 34m.*Who was it for\?/);
   assert.match(open, /Search partners or requests.*disabled=""[^>]*>Confirm usage/);
   assert.doesNotMatch(open, /f09181ed|Completed/);
   const known = renderPendingUsage({ usage: { ...usage, consumer: 'c', consumerName: 'Carla' }, ...props });
-  assert.match(known, /62\.4 g.*Spool #4.*Carla.*Spiral vase/);
+  assert.match(known, /62\.4 g.*Spool #4.*Spiral vase.*Carla/);
   assert.doesNotMatch(known, /Search partners|disabled=""/);
   const gone = renderPendingUsage({ usage: { ...usage, print: null }, ...props, spool: undefined });
   assert.match(gone, /Spool #4.*Print removed from the log/);
@@ -1554,7 +1554,6 @@ test('usage awaiting assignment names the filament and the print instead of thei
   assert.match(failed, /Spiral vase.*Failed/);
   const loose = renderPendingUsage({ usage: { ...usage, matches: [] }, ...props });
   assert.match(loose, /Search partners"/);
-  assert.match(loose, /Printed without a linked request/);
   assert.deepEqual(search(['Vaso Espiral bia', 'Suporte bia'], 'BIA espirál', (t) => t), ['Vaso Espiral bia']);
 });
 
@@ -1586,9 +1585,29 @@ test('charges name and link the spool and the print, and can be filtered and sor
   assert.doesNotMatch(html, /filaments\/3|print\/job-[23]|>job-/);
   assert.match(html, /aria-sort="descending"/);
   assert.doesNotMatch(html, /<select/);
-  assert.match(html, />Consumer<\/button><span aria-hidden="true">\/<.*>Reserve owner<\/button><\/span><\/th>.*>Material cost<\/button><span aria-hidden="true">\/<.*>Original charge<\/button><\/span><\/th>/);
+  assert.match(html, />Consumer<span aria-hidden="true">↓<\/span><\/button><button[^>]*aria-pressed="false"[^>]*>Reserve owner</);
+  assert.match(html, />Material cost<span aria-hidden="true">↑<\/span><\/button><button[^>]*>Original charge</);
+  assert.doesNotMatch(html, / title=/);
   assert.match(html, /role="combobox"[^>]*aria-label="Consumer"[^>]*>.*?All consumers.*role="option" aria-selected="true".*?All consumers/);
   assert.match(html, /<tfoot.*93\.15 g/);
+});
+
+test('spools are searched, filtered and kept together by filament', () => {
+  const { everySpool, findSpools } = componentModule.exports;
+  const spool = (id, filament, name, material, remaining_weight, location) => ({
+    id, filament: { id: filament, name, material }, remaining_weight, location, archived: false,
+  });
+  const list = [
+    spool(1, 7, 'Red', 'PLA', 100, 'Shelf'), spool(2, 5, 'Black', 'PETG', 700, 'Dry box'), spool(3, 7, 'Red', 'PLA', 900, 'Dry box'),
+  ];
+  const ids = (view, order = 'name') => findSpools(list, { ...everySpool, ...view }, order).map((s) => s.id);
+  assert.deepEqual(ids({}), [2, 1, 3]);
+  assert.deepEqual(ids({}, 'name-desc'), [1, 3, 2]);
+  assert.deepEqual(ids({}, 'left'), [2, 1, 3]); // 700 g before the 1,000 g of both red ones
+  assert.deepEqual(ids({}, 'left-desc'), [1, 3, 2]);
+  assert.deepEqual(ids({ location: 'Dry box' }), [2, 3]);
+  assert.deepEqual(ids({ material: 'PLA', query: '#3' }), [3]);
+  assert.deepEqual(ids({ query: 'shelf red' }), [1]);
 });
 
 test('typing in a list goes to the next option that starts with it', () => {
@@ -1697,7 +1716,7 @@ test('a select of people takes a list or option elements', () => {
 });
 
 test('consumption adds up by person or spool, apart from what was not charged', () => {
-  const { describeCharges, groupCharges, renderSpoolUsage } = componentModule.exports;
+  const { describeCharges, groupCharges, renderSpoolUsage, sortConsumption } = componentModule.exports;
   const row = (job, spool, consumer, owner, mg, cents, more) => ({
     job, spool, consumer, consumerName: consumer, owner, ownerName: owner, mg, cents, created: 1, partner: true, print: { title: job, own: consumer === 'ana', listed: true }, ...more,
   });
@@ -1709,6 +1728,10 @@ test('consumption adds up by person or spool, apart from what was not charged', 
   const brief = (by) => groupCharges(describeCharges(usage, []), by).map((g) => [g.key, g.prints, g.mg, g.own, g.cents, g.charge, g.free, g.allFree]);
   assert.deepEqual(brief('consumer'), [['ana', 2, 45000, 10000, 400, 300, 1, false], ['diego', 1, 40000, 0, 0, 0, 1, true]]);
   assert.deepEqual(brief('spool'), [['3', 2, 80000, 10000, 400, 300, 1, false], ['4', 1, 5000, 0, 0, 0, 1, true]]);
+  const ordered = (by, desc) =>
+    sortConsumption(groupCharges(describeCharges(usage, []), 'consumer'), 'consumer', { by, desc }).map((g) => g.key);
+  assert.deepEqual(ordered('name', true), ['diego', 'ana']);
+  assert.deepEqual(ordered('cost', false), ['diego', 'ana']);
   const all = signedIn('admin', () => renderSpoolUsage({ usage, rolls: [], listed: () => true }));
   const summary = all.slice(all.indexOf('summary-table'), all.indexOf('charges-table'));
   assert.match(summary, /aria-expanded="false" aria-label="Spools used by ana\. 10 g came from people’s own filament and 35 g from filament other people paid for\.".*1 not charged.*#statement\/general\/ana">View statement<.*diego.*No charge.*Total.*>3<.*85 g/);

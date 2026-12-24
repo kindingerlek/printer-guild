@@ -1,7 +1,9 @@
-import { useState, useLayoutEffect, useRef } from 'react';
+import { useState, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
 import { Button } from '../components/Button';
+import { fieldProblem } from '../components/Field';
+import { Select } from '../components/Select';
 import type { Vendor } from './SpoolDialog';
 
 type InputOptions = {
@@ -26,7 +28,7 @@ export function useInlineFields<Field extends string>(
   const trigger = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
     if (active && !busy)
-      editor.current?.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true });
+      editor.current?.querySelector<HTMLElement>('[data-select], input, textarea')?.focus({ preventScroll: true });
     if (!active) {
       trigger.current?.focus({ preventScroll: true });
       trigger.current = null;
@@ -44,7 +46,7 @@ export function useInlineFields<Field extends string>(
         .finally(() => setBusy(false));
     }
   }
-  function editable(key: Field, label: string, display?: string, type = 'text', options: InputOptions = {}) {
+  function editable(key: Field, label: string, display?: ReactNode, type = 'text', options: InputOptions = {}) {
     const name = i18n.t(label);
     const editing = active === key;
     const measurement = key === 'diameter' || key === 'density';
@@ -65,6 +67,7 @@ export function useInlineFields<Field extends string>(
         </button>
         <form
           hidden={!editing}
+          noValidate
           ref={editing ? editor : undefined}
           className="filament-editor"
           onBlur={(e) => {
@@ -83,6 +86,12 @@ export function useInlineFields<Field extends string>(
               setActive(undefined);
               return;
             }
+            const control = e.currentTarget.querySelector<HTMLInputElement>('input:not([type=search]), textarea');
+            if (control && !control.validity.valid) {
+              setError(fieldProblem(control));
+              control.focus();
+              return;
+            }
             setBusy(true);
             setError('');
             try {
@@ -96,14 +105,16 @@ export function useInlineFields<Field extends string>(
           }}
         >
           {key === 'vendor_id' ? (
-            <select {...props} onChange={(e) => setDraft(e.target.value)}>
-              <option value="">—</option>
-              {(choices ?? []).map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+            <Select
+              label={name}
+              value={props.value}
+              disabled={props.disabled}
+              pick={setDraft}
+              options={[
+                { id: '', text: '—' },
+                ...(choices ?? []).map((item) => ({ id: String(item.id), text: item.name })),
+              ]}
+            />
           ) : key === 'comment' || type === 'textarea' ? (
             <textarea {...props} rows={3} maxLength={1024} {...options} onChange={(e) => setDraft(e.target.value)} />
           ) : (

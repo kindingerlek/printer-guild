@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
 import { Button } from '../components/Button';
+import { useTooltip } from '../components/Tooltip';
 import { useInlineFields } from './useInlineFields';
 import type { Filament } from './SpoolDialog';
 
 export function FilamentDetails({ filament: f, saved }: { filament: Filament; saved: (filament: Filament) => void }) {
   const [pendingColor, setPendingColor] = useState<string>();
+  const hint = useTooltip(i18n.t('Color'));
   const [savingColor, setSavingColor] = useState(false);
   const [colorError, setColorError] = useState('');
   const color = f.color_hex?.replace(/^#/, '').slice(0, 6);
@@ -41,13 +43,14 @@ export function FilamentDetails({ filament: f, saved }: { filament: Filament; sa
             type="color"
             value={swatch}
             aria-label={i18n.t('Color')}
-            title={i18n.t('Color')}
+            {...hint.props}
             disabled={busy || savingColor}
             onChange={(e) => {
               setPendingColor(e.target.value);
               setColorError('');
             }}
           />
+          {hint.tooltip}
           {pendingColor && (
             <div className="swatch-actions">
               <p>{i18n.t('This color applies to all spools using this filament.')}</p>

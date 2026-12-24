@@ -3,6 +3,9 @@ import { PurchaseBuyers } from './Purchase';
 import { useState } from 'react';
 import type { User } from '../types';
 import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
+import { compareValues, SortHeader, type Sort } from '../components/SortHeader';
+import { SortPicker } from '../components/SortPicker';
 import { useInlineFields } from './useInlineFields';
 import { api } from '../api';
 import { formatMoney } from '../currency';
@@ -14,10 +17,21 @@ import { SpoolReserves } from './SpoolReserves';
 type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'> & Partial<Pick<Report, 'usage'>>;
 const number = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 4 });
 
+type CostColumn = 'name' | 'paid' | 'mg' | 'material' | 'expenses' | 'total';
+const columns: [CostColumn, string][] = [
+  ['name', 'Partner'],
+  ['paid', 'Contribution'],
+  ['mg', 'Consumed (g)'],
+  ['material', 'Material cost'],
+  ['expenses', 'Allocated expenses'],
+  ['total', 'Total spent'],
+];
+
 type ContributionProps = { spool: InventorySpool; report: Figures; users: User[]; reload: () => void };
 function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
   const id = spool.id;
   const [adding, setAdding] = useState(false);
+  const [sort, setSort] = useState<Sort<CostColumn>>({ by: 'name', desc: false });
   const summary = report.contributions?.find((r) => r.spool === id);
   const members = new Map<string, { name: string; paid: number; mg: number; material: number; expenses: number }>();
   function member(key: string, name: string) {
@@ -32,7 +46,9 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
       m.material += r.cents;
     }
   for (const r of report.expenses ?? []) if (r.spool === id) member(r.member, r.memberName).expenses += r.cents;
-  const labels = ['Partner', 'Contribution', 'Consumed (g)', 'Material cost', 'Allocated expenses', 'Total spent'];
+  const rows = Array.from(members, ([key, m]) => [key, { ...m, total: m.material + m.expenses }] as const).sort(
+    ([, a], [, b]) => compareValues(a[sort.by], b[sort.by], sort.desc)
+  );
   return (
     <div className="filament-costs">
       <div className="filament-costs-heading">
@@ -59,35 +75,51 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
       {adding ? null : !members.size ? (
         <p className="finance-caption">{i18n.t('No contributions or spending yet.')}</p>
       ) : (
-        <div className="table-wrap">
-          <table className="table finance-table">
-            <thead>
-              <tr>
-                {labels.map((label) => (
-                  <th key={label}>{i18n.t(label)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from(members, ([key, m]) => (
-                <tr key={key}>
-                  {[
-                    <Person name={m.name} id={key} />,
-                    formatMoney(m.paid),
-                    number(m.mg / 1000),
-                    formatMoney(m.material),
-                    formatMoney(m.expenses),
-                    formatMoney(m.material + m.expenses),
-                  ].map((value, i) => (
-                    <td key={labels[i]} data-label={i18n.t(labels[i])}>
-                      {value}
-                    </td>
+        <>
+          {rows.length > 1 && (
+            <SortPicker
+              columns={columns.map(([by, label]) => ({ by, label: i18n.t(label), startsDesc: by !== 'name' }))}
+              sort={sort}
+              setSort={setSort}
+            />
+          )}
+          <div className="table-wrap">
+            <table className="table finance-table">
+              <thead>
+                <tr>
+                  {columns.map(([by, label]) => (
+                    <SortHeader
+                      key={by}
+                      by={by}
+                      label={i18n.t(label)}
+                      sort={sort}
+                      setSort={setSort}
+                      startsDesc={by !== 'name'}
+                      numeric={by !== 'name'}
+                    />
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map(([key, m]) => (
+                  <tr key={key}>
+                    {columns.map(([by, label]) => (
+                      <td key={by} data-label={i18n.t(label)} className={by === 'name' ? undefined : 'num'}>
+                        {by === 'name' ? (
+                          <Person name={m.name} id={key} />
+                        ) : by === 'mg' ? (
+                          number(m.mg / 1000)
+                        ) : (
+                          formatMoney(m[by])
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );
@@ -180,11 +212,13 @@ export function SpoolDetails({
               {editable(
                 key,
                 label,
-                typeof value === 'number'
-                  ? number(value)
-                  : type === 'date' && value
-                    ? new Date(value).toLocaleDateString(i18n.language, { timeZone: 'UTC' })
-                    : value,
+                typeof value === 'number' ? (
+                  number(value)
+                ) : type === 'date' && value ? (
+                  <DateTime value={value.slice(0, 10)} />
+                ) : (
+                  value
+                ),
                 type
               )}
             </dd>
