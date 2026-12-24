@@ -1321,6 +1321,11 @@ test('the camera overlay shows the layer, the machine and whether the roll is en
     assert.match(panel, /Suficiente para terminar/);
     // Spoolman still counts what this print has used: 12 g is only 2 g more.
     assert.match(renderCameraOverlay(printer, info, 0.2, now, roll(12, 7)).panel, /Insuficiente para terminar/);
+    // Until a picture is there, the atlas's for that percent: 20% is the last of the second row.
+    const early = renderCameraOverlay(printer, { ...info, status: 'making', atlas: true, done: 0 }, 0.2, now).card;
+    assert.match(early, /layers\/atlas\?job=j/);
+    assert.match(early, /background-position:100% 11\.1/);
+    assert.doesNotMatch(early, /<img|Gerando/);
     const none = renderCameraOverlay(printer, { job: 'j', status: 'none' }, 0.9, now);
     assert.doesNotMatch(none.card, /<img|cam-layer-picture/);
     assert.match(none.card, /Horário estimado/);

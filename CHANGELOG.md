@@ -45,6 +45,10 @@ the app's top bar.
   and retractions, and save a picture. Big files keep their shading instead of
   turning into flat lines, and take much less memory. They're read while they
   download, open faster the second time, and play and turn smoothly.
+- **Pictures along the whole progress bar right away.** The library makes a tiny
+  picture for each percent of a print file's time, so the camera's progress bar has
+  something to show from the start of a print and while the full pictures load.
+  Both have the soft light of the G-code preview.
 - **A little boat while a preview loads,** with a line of printing humor under it.
 - **A virtual camera for the simulator.** Its camera now shows a 3D printer at
   work: the bed and toolhead move, and the part grows with the print's progress.

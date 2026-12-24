@@ -11,6 +11,7 @@ export interface LayerInfo {
   job: string | null;
   status?: 'making' | 'ready' | 'none';
   plan?: LayerPlan | null;
+  atlas?: boolean; // tiny pictures by percent of the time, until the real ones are there
   frames?: number;
   done?: number;
   times?: [number, number][]; // when layers started, as the hub saw it
@@ -152,6 +153,10 @@ export function timeline(info: LayerInfo | null, job: TimelineJob, now: number) 
   };
 }
 export type Timeline = ReturnType<typeof timeline>;
+
+// The place in the atlas (lib/layer-preview.js) of a point of the bar: one of 10
+// by 10 pictures, for 1% to 100% of the time.
+export const cellOf = (point: number) => clamp(Math.ceil(point * 100 - 1e-6) - 1, 0, 99);
 
 // The picture that shows a layer: there may be fewer pictures than layers.
 export const frameOf = (layer: number, layers: number, frames: number) =>

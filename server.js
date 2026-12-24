@@ -34,7 +34,7 @@ const { FilamentTelemetry } = require('./lib/filament-telemetry');
 const { SpoolDebits } = require('./lib/spool-debits');
 const { AutoUsage } = require('./lib/auto-usage');
 const { readUsage, stoppedUsage } = require('./lib/gcode-usage');
-const { LayerPreviews } = require('./lib/layer-preview');
+const { LayerPreviews, atlasFile, readAtlasPlan } = require('./lib/layer-preview');
 const { PermissionAudit } = require('./lib/permission-audit');
 const { LibraryRecords } = require('./lib/library-records');
 const { Maintenance, MAX_FILE_BYTES } = require('./lib/maintenance');
@@ -92,7 +92,7 @@ const dataDir =
       );
 const jobs = new JobLog(dataDir);
 const library = new Library(dataDir);
-library.startThumbs();
+library.startPictures();
 const spools = new SpoolStore(dataDir, jobs);
 function resolveBuyer(body) {
   if (body.buyerIds !== undefined && (body.buyerId !== undefined || !Array.isArray(body.buyerIds) || body.buyerIds.length !== 1)) return null;
@@ -192,7 +192,7 @@ const layerPreviews = new LayerPreviews(dataDir, {
     try {
       const item = jobFile(job);
       const file = item && library.filePath(item);
-      return file && fs.existsSync(file) ? { file, name: item.name } : null;
+      return file && fs.existsSync(file) ? { file, name: item.name, atlas: library.atlasDir(item) } : null;
     } catch {
       return null; // deleted since
     }
@@ -810,12 +810,23 @@ function measureStop(job) {
 }
 
 // The running print by layer, for the camera in fullscreen.
+// While a printer checks a file and levels, before its job opens, the library's
+// atlas of that file is all there is to show.
+function nextAtlas({ state: { status, job } }) {
+  const item = status === 'preparing' && job?.file ? library.findByName(job.file) : null;
+  const dir = library.atlasDir(item), plan = dir && readAtlasPlan(dir);
+  if (!plan || (job.totalLayers > 0 && Math.abs(plan.layers - job.totalLayers) > 1)) return null;
+  return { key: `${item.id}-${item.version}`, dir, plan };
+}
 function layersOf(printer) {
   const { id, job: now } = printer.state;
   const job = jobs.openJob(id);
-  if (!job) return { job: null };
+  if (!job) {
+    const next = nextAtlas(printer);
+    return next ? { job: next.key, status: 'making', plan: next.plan, atlas: true, frames: 0, done: 0, times: [] } : { job: null };
+  }
   return {
-    ...(layerPreviews.view(id, now?.totalLayers) || { job: job.id, status: 'none', plan: null, frames: 0, done: 0, times: [] }),
+    ...(layerPreviews.view(id, now?.totalLayers) || { job: job.id, status: 'none', plan: null, atlas: false, frames: 0, done: 0, times: [] }),
     startedAt: job.startedAt,
     grams: library.findByName(job.file)?.grams ?? now?.grams ?? null,
     filament: job.filamentPlan || [],
@@ -1365,7 +1376,8 @@ function sendFile(req, res, file, type, extra = {}) {
 function sendThumb(res, file) {
   fs.readFile(file, (err, buf) => {
     if (err) return json(res, 404, { error: 'No preview' });
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', ...SECURITY_HEADERS });
+    const type = buf.toString('latin1', 0, 4) === 'RIFF' ? 'image/webp' : 'image/png';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', ...SECURITY_HEADERS });
     res.end(buf);
   });
 }
@@ -3230,7 +3242,10 @@ async function handle(req, res) {
         return json(res, 404, { error: 'No preview' });
       }
       if (resource === 'layers' && parts[4]) {
-        const file = layerPreviews.framePath(printer.state.id, url.searchParams.get('job'), parts[4]);
+        const { id } = printer.state, job = url.searchParams.get('job');
+        const next = parts[4] === 'atlas' && !jobs.openJob(id) ? nextAtlas(printer) : null;
+        const file = next?.key === job ? atlasFile(next.dir)
+          : parts[4] === 'atlas' ? layerPreviews.atlasPath(id, job) : layerPreviews.framePath(id, job, parts[4]);
         return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
       }
       if (resource === 'layers') return json(res, 200, layersOf(printer));

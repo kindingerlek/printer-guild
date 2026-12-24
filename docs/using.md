@@ -26,7 +26,10 @@ more at its edges. On a phone or tablet, see [below](#on-a-phone).
 
 The pictures come from the G-code, up to 300 per print, and are made in the
 background when a print starts. They are deleted when it finishes, fails or is
-cancelled. The hub uses its library copy of the file. If it doesn't have one, it
+cancelled. Until each one is there, a smaller picture of the same moment stands in:
+the hub makes a hundred of them, one for each percent of the print's time, for the
+current version of every print file in the library, as a single small image. The hub
+uses its library copy of the file. If it doesn't have one, it
 downloads the file from the printer (Klipper, OctoPrint and PrusaLink). Without
 G-code it can read (FlashForge and Anycubic files that aren't in the library, and
 binary `.bgcode`), there are no pictures and the amounts are estimates.
