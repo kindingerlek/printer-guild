@@ -1,4 +1,9 @@
-import { Person } from '../components/Avatar';
+import { FilterBar } from '../components/FilterBar';
+import { PageHeader } from '../components/PageHeader';
+import { Select } from '../components/Select';
+import { compareValues } from '../components/SortHeader';
+import { useStored } from '../components/useStored';
+import { everySpool, findSpools, inventoryOrders, type InventoryOrder } from './inventory';
 import { FilamentInventory } from './FilamentInventory';
 import { PendingUsage } from './PendingUsage';
 import { SpoolUsage } from './SpoolUsage';
@@ -14,7 +19,7 @@ import { api } from '../api';
 import { may } from '../permissions';
 import type { User } from '../types';
 import { Panel } from '../components/Panel';
-import { formatMoney as money, useCurrency } from '../currency';
+import { useCurrency } from '../currency';
 
 type Total = { spool: number; consumer: string; consumerName: string; mg: number; cents: number };
 export type Report = {
@@ -84,12 +89,17 @@ export function SpoolsPage() {
   const admin = may('costs:assets'),
     stock = admin && may('inventory:manage'),
     canExpense = may('costs:expenses');
+  const [view, setView] = useState(everySpool);
+  const [order, setOrder] = useStored<InventoryOrder>('spoolOrder', 'name', (value) => value in inventoryOrders);
   const [section, setSection] = useState(sectionFromHash);
   useEffect(() => {
     const route = () => {
       setSection(sectionFromHash());
       const linked = spoolFromHash();
-      if (linked) setExpanded(linked);
+      if (linked) {
+        setView(everySpool); // so that it is on the list
+        setExpanded(linked);
+      }
     };
     window.addEventListener('hashchange', route);
     return () => window.removeEventListener('hashchange', route);
@@ -212,21 +222,47 @@ export function SpoolsPage() {
           (id) => !inventory.some((s) => s.id === id)
         )
       : [];
+  const shown = findSpools(inventory, view, order);
+  const choice = (
+    key: 'material' | 'location',
+    label: string,
+    all: string,
+    value: (s: InventorySpool) => string | undefined
+  ) => {
+    const found = [...new Set(inventory.map(value).filter((text): text is string => !!text))];
+    if (found.length < 2 && !view[key]) return null;
+    return (
+      <Select
+        label={i18n.t(label)}
+        value={view[key]}
+        pick={(id) => setView({ ...view, [key]: id })}
+        active={!!view[key]}
+        options={[
+          { id: '', text: i18n.t(all) },
+          ...found.sort((a, b) => compareValues(a, b)).map((text) => ({ id: text, text })),
+        ]}
+      />
+    );
+  };
   const tab = (tabs.find(([id]) => id === section) ?? tabs[0])[0];
   return (
     <>
-      <header className="finance-heading spools-heading">
-        <div>
-          <h2 className="page-h">{i18n.t('Spools')}</h2>
-          <p>{i18n.t('Track filament reserves, consumption and charges by owner.')}</p>
-        </div>
-        {stock && (
-          <Button variant="primary" disabled={busy || !!inventoryError || !buyers.length} onClick={() => setDialog({})}>
-            {i18n.t('Register spool')}
-          </Button>
-        )}
-      </header>
-      <SectionTabs current={tab} tabs={tabs} label="Spool sections" hrefFor={(id) => `#spools/${id}`} />
+      <PageHeader
+        title={i18n.t('Spools')}
+        description={i18n.t('Track filament reserves, consumption and charges by owner.')}
+        actions={
+          stock && (
+            <Button
+              variant="primary"
+              disabled={busy || !!inventoryError || !buyers.length}
+              onClick={() => setDialog({})}
+            >
+              {i18n.t('Register spool')}
+            </Button>
+          )
+        }
+        tabs={<SectionTabs current={tab} tabs={tabs} label="Spool sections" hrefFor={(id) => `#spools/${id}`} />}
+      />
       {expense && (
         <ExpenseDialog
           initial={{ kind: 'spool', id: expense }}
@@ -252,6 +288,7 @@ export function SpoolsPage() {
           registered={(id) => {
             if (id) {
               newSpool.current = id;
+              setView(everySpool);
               setExpanded('spool-' + id);
               if (tab !== 'filaments') location.hash = '#spools/filaments';
             }
@@ -266,13 +303,44 @@ export function SpoolsPage() {
           {stock ? i18n.t('No spools in stock yet.') : i18n.t('You have no filament reserves.')}
         </p>
       )}
-      {tab === 'filaments' && report && inventory.length > 0 && (
+      {tab === 'filaments' && report && inventory.length > 1 && (
+        <FilterBar
+          search={{
+            value: view.query,
+            onChange: (query) => setView({ ...view, query }),
+            label: i18n.t('Search filaments, spools and locations'),
+          }}
+          chips={(['material', 'location'] as const)
+            .filter((key) => view[key])
+            .map((key) => ({ key, label: view[key], remove: () => setView({ ...view, [key]: '' }) }))}
+          onClear={() => setView(everySpool)}
+          count={shown.length}
+        >
+          {choice('material', 'Material', 'All materials', (s) => s.filament.material)}
+          {choice('location', 'Location', 'All locations', (s) => s.location)}
+          <Select<InventoryOrder>
+            label={i18n.t('Sort by')}
+            value={order}
+            pick={setOrder}
+            options={(Object.keys(inventoryOrders) as InventoryOrder[]).map((id) => ({
+              id,
+              text: i18n.t(inventoryOrders[id]),
+            }))}
+          />
+        </FilterBar>
+      )}
+      {tab === 'filaments' && report && inventory.length > 0 && !shown.length && (
+        <div className="table-wrap">
+          <p className="table-empty">{i18n.t('No spools match these filters.')}</p>
+        </div>
+      )}
+      {tab === 'filaments' && report && shown.length > 0 && (
         <Panel>
           <Panel.Header>
             <Panel.Title>{i18n.t('Filaments')} · Spoolman</Panel.Title>
           </Panel.Header>
           <FilamentInventory
-            inventory={inventory}
+            inventory={shown}
             saved={
               stock
                 ? (filament) =>
@@ -341,6 +409,9 @@ export function SpoolsPage() {
           <Panel.Header>
             <Panel.Title>{i18n.t('Confirmed usage awaiting assignment')}</Panel.Title>
           </Panel.Header>
+          <Panel.Description>
+            {i18n.t('Say who used the filament of prints that have no linked request.')}
+          </Panel.Description>
           {report.pending.map((p) => (
             <PendingUsage
               key={p.job + ':' + p.spool}

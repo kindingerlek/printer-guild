@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Avatar } from '../components/Avatar';
+import { FilterBar, type FilterChip } from '../components/FilterBar';
 import { Select, type SelectOption } from '../components/Select';
 import i18n from '../i18n';
 import { may } from '../permissions';
@@ -58,50 +59,71 @@ export function SpoolUsage({ usage, ...spools }: Spools & { usage: Usage[] }) {
   }
   const all = describeCharges(usage, rolls);
   const found = findCharges(all, view);
-  const filtered = !!(view.query.trim() || view.spool || view.consumer || view.owner || view.period !== 'all');
-  const clear = () => change({ ...everyCharge, sort: view.sort, desc: view.desc, by: view.by });
   const colors = new Map(rolls.map((s) => [s.id, s.filament]));
+  const choices = {
+    spool: new Map(
+      all.map((r) => {
+        const filament = colors.get(r.spool);
+        const text = [r.roll, '#' + r.spool].filter(Boolean).join(' · ');
+        const icon = filament && <FilamentColor filament={filament} />;
+        return [String(r.spool), { id: String(r.spool), text, icon }];
+      })
+    ),
+    consumer: new Map(all.map((r) => [r.consumer, person(r.consumer, r.consumerName)])),
+    owner: new Map(all.map((r) => [r.owner, person(r.owner, r.ownerName)])),
+  };
+  const chips: FilterChip[] = [
+    ...(
+      [
+        ['spool', 'Spool'],
+        ['consumer', 'Consumer'],
+        ['owner', 'Reserve owner'],
+      ] as const
+    )
+      .filter(([key]) => view[key])
+      .map(([key, label]) => ({
+        key,
+        label: `${i18n.t(label)}: ${choices[key].get(view[key])?.text ?? view[key]}`,
+        remove: () => change({ [key]: '' }),
+      })),
+    ...(view.period === 'all'
+      ? []
+      : [{ key: 'period', label: i18n.t(periods[view.period]), remove: () => change({ period: 'all' }) }]),
+  ];
   // Its own filter only marks the row, so another one can be picked. Without access to
   // everyone's costs, other people's use is known just in part and isn't added up.
   const added = findCharges(all, { ...view, [view.by]: '' }).filter((r) => may('costs:view', 'all') || r.print?.own);
   return (
     <>
-      <div className="lib-toolbar charges-toolbar">
-        <input
-          type="search"
-          aria-label={i18n.t('Search')}
-          placeholder={i18n.t('Search spools, prints and people')}
-          value={view.query}
-          onChange={(event) => change({ query: event.target.value })}
-        />
+      <FilterBar
+        search={{
+          value: view.query,
+          onChange: (query) => change({ query }),
+          label: i18n.t('Search spools, prints and people'),
+        }}
+        chips={chips}
+        onClear={() => change({ ...everyCharge, sort: view.sort, desc: view.desc, by: view.by, sum: view.sum })}
+        count={found.length}
+      >
         <Choice
           label="Spool"
           all="All spools"
           value={view.spool}
-          options={
-            new Map(
-              all.map((r) => {
-                const filament = colors.get(r.spool);
-                const text = [r.roll, '#' + r.spool].filter(Boolean).join(' · ');
-                const icon = filament && <FilamentColor filament={filament} />;
-                return [String(r.spool), { id: String(r.spool), text, icon }];
-              })
-            )
-          }
+          options={choices.spool}
           pick={(spool) => change({ spool })}
         />
         <Choice
           label="Consumer"
           all="All consumers"
           value={view.consumer}
-          options={new Map(all.map((r) => [r.consumer, person(r.consumer, r.consumerName)]))}
+          options={choices.consumer}
           pick={(consumer) => change({ consumer })}
         />
         <Choice
           label="Reserve owner"
           all="All owners"
           value={view.owner}
-          options={new Map(all.map((r) => [r.owner, person(r.owner, r.ownerName)]))}
+          options={choices.owner}
           pick={(owner) => change({ owner })}
         />
         <Select
@@ -111,15 +133,7 @@ export function SpoolUsage({ usage, ...spools }: Spools & { usage: Usage[] }) {
           pick={(period) => change({ period })}
           active={view.period !== 'all'}
         />
-      </div>
-      <p className="charges-count">
-        <span role="status">{i18n.t('Charge count', { count: found.length })}</span>
-        {filtered && (
-          <button type="button" className="linklike" onClick={clear}>
-            {i18n.t('Clear filters')}
-          </button>
-        )}
-      </p>
+      </FilterBar>
       <ConsumptionSummary rows={added} view={view} change={change} {...spools} />
       <SpoolCharges found={found} view={view} change={change} {...spools} />
     </>

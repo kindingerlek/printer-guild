@@ -1,6 +1,13 @@
 import { PersonSelect } from '../components/PersonSelect';
 import { Person } from '../components/Avatar';
-import { useEffect, useState } from 'react';
+import { Badge } from '../components/Badge';
+import { Checkbox } from '../components/Checkbox';
+import { DateTime } from '../components/DateTime';
+import { checkFields, Field } from '../components/Field';
+import { guardLeaving } from '../components/leaveGuard';
+import { Select } from '../components/Select';
+import { Hint } from '../components/Tooltip';
+import { useEffect, useRef, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -10,7 +17,7 @@ import { covers } from '../../lib/permissions';
 import { can } from '../permissions';
 import { ChangeHistory, PermissionsEditor, roleLabels } from './PermissionsEditor';
 import type { Change, Printer } from './PermissionsEditor';
-import { SessionsTable, when } from './SessionsTable';
+import { SessionsTable } from './SessionsTable';
 import type { Session } from './SessionsTable';
 import { bytes } from '../library/types';
 import { spaceText } from '../library/Space';
@@ -58,12 +65,9 @@ export function UserNav({
           <a key={id} href={userHref(user.id, id)} aria-current={id === current ? 'page' : undefined}>
             {i18n.t(label)}
             {unsaved[id] && (
-              <span
-                className="user-nav-dot"
-                role="img"
-                aria-label={i18n.t('Unsaved changes')}
-                title={i18n.t('Unsaved changes')}
-              />
+              <Hint text={i18n.t('Unsaved changes')}>
+                <span className="user-nav-dot" role="img" aria-label={i18n.t('Unsaved changes')} />
+              </Hint>
             )}
           </a>
         ))}
@@ -86,6 +90,7 @@ function GeneralSection({
     [partner, setPartner] = useState(!!user.partner),
     [quota, setQuota] = useState(String(user.quotaMb ?? '')),
     [space, setSpace] = useState<Space | null>(null),
+    [errors, setErrors] = useState<Partial<Record<'name' | 'username' | 'quota', string>>>({}),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const limit = quota.trim() ? Number(quota) : null;
@@ -115,8 +120,12 @@ function GeneralSection({
       </Panel.Header>
       <form
         className="form"
+        noValidate
         onSubmit={async (event) => {
           event.preventDefault();
+          const found = checkFields(event.currentTarget, ['name', 'username', 'quota'] as const);
+          setErrors(found);
+          if (Object.keys(found).length) return;
           setBusy(true);
           setError('');
           try {
@@ -131,12 +140,16 @@ function GeneralSection({
         }}
       >
         <div className="form-row">
-          <label>
-            {i18n.t('Name')} <input value={name} onChange={(event) => setName(event.target.value)} required />
-          </label>
-          <label>
-            {i18n.t('Username')}{' '}
+          <Field label={i18n.t('Name')} error={errors.name}>
+            <input name="name" value={name} onChange={(event) => setName(event.target.value)} required />
+          </Field>
+          <Field
+            label={i18n.t('Username')}
+            error={errors.username}
+            help={i18n.t('The username is also used to sign in. Past records show the new name.')}
+          >
             <input
+              name="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               autoComplete="off"
@@ -146,27 +159,27 @@ function GeneralSection({
               maxLength={32}
               required
             />
-          </label>
-          <label>
-            {i18n.t('Language')}{' '}
-            <select value={locale} onChange={(event) => setLocale(event.target.value as User['locale'])}>
-              <option value="en">{i18n.t('English')}</option>
-              <option value="pt-BR">{i18n.t('Portuguese (Brazil)')}</option>
-            </select>
-          </label>
-        </div>
-        <p className="dlg-hint">{i18n.t('The username is also used to sign in. Past records show the new name.')}</p>
-        <div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={partner}
-              disabled={user.role === 'viewer'}
-              onChange={(event) => setPartner(event.target.checked)}
+          </Field>
+          <Field label={i18n.t('Language')}>
+            <Select
+              value={locale}
+              pick={(value) => setLocale(value as User['locale'])}
+              options={[
+                { id: 'en', text: i18n.t('English') },
+                { id: 'pt-BR', text: i18n.t('Portuguese (Brazil)') },
+              ]}
             />
-            {i18n.t('Partner')}
-          </label>
-          <p className="perm-hint user-partner-hint">
+          </Field>
+        </div>
+        <div>
+          <Checkbox
+            label={i18n.t('Partner')}
+            checked={partner}
+            disabled={user.role === 'viewer'}
+            aria-describedby="user-partner-hint"
+            onChange={(event) => setPartner(event.target.checked)}
+          />
+          <p className="perm-hint user-partner-hint" id="user-partner-hint">
             {i18n.t(
               user.role === 'viewer'
                 ? 'Accounts with the Viewer profile can’t be partners.'
@@ -174,9 +187,23 @@ function GeneralSection({
             )}
           </p>
         </div>
-        <label>
-          {i18n.t('Library limit (MB)')}{' '}
+        <Field
+          label={i18n.t('Library limit (MB)')}
+          error={errors.quota}
+          help={
+            <>
+              {i18n.t(
+                'Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.'
+              )}
+              {space && (
+                <span className="quota-used">{spaceText({ used: space.used, quota: limit && limit * 1048576 })}</span>
+              )}
+            </>
+          }
+        >
           <input
+            name="quota"
+            className="short"
             type="number"
             inputMode="numeric"
             min={1}
@@ -186,21 +213,19 @@ function GeneralSection({
             placeholder={i18n.t('No limit')}
             onChange={(event) => setQuota(event.target.value)}
           />
-        </label>
-        <p className="dlg-hint">
-          {i18n.t(
-            'Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.'
-          )}
-        </p>
-        {space && <p className="dlg-hint">{spaceText({ used: space.used, quota: limit && limit * 1048576 })}</p>}
+        </Field>
         <dl className="user-facts">
           <div>
             <dt>{i18n.t('Created')}</dt>
-            <dd>{when(user.createdAt)}</dd>
+            <dd>
+              <DateTime value={user.createdAt} focusable />
+            </dd>
           </div>
           <div>
             <dt>{i18n.t('Last sign-in')}</dt>
-            <dd>{when(user.lastLoginAt)}</dd>
+            <dd>
+              <DateTime value={user.lastLoginAt} focusable />
+            </dd>
           </div>
         </dl>
         {error && (
@@ -208,7 +233,7 @@ function GeneralSection({
             {error}
           </p>
         )}
-        <div>
+        <div className="ps-save">
           <Button variant="primary" type="submit" disabled={busy || unchanged}>
             {i18n.t('Save')}
           </Button>
@@ -232,7 +257,8 @@ function DeleteAccount({
 }) {
   const [files, setFiles] = useState<{ count: number; bytes: number } | null>(null),
     [choice, setChoice] = useState<'transfer' | 'delete'>('transfer'),
-    [to, setTo] = useState(others[0]?.id || '');
+    [to, setTo] = useState(''),
+    [missing, setMissing] = useState(false);
   useEffect(() => {
     let active = true;
     api<{ count: number; bytes: number }>(`/api/users/${encodeURIComponent(user.id)}/library`)
@@ -258,21 +284,11 @@ function DeleteAccount({
           </legend>
           <label className="check">
             <input type="radio" name="heir" checked={choice === 'transfer'} onChange={() => setChoice('transfer')} />
-            {i18n.t('Transfer to')}{' '}
-            <PersonSelect
-              className="small"
-              aria-label={i18n.t('New owner')}
-              value={to}
-              disabled={choice !== 'transfer'}
-              onChange={(event) => setTo(event.target.value)}
-            >
-              {others.map((other) => (
-                <option data-person-name={other.username} data-person-id={other.id} key={other.id} value={other.id}>
-                  {other.username}
-                </option>
-              ))}
-            </PersonSelect>
+            {i18n.t('Transfer to')}
           </label>
+          <Field label={i18n.t('New owner')} error={missing && !to ? i18n.t('Fill in this field') : undefined}>
+            <PersonSelect people={others} value={to} disabled={choice !== 'transfer'} pick={(value) => setTo(value)} />
+          </Field>
           <label className="check">
             <input type="radio" name="heir" checked={choice === 'delete'} onChange={() => setChoice('delete')} />
             {i18n.t('Delete the files and all their versions')}
@@ -280,12 +296,14 @@ function DeleteAccount({
         </fieldset>
       )}
       <Button
-        className="danger"
+        variant="danger"
         disabled={busy || !files}
         onClick={async () => {
+          if (has && choice === 'transfer' && !to) return setMissing(true);
           if (
             await askConfirm({
-              message: i18n.t("Delete {{name}}? They're signed out everywhere.", { name: user.username }),
+              title: i18n.t('Delete {{name}}?', { name: user.username }),
+              message: i18n.t('They’re signed out everywhere. This can’t be undone.'),
               action: i18n.t('Delete account'),
               danger: true,
             })
@@ -303,17 +321,20 @@ function SecuritySection({
   user,
   others: people,
   self,
+  dirty,
   notify,
   deleted,
 }: {
   user: AccountUser;
   others: User[];
   self: boolean;
+  dirty: (value: boolean) => void;
   notify: (text: string) => void;
   deleted: () => void;
 }) {
   const [sessions, setSessions] = useState<Session[]>([]),
     [error, setError] = useState(''),
+    [errors, setErrors] = useState<Partial<Record<'password' | 'password2', string>>>({}),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
   const base = `/api/users/${encodeURIComponent(user.id)}`;
@@ -357,16 +378,27 @@ function SecuritySection({
         </Panel.Header>
         <form
           className="form"
+          noValidate
+          onInput={(event) => {
+            const data = new FormData(event.currentTarget);
+            dirty(!!(data.get('password') || data.get('password2')));
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget,
               data = new FormData(form);
-            if (data.get('password') !== data.get('password2'))
-              return setError(i18n.t("The new passwords don't match"));
+            const found = checkFields(form, ['password', 'password2'] as const);
+            if (!Object.keys(found).length && data.get('password') !== data.get('password2')) {
+              found.password2 = i18n.t("The new passwords don't match");
+              (form.elements.namedItem('password2') as HTMLInputElement).focus();
+            }
+            setErrors(found);
+            if (Object.keys(found).length) return;
             void run(
               () => api(base, 'PATCH', { password: data.get('password') }),
               () => {
                 form.reset();
+                dirty(false);
                 notify(i18n.t('Password set for {{name}}', { name: user.username }));
                 reload();
               }
@@ -374,21 +406,19 @@ function SecuritySection({
           }}
         >
           <div className="form-row">
-            <label>
-              {i18n.t('New password')}{' '}
+            <Field label={i18n.t('New password')} error={errors.password}>
               <input name="password" type="password" autoComplete="new-password" minLength={8} required />
-            </label>
-            <label>
-              {i18n.t('Repeat new password')}{' '}
+            </Field>
+            <Field label={i18n.t('Repeat new password')} error={errors.password2}>
               <input name="password2" type="password" autoComplete="new-password" minLength={8} required />
-            </label>
+            </Field>
           </div>
           <p className="dlg-hint">
             {self
               ? i18n.t('At least 8 characters. Your other devices are signed out.')
               : i18n.t('{{name}} is signed out everywhere and has to use the new password.', { name: user.username })}
           </p>
-          <div>
+          <div className="ps-save">
             <Button variant="primary" type="submit" disabled={busy}>
               {i18n.t('Set password')}
             </Button>
@@ -402,7 +432,16 @@ function SecuritySection({
             size="small"
             variant="ghost"
             disabled={busy || !others}
-            onClick={() => void run(() => api(`${base}/sessions`, 'DELETE'), reload)}
+            onClick={async () => {
+              const ok = await askConfirm({
+                title: self
+                  ? i18n.t('Sign out other devices?')
+                  : i18n.t('Sign out all devices of {{name}}?', { name: user.username }),
+                message: i18n.t('Those devices have to sign in again.'),
+                action: i18n.t(self ? 'Sign out other devices' : 'Sign out all devices'),
+              });
+              if (ok) void run(() => api(`${base}/sessions`, 'DELETE'), reload);
+            }}
           >
             {i18n.t(self ? 'Sign out other devices' : 'Sign out all devices')}
           </Button>
@@ -447,7 +486,25 @@ export function UserEditPage({
     [changes, setChanges] = useState<Change[]>([]),
     [unsaved, setUnsaved] = useState<Partial<Record<SectionId, boolean>>>({}),
     [notice, setNotice] = useState(''),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [discards, setDiscards] = useState(0);
+  // Leaving the page or changing section asks first.
+  const changed = useRef(false);
+  changed.current = Object.values(unsaved).some(Boolean);
+  useEffect(
+    () =>
+      guardLeaving({
+        busy: () => false,
+        changed: () => changed.current,
+        // The sections start over.
+        discard: () => {
+          changed.current = false;
+          setUnsaved({});
+          setDiscards((n) => n + 1);
+        },
+      }),
+    []
+  );
   const allowed = userSections(me, user),
     current = allowed.find((id) => id === section) || allowed[0],
     self = user.id === me.id,
@@ -490,14 +547,13 @@ export function UserEditPage({
         <h3>
           <Person name={user.username} id={user.id} src={user.avatarUrl} />
         </h3>
-        <span className="pill tag">{i18n.t(roleLabels[user.role])}</span>
-        {user.customized && <span className="pill tag">{i18n.t('Custom')}</span>}
-        {self && <span className="pill tag">{i18n.t('You')}</span>}
+        <Badge>{i18n.t(roleLabels[user.role])}</Badge>
+        {user.customized && <Badge>{i18n.t('Custom')}</Badge>}
+        {self && <Badge>{i18n.t('You')}</Badge>}
       </div>
       <div className="user-edit">
         <UserNav user={user} allowed={allowed} current={current} unsaved={unsaved} />
-        {/* Every section stays mounted, so moving between them keeps what was typed. */}
-        <div className="user-edit-body">
+        <div className="user-edit-body" key={discards}>
           {notice && <p role="status">{notice}</p>}
           {error && (
             <p className="err" role="alert">
@@ -523,7 +579,17 @@ export function UserEditPage({
           )}
           {allowed.includes('security') && (
             <div className="user-section" hidden={current !== 'security'}>
-              <SecuritySection user={user} others={others} self={self} notify={setNotice} deleted={deleted} />
+              <SecuritySection
+                user={user}
+                others={others}
+                self={self}
+                dirty={mark('security')}
+                notify={setNotice}
+                deleted={() => {
+                  changed.current = false;
+                  deleted();
+                }}
+              />
             </div>
           )}
           {allowed.includes('history') && (

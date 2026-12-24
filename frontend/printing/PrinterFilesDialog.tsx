@@ -178,7 +178,10 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const blocked = (item: LibraryItem) => {
     if (item.kind !== 'model') {
       const fits = fit(item, printerId);
-      return fits.ok ? '' : fits.reason || i18n.t('Sliced for another printer');
+      if (fits.ok) return '';
+      return item.printerModel
+        ? i18n.t('Sliced for {{model}}', { model: item.printerModel })
+        : i18n.t('Sliced for another printer');
     }
     if (!slicer.available) return i18n.t('The slicer service is not running');
     if (!slicer.printers.includes(printerId)) return i18n.t('This printer has no slicer profile');
@@ -362,17 +365,17 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const empty = !listing.folders.length && !listing.files.length;
 
   return (
-    <Modal full className="files-dialog" titleId="printer-files-title" onClose={close} busy={busy}>
+    <Modal
+      size="large"
+      className="files-dialog"
+      title={i18n.t('Browse files')}
+      subtitle={printerName}
+      onClose={close}
+      // Nothing here is a change to lose.
+      dirty={false}
+      busy={busy}
+    >
       <div className="dlg" ref={body}>
-        <div className="finance-dialog-head">
-          <h3 id="printer-files-title">
-            {i18n.t('Browse files')}{' '}
-            <span className="fx-for">
-              <span aria-hidden="true">›</span> {printerName}
-            </span>
-          </h3>
-          <Action icon="close" label={i18n.t('Close')} variant="ghost" disabled={busy} onClick={close} />
-        </div>
         {seesPrinter && seesLibrary && (
           <SegmentedControl<Source>
             className="seg-full"

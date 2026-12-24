@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import { Avatar, Person } from '../components/Avatar';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
 import { Picture, RequestPicture } from '../components/RequestCard';
 import { SearchPicker, type PickerOption } from '../components/SearchPicker';
+import { Hint } from '../components/Tooltip';
+import { formatDate } from '../dates';
 import i18n from '../i18n';
+import { duration, outcomeName, outcomeTone } from '../jobs/model';
 import type { User } from '../types';
 import { FilamentColor } from './FilamentInventory';
 import { filamentName, type InventorySpool } from './SpoolDialog';
 import type { Report } from './SpoolsPage';
 
 type Pending = Report['pending'][number];
-// Only what went wrong is worth a tag.
-const outcomes: Record<string, string> = { failed: 'Failed', cancelled: 'Cancelled' };
-const when = (at: number) => new Date(at).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
 
 function assignmentOptions(requests: Report['requests'], users: User[]): PickerOption[] {
   return [
@@ -37,7 +39,7 @@ function assignmentOptions(requests: Report['requests'], users: User[]): PickerO
           <span className="picker-text">
             <strong>{r.title}</strong>
             <small>
-              {r.ownerName} · v{r.version} · {when(r.created)}
+              {r.ownerName} · v{r.version} · {formatDate(r.created)}
             </small>
             <small>{r.fileName}</small>
           </span>
@@ -81,72 +83,62 @@ export function PendingUsage({
       }}
     >
       <strong className="pending-grams">{usage.grams.toLocaleString(i18n.language)} g</strong>
-      <div className="pending-main">
-        <div className="pending-spool">
-          {spool && <FilamentColor filament={spool.filament} />}
-          <span>
-            {spool && <strong>{filamentName(spool.filament)}</strong>}
-            {spool && ' · '}
-            {i18n.t('Spool number', { id: usage.spool })}
-          </span>
-        </div>
-        {usage.consumer ? (
-          <Person name={usage.consumerName} id={usage.consumer} />
+      <div className="pending-print">
+        {print?.request ? (
+          <RequestPicture item={print.request} />
         ) : (
-          <div className="pending-who">
-            <SearchPicker
-              label={i18n.t('Assign usage')}
-              placeholder={i18n.t(matching.length ? 'Search partners or requests' : 'Search partners')}
-              none={i18n.t('Nothing found')}
-              className="assignment-picker"
-              menuClass="assignment-menu"
-              options={options}
-              value={choice}
-              pick={setChoice}
-            >
-              {chosen ? chosen.content : <span>{i18n.t('Who was it for?')}</span>}
-            </SearchPicker>
-            {!chosen && <small>{i18n.t('Printed without a linked request. Choose who used the filament.')}</small>}
-          </div>
+          <Picture
+            src={
+              print?.library
+                ? `/api/library/${encodeURIComponent(print.library.id)}/versions/${print.library.version}/thumb`
+                : undefined
+            }
+          />
         )}
-        <div className="pending-print">
-          {print?.request ? (
-            <RequestPicture item={print.request} />
-          ) : (
-            <Picture
-              src={
-                print?.library
-                  ? `/api/library/${encodeURIComponent(print.library.id)}/versions/${print.library.version}/thumb`
-                  : undefined
-              }
-            />
-          )}
-          <div>
-            <span title={print?.file}>{what}</span>
-            {print && outcomes[print.outcome] && (
-              <span className="outcome" data-o={print.outcome}>
-                {i18n.t(outcomes[print.outcome])}
-              </span>
-            )}
-            {print && (
-              <>
-                <small className="pending-when">
-                  <span>
-                    {i18n.t('Start')}: {when(print.startedAt)}
-                  </span>
-                  {print.endedAt && (
-                    <span>
-                      {i18n.t('End')}: {when(print.endedAt)}
-                    </span>
-                  )}
-                </small>
-                <small>{print.printer}</small>
-              </>
-            )}
+        <div>
+          <div className="pending-spool">
+            {spool && <FilamentColor filament={spool.filament} />}
+            <span>
+              {spool && <strong>{filamentName(spool.filament)}</strong>}
+              {spool && ' · '}
+              {i18n.t('Spool number', { id: usage.spool })}
+            </span>
           </div>
+          <p>
+            <Hint text={print?.file || ''}>{what}</Hint>
+            {print && ['failed', 'cancelled'].includes(print.outcome) && (
+              <Badge tone={outcomeTone(print.outcome)}>{outcomeName(print.outcome)}</Badge>
+            )}
+          </p>
+          {print && (
+            <small>
+              {print.printer} · <DateTime value={print.startedAt} focusable />
+              {!!print.seconds && ` · ${duration(print.seconds)}`}
+            </small>
+          )}
         </div>
       </div>
-      <Button type="submit" variant="primary" disabled={busy || (!usage.consumer && !chosen)}>
+      {usage.consumer ? (
+        <Person name={usage.consumerName} id={usage.consumer} />
+      ) : (
+        <SearchPicker
+          label={i18n.t('Assign usage')}
+          placeholder={i18n.t(matching.length ? 'Search partners or requests' : 'Search partners')}
+          none={i18n.t('Nothing found')}
+          className="assignment-picker"
+          menuClass="assignment-menu"
+          options={options}
+          value={choice}
+          pick={setChoice}
+        >
+          {chosen ? chosen.content : <span>{i18n.t('Who was it for?')}</span>}
+        </SearchPicker>
+      )}
+      <Button
+        type="submit"
+        variant={usage.consumer || chosen ? 'primary' : 'default'}
+        disabled={busy || (!usage.consumer && !chosen)}
+      >
         {i18n.t('Confirm usage')}
       </Button>
     </form>

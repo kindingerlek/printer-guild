@@ -1,3 +1,9 @@
+import { compareValues } from '../components/SortHeader';
+import type { Sort, SortValue } from '../components/SortHeader';
+import i18n from '../i18n';
+import { formatNumber } from '../number';
+import type { BadgeTone } from '../components/Badge';
+
 export interface Job {
   id: string;
   item: string;
@@ -96,11 +102,93 @@ export function summarizeJobs(jobs: Job[]) {
     rate: completed.length + failed ? `${Math.round((completed.length / (completed.length + failed)) * 100)}%` : '—',
   };
 }
-export const hours = (seconds: number) =>
-  `${(seconds / 3600).toLocaleString(undefined, { maximumFractionDigits: 1 })}h`;
+export const hours = (seconds: number) => `${formatNumber(seconds / 3600, 1)}h`;
 export function duration(seconds: number) {
   const value = Math.max(0, Math.round(seconds)),
     h = Math.floor(value / 3600),
     m = Math.floor((value % 3600) / 60);
   return h ? `${h}h ${m}m` : `${m}m`;
+}
+
+export const outcomes = ['completed', 'cancelled', 'failed', 'unknown'] as const;
+const outcomeNames: Record<string, string> = {
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  failed: 'Failed',
+  unknown: 'Unknown',
+  printing: 'Printing',
+};
+export const outcomeName = (outcome: string) => i18n.t(outcomeNames[outcome] || 'Unknown');
+export const outcomeTone = (outcome: string): BadgeTone =>
+  (({ completed: 'ok', printing: 'info', failed: 'danger' }) as Record<string, BadgeTone>)[outcome] || 'neutral';
+
+// Why a print ended, in the person's language. The hub keeps it in English, as lib/jobs.js
+// writes it: "<reason> (at 43%, layer 57 of 240)". A printer's own message stays as it came.
+export function endReason(text: string): string {
+  const [, reason, progress, layer, total] = text.match(/^(.*) \(at (\d+)%(?:, layer (\d+)(?: of (\d+))?)?\)$/s) || [];
+  if (!reason) return text;
+  const file = reason.match(/^Printer moved on to (.*)$/s)?.[1];
+  const place = [
+    `${progress}%`,
+    layer && (total ? i18n.t('layer {{layer}} of {{total}}', { layer, total }) : i18n.t('layer {{layer}}', { layer })),
+  ].filter(Boolean);
+  return i18n.t('{{reason}} (at {{place}})', {
+    reason: file ? i18n.t('Printer moved on to {{file}}', { file }) : i18n.t(reason),
+    place: place.join(', '),
+  });
+}
+
+// Grams used or, before that is known, planned.
+export const jobGrams = (job: Job) =>
+  job.grams ?? (job.filamentPlan ? job.filamentPlan.reduce((sum, entry) => sum + entry.grams, 0) : null);
+
+export const jobColumns = ['started', 'printer', 'item', 'outcome', 'quantity', 'time', 'filament'] as const;
+export type JobColumn = (typeof jobColumns)[number];
+const jobValues: Record<JobColumn, (job: Job) => SortValue> = {
+  started: (job) => job.startedAt,
+  printer: (job) => job.printerName,
+  item: (job) => job.item,
+  outcome: (job) => outcomeName(job.outcome),
+  quantity: (job) => (job.quantitySet ? job.quantity : null),
+  time: (job) => job.printSeconds || null,
+  filament: jobGrams,
+};
+export const sortJobs = (jobs: Job[], { by, desc }: Sort<JobColumn>) =>
+  [...jobs].sort((a, b) => compareValues(jobValues[by](a), jobValues[by](b), desc));
+
+export const itemColumns = [
+  'item',
+  'printer',
+  'items',
+  'plates',
+  'quantity',
+  'time',
+  'filament',
+  'failed',
+  'last',
+] as const;
+export type ItemColumn = (typeof itemColumns)[number];
+export const printersOf = (group: ItemTotal) => [...group.printers].join(', ');
+export const quantitiesOf = (group: ItemTotal) => [...group.quantities].sort((a, b) => a - b).join(', ');
+const itemValues: Record<ItemColumn, (group: ItemTotal) => SortValue> = {
+  item: (group) => group.item,
+  printer: printersOf,
+  items: (group) => group.items,
+  plates: (group) => group.plates,
+  quantity: (group) => (group.quantities.size ? Math.min(...group.quantities) : null),
+  time: (group) => group.seconds,
+  filament: (group) => group.grams || null,
+  failed: (group) => group.failed || null,
+  last: (group) => group.last?.startedAt,
+};
+export const sortItems = (groups: ItemTotal[], { by, desc }: Sort<ItemColumn>) =>
+  [...groups].sort((a, b) => compareValues(itemValues[by](a), itemValues[by](b), desc));
+
+// Long lists are drawn in parts of this many rows.
+export const PART = 25;
+// Which rows to draw: the first part, or the one around a linked print, and
+// however many parts were asked for before and after it.
+export function visibleRows(total: number, linked: number, earlier: number, later: number) {
+  const start = linked < PART ? 0 : linked - 5;
+  return { from: Math.max(0, start - earlier * PART), to: Math.min(total, start + (1 + later) * PART) };
 }

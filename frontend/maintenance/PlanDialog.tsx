@@ -4,10 +4,13 @@ import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
 import { api } from '../api';
 import { Avatar } from '../components/Avatar';
-import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { Field, FieldError } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
 import { Wizard } from '../components/Wizard';
-import { buildRule, formatDay, parseHours, readRule, templates } from './model';
+import { formatDate } from '../dates';
+import { buildRule, parseHours, readRule, templates } from './model';
 import type { Frequency, Overview, Plan } from './model';
 
 const frequencies: [Frequency, string][] = [
@@ -45,10 +48,12 @@ function Choice({
   children: ReactNode;
 }) {
   return (
-    <label className={`choice ${className}`}>
-      <input type="checkbox" checked={chosen} onChange={(e) => change(e.target.checked)} />
-      {children}
-    </label>
+    <Checkbox
+      className={`choice ${className}`}
+      checked={chosen}
+      onChange={(e) => change(e.target.checked)}
+      label={children}
+    />
   );
 }
 function Reminders({
@@ -163,6 +168,14 @@ export function PlanDialog({
   const [ruleError, setRuleError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Compared as a whole, since the buttons that switch modes aren't form fields.
+  const answers = JSON.stringify([
+    ...[title, printerId, notes, notifyAt, frequency, interval, custom, trigger, mode, date, hoursEvery, dueHours],
+    [...remindDays].sort(),
+    [...remindHours].sort(),
+    recipients && [...recipients].sort(),
+  ]);
+  const [initial] = useState(answers);
 
   const count = /^\d{1,3}$/.test(interval) ? Math.max(1, Number(interval)) : 1;
   const untouched =
@@ -242,34 +255,36 @@ export function PlanDialog({
   }
 
   return (
-    <Modal full className="wide" titleId="plan-title" onClose={close} busy={busy}>
-      <Modal.Body className="finance-dialog-content">
-        <Modal.Header className="finance-dialog-head">
-          <h3 id="plan-title">{i18n.t(plan ? 'Edit maintenance' : 'Schedule maintenance')}</h3>
-          <Button variant="ghost" size="small" onClick={close} disabled={busy} aria-label={i18n.t('Close')}>
-            ✕
-          </Button>
-        </Modal.Header>
+    <Modal
+      size="medium"
+      title={i18n.t(plan ? 'Edit maintenance' : 'Schedule maintenance')}
+      onClose={close}
+      busy={busy}
+      dirty={answers !== initial}
+    >
+      <Modal.Body>
         <Wizard
           busy={busy}
           error={error}
           setError={setError}
           cancel={close}
-          submitLabel={i18n.t('Save')}
+          submitLabel={i18n.t(plan ? 'Save' : 'Schedule maintenance')}
           finish={save}
           stages={[
             {
               title: 'Maintenance',
               content: (
-                <>
+                <div className="maintenance-form">
                   {!plan && (
-                    <label>
-                      {i18n.t('Start from a template')}
-                      <select
+                    <Field
+                      label={i18n.t('Start from a template')}
+                      help={i18n.t('Intervals are suggestions. Check the printer’s manual.')}
+                    >
+                      <Select
                         defaultValue=""
-                        onChange={(e) => {
-                          const chosen = templates[Number(e.target.value)];
-                          if (e.target.value === '' || !chosen) return;
+                        pick={(id) => {
+                          if (!id) return;
+                          const chosen = templates[Number(id)];
                           setTitle(i18n.t(chosen.title));
                           setFrequency(chosen.frequency);
                           setIntervalValue(String(chosen.interval));
@@ -278,21 +293,14 @@ export function PlanDialog({
                           setTrigger(chosen.hours ? 'both' : 'date');
                           setMode('completion');
                         }}
-                      >
-                        <option value="">{i18n.t('No template')}</option>
-                        {templates.map((item, i) => (
-                          <option key={item.title} value={i}>
-                            {i18n.t(item.title)}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="finance-caption">
-                        {i18n.t('Intervals are suggestions. Check the printer’s manual.')}
-                      </span>
-                    </label>
+                        options={[
+                          { id: '', text: i18n.t('No template') },
+                          ...templates.map((item, i) => ({ id: String(i), text: i18n.t(item.title) })),
+                        ]}
+                      />
+                    </Field>
                   )}
-                  <label>
-                    {i18n.t('Title')}
+                  <Field label={i18n.t('Title')}>
                     <input
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
@@ -300,33 +308,30 @@ export function PlanDialog({
                       pattern=".*\S.*"
                       maxLength={120}
                     />
-                  </label>
-                  <label>
-                    {i18n.t('Printer')}
+                  </Field>
+                  <Field label={i18n.t('Printer')}>
                     {plan ? (
                       <input value={plan.printerName} readOnly />
                     ) : (
-                      <select required value={printerId} onChange={(e) => setPrinterId(e.target.value)}>
-                        {overview.printers.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        required
+                        value={printerId}
+                        pick={setPrinterId}
+                        options={overview.printers.map((p) => ({ id: p.id, text: p.name }))}
+                      />
                     )}
-                  </label>
-                  <label>
-                    {i18n.t('Notes')}
+                  </Field>
+                  <Field label={i18n.t('Notes')}>
                     <textarea rows={3} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-                  </label>
-                </>
+                  </Field>
+                </div>
               ),
             },
             {
               title: 'Schedule',
               check: checkSchedule,
               content: (
-                <>
+                <div className="maintenance-form">
                   <div className="seg wizard-choice" role="group" aria-label={i18n.t('Comes due')}>
                     <SlidingThumb />
                     {triggers.map(([id, label]) => (
@@ -346,41 +351,40 @@ export function PlanDialog({
                   {byDate && (
                     <>
                       <div className="form-row">
-                        <label>
-                          {i18n.t(plan ? 'Next date' : 'First date')}
+                        <Field label={i18n.t(plan ? 'Next date' : 'First date')}>
                           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-                        </label>
-                        <label>
-                          {i18n.t('Repeat every')}
-                          <span className="maintenance-interval">
-                            {!['none', 'custom'].includes(frequency) && (
-                              <input
-                                type="number"
-                                min={1}
-                                max={999}
-                                required
-                                value={interval}
-                                onChange={(e) => setIntervalValue(e.target.value)}
-                                aria-label={i18n.t('Interval')}
-                              />
-                            )}
-                            <select
-                              value={frequency}
-                              onChange={(e) => setFrequency(e.target.value as Frequency)}
-                              aria-label={i18n.t('Frequency')}
-                            >
-                              {frequencies.map(([id, label]) => (
-                                <option key={id} value={id}>
-                                  {i18n.t(label)}
-                                </option>
-                              ))}
-                            </select>
-                          </span>
-                        </label>
+                        </Field>
+                        <Field label={i18n.t('Repeat every')}>
+                          {(control) => {
+                            const counted = !['none', 'custom'].includes(frequency);
+                            return (
+                              <span className="maintenance-interval">
+                                {counted && (
+                                  <input
+                                    {...control}
+                                    type="number"
+                                    min={1}
+                                    max={999}
+                                    required
+                                    value={interval}
+                                    onChange={(e) => setIntervalValue(e.target.value)}
+                                    aria-label={i18n.t('Interval')}
+                                  />
+                                )}
+                                <Select
+                                  id={counted ? undefined : control.id}
+                                  label={i18n.t('Frequency')}
+                                  value={frequency}
+                                  pick={setFrequency}
+                                  options={frequencies.map(([id, label]) => ({ id, text: i18n.t(label) }))}
+                                />
+                              </span>
+                            );
+                          }}
+                        </Field>
                       </div>
                       {frequency === 'custom' && (
-                        <label>
-                          RRULE
+                        <Field label="RRULE">
                           <input
                             value={custom}
                             onChange={(e) => setCustom(e.target.value)}
@@ -388,16 +392,19 @@ export function PlanDialog({
                             maxLength={200}
                             spellCheck={false}
                           />
-                        </label>
+                        </Field>
                       )}
                       {frequency !== 'none' && (
-                        <label>
-                          {i18n.t('Next date counts from')}
-                          <select value={mode} onChange={(e) => setMode(e.target.value as Plan['mode'])}>
-                            <option value="fixed">{i18n.t('The calendar, even when done late')}</option>
-                            <option value="completion">{i18n.t('The day it was done')}</option>
-                          </select>
-                        </label>
+                        <Field label={i18n.t('Next date counts from')}>
+                          <Select
+                            value={mode}
+                            pick={setMode}
+                            options={[
+                              { id: 'fixed', text: i18n.t('The calendar, even when done late') },
+                              { id: 'completion', text: i18n.t('The day it was done') },
+                            ]}
+                          />
+                        </Field>
                       )}
                       {ruleError && (
                         <p className="err" role="alert">
@@ -406,41 +413,32 @@ export function PlanDialog({
                       )}
                       {!!dates.length && (
                         <p className="finance-caption" aria-live="polite">
-                          {i18n.t('Dates:')} {dates.map(formatDay).join(' · ')}
+                          {i18n.t('Dates:')} {dates.map((day) => formatDate(day)).join(' · ')}
                         </p>
                       )}
                     </>
                   )}
                   {byHours && (
                     <div className="form-row">
-                      <label>
-                        {i18n.t('Repeat every (hours)')}
-                        <input
-                          inputMode="decimal"
-                          value={hoursEvery}
-                          onChange={(e) => setHoursEvery(e.target.value)}
-                          placeholder="200"
-                        />
-                      </label>
-                      <label>
-                        {i18n.t('Next at (meter hours)')}
-                        <input
-                          inputMode="decimal"
-                          value={dueHours}
-                          onChange={(e) => setDueHours(e.target.value)}
-                          placeholder={i18n.t('Counted from now')}
-                        />
-                      </label>
+                      <Field label={i18n.t('Repeat every (hours)')}>
+                        <input inputMode="decimal" value={hoursEvery} onChange={(e) => setHoursEvery(e.target.value)} />
+                      </Field>
+                      <Field
+                        label={i18n.t('Next at (meter hours)')}
+                        help={i18n.t('Left empty, it is counted from now.')}
+                      >
+                        <input inputMode="decimal" value={dueHours} onChange={(e) => setDueHours(e.target.value)} />
+                      </Field>
                     </div>
                   )}
-                </>
+                </div>
               ),
             },
             {
               title: 'Reminders',
               check: () => (recipients && !recipients.length ? i18n.t('Choose who gets the reminders') : undefined),
               content: (
-                <>
+                <div className="maintenance-form">
                   {byDate && (
                     <>
                       <Reminders
@@ -466,8 +464,15 @@ export function PlanDialog({
                       />
                       <label className="reminder-row">
                         <span>{i18n.t('Time of day')}</span>
-                        <input type="time" value={notifyAt} onChange={(e) => setNotifyAt(e.target.value)} required />
+                        <input
+                          type="time"
+                          name="notifyAt"
+                          value={notifyAt}
+                          onChange={(e) => setNotifyAt(e.target.value)}
+                          required
+                        />
                       </label>
+                      <FieldError name="notifyAt" />
                     </>
                   )}
                   {byHours && (
@@ -488,7 +493,7 @@ export function PlanDialog({
                       setError('');
                     }}
                   />
-                </>
+                </div>
               ),
             },
           ]}

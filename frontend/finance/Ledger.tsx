@@ -1,12 +1,22 @@
-import { Person } from '../components/Avatar';
-import { StatementAmount } from './StatementAmount';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
-import i18n from '../i18n';
+import { Person } from '../components/Avatar';
+import { Button } from '../components/Button';
+import { FilterBar } from '../components/FilterBar';
 import { Panel } from '../components/Panel';
+import { PersonSelect } from '../components/PersonSelect';
+import { useStored } from '../components/useStored';
+import i18n from '../i18n';
 import type { User } from '../types';
+import { sourceLabel } from './labels';
+import { useNames } from './names';
+import { ReversalDialog } from './ReversalDialog';
+import type { Reversal } from './ReversalDialog';
+import { reversibleParts } from './reversible';
+import { StatementAmount } from './StatementAmount';
+import { ActivityTable, entryText, newestFirst, Pagination, SourceFilter, validOrder } from './StatementEntries';
+import type { ActivityOrder } from './StatementEntries';
 import { money, pageSize, type Entry } from './types';
-import { ActivityTable, Pagination } from './StatementEntries';
 
 type Statistics = {
   prints: number;
@@ -55,36 +65,55 @@ function PrintSummary({ stats: s }: { stats: Statistics }) {
   );
 }
 
+// The server's order. It keeps what is owed as positive, the opposite of the amount shown.
+export const serverOrder = ({ by, desc }: ActivityOrder) => ({
+  sort: by,
+  direction: desc === (by === 'cents') ? 'asc' : 'desc',
+});
+
 export function Ledger({
   general = false,
   partners = [],
+  members = [],
   revision,
   balance,
+  reverse,
 }: {
   general?: boolean;
   partners?: User[];
+  // Everyone whose entries can be reversed.
+  members?: User[];
   revision: number;
   balance?: number | null;
+  // Only for those who may.
+  reverse?: (reversal: Reversal) => Promise<void>;
 }) {
   // #statement/general/ID opens the statement of one partner.
   const [selected, setSelected] = useState<string[]>(() => {
     const id = general && typeof location !== 'undefined' && location.hash.split('/')[2];
     return id ? [decodeURIComponent(id)] : [];
   });
+  const [kinds, setKinds] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState('createdAt');
-  const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
-  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [sort, setSort] = useStored(
+    general ? 'generalStatementSort' : 'statementSort',
+    newestFirst,
+    validOrder(general)
+  );
+  const { by, desc } = sort;
+  const { language } = i18n; // the server sorts by the texts on screen
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [reversing, setReversing] = useState<Entry | null>(null);
   useEffect(() => {
     let active = true;
-    const query = new URLSearchParams({ offset: String(offset), sort, direction, options: '1' });
+    const query = new URLSearchParams({ offset: String(offset), ...serverOrder({ by, desc }), language, options: '1' });
     if (general) {
       query.set('scope', 'general');
       for (const id of selected) query.append('partner', id);
     }
-    if (filters.kind) for (const value of (filters.kind || '').split('|').filter(Boolean)) query.append('kind', value);
+    for (const kind of kinds) query.append('kind', kind);
     setError('');
     api<Page>('/api/statement-page?' + query)
       .then((page) => {
@@ -96,19 +125,43 @@ export function Ledger({
     return () => {
       active = false;
     };
-  }, [general, selected, offset, revision, sort, direction, filters]);
-  function orderBy(column: string) {
-    setDirection(sort === column && direction === 'asc' ? 'desc' : 'asc');
-    setSort(column);
-  }
-  function filterColumn(column: string, value: string) {
-    setFilters((current) => ({ ...current, [column]: value }));
+  }, [general, selected, kinds, offset, revision, by, desc, language, attempt]);
+  const details = data?.entries.map((row) => row.detail) || [];
+  const hasFilament = details.some((d) => d && 'type' in d && d.type === 'filament');
+  const names = useNames({
+    prints: hasFilament,
+    spools:
+      hasFilament || details.some((d) => d && 'type' in d && d.type === 'transfer' && d.movement?.kind === 'spool'),
+  });
+  // Another order or filter starts again from the first page.
+  function order(next: ActivityOrder) {
+    setSort(next);
     setOffset(0);
   }
-  function filter(ids: string[]) {
-    setSelected(ids);
+  function filterKinds(next: string[]) {
+    setKinds(next);
     setOffset(0);
   }
+  function filterPartners(next: string[]) {
+    setSelected(next);
+    setOffset(0);
+  }
+  const partnerName = (id: string) =>
+    [...partners, ...members].find((p) => p.id === id)?.username ||
+    data?.balances?.find((b) => b.userId === id)?.username ||
+    i18n.t('Partner');
+  const chips = [
+    ...selected.map((id) => ({
+      key: 'partner ' + id,
+      label: partnerName(id),
+      remove: () => filterPartners(selected.filter((other) => other !== id)),
+    })),
+    ...kinds.map((kind) => ({
+      key: 'source ' + kind,
+      label: sourceLabel(kind),
+      remove: () => filterKinds(kinds.filter((other) => other !== kind)),
+    })),
+  ];
   const title = i18n.t(general ? 'General statement' : 'Account activity');
   return (
     <>
@@ -116,40 +169,27 @@ export function Ledger({
         <Panel.Header className="finance-card-head">
           <div>
             <Panel.Title>{title}</Panel.Title>
-            <p>
-              {i18n.t(
-                general ? 'Select one or more partners to filter entries.' : 'Your expenses, payments and reversals'
-              )}
-            </p>
+            {!general && <p>{i18n.t('Your expenses, payments and reversals')}</p>}
           </div>
           {!general && (
             <div className="finance-summary">
               <span>{i18n.t('Your balance')}</span>
               <strong>{balance == null ? '—' : <StatementAmount debtCents={balance} />}</strong>
+              <p>
+                {i18n.t(
+                  'Only your side: payments you made, minus your shares of expenses (even ones you paid), filament used from others and purchases.'
+                )}
+              </p>
             </div>
           )}
         </Panel.Header>
-        {general && (
-          <div className="finance-filters" role="group" aria-label={i18n.t('Partner')}>
-            <button type="button" aria-pressed={!selected.length} onClick={() => filter([])}>
-              {i18n.t('All')}
-            </button>
-            {partners.map((p) => (
-              <button
-                type="button"
-                key={p.id}
-                aria-pressed={selected.includes(p.id)}
-                onClick={() =>
-                  filter(selected.includes(p.id) ? selected.filter((id) => id !== p.id) : [...selected, p.id])
-                }
-              >
-                <Person name={p.username} id={p.id} />
-              </button>
-            ))}
-          </div>
-        )}
         {error ? (
-          <p role="alert">{error}</p>
+          <p role="alert">
+            {error}{' '}
+            <Button size="small" onClick={() => setAttempt((n) => n + 1)}>
+              {i18n.t('Try again')}
+            </Button>
+          </p>
         ) : !data ? (
           <p role="status">{i18n.t('Loading…')}</p>
         ) : (
@@ -171,21 +211,54 @@ export function Ledger({
                 ))}
               </dl>
             )}
+            <FilterBar
+              chips={chips}
+              onClear={() => {
+                setSelected([]);
+                filterKinds([]);
+              }}
+            >
+              {general && (
+                <PersonSelect
+                  label={i18n.t('Filter by partner')}
+                  placeholder={i18n.t('Partner')}
+                  people={partners.filter((p) => !selected.includes(p.id))}
+                  value=""
+                  pick={(id) => filterPartners([...selected, id])}
+                  active={!!selected.length}
+                  disabled={partners.every((p) => selected.includes(p.id))}
+                />
+              )}
+              <SourceFilter
+                values={data.options?.kind || []}
+                selected={kinds}
+                add={(kind) => filterKinds([...kinds, kind])}
+              />
+            </FilterBar>
             <ActivityTable
               entries={data.entries.slice(0, pageSize)}
               general={general}
               sort={sort}
-              direction={direction}
-              onSort={orderBy}
-              filters={filters}
-              options={data.options}
-              onFilter={filterColumn}
+              setSort={order}
+              names={names}
+              canReverse={(row) => reversibleParts(row, members).length > 0}
+              onReverse={reverse && setReversing}
+              empty={chips.length ? i18n.t('No entries match these filters.') : undefined}
             />
             <Pagination offset={offset} hasNext={data.entries.length > pageSize} onChange={setOffset} label={title} />
           </>
         )}
       </Panel>
       {data?.stats && <PrintSummary stats={data.stats} />}
+      {reverse && reversing && (
+        <ReversalDialog
+          entry={reversing}
+          name={entryText(reversing, names)}
+          parts={reversibleParts(reversing, members)}
+          close={() => setReversing(null)}
+          submit={reverse}
+        />
+      )}
     </>
   );
 }

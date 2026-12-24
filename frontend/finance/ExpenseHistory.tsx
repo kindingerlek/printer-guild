@@ -3,10 +3,9 @@ import { StatementAmount } from './StatementAmount';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
-import { money } from './types';
 import { expenseText } from './labels';
 import { Panel } from '../components/Panel';
-import { ActivityTable } from './StatementEntries';
+import { ExpenseList, FullDate } from './StatementEntries';
 import type { Entry } from './types';
 
 type Share = { id: string; username: string; weight: string; cents: number; reversed: number };
@@ -52,8 +51,12 @@ export function ExpenseHistory({ revision, spools = false }: { revision: number;
   if (!items.length) return <p className="finance-caption">{i18n.t('No spool expenses recorded yet.')}</p>;
   return (
     <Panel>
-      <Panel.Title>{i18n.t('Shared expense history')}</Panel.Title>
-      <ActivityTable
+      <Panel.Header>
+        <Panel.Title>{i18n.t('Shared expense history')}</Panel.Title>
+      </Panel.Header>
+      <ExpenseList
+        label={i18n.t('Shared expense history')}
+        empty={i18n.t('No spool expenses recorded yet.')}
         entries={items.map((r): Entry => ({
           id: 'expense:' + r.expense,
           kind: r.kind,
@@ -74,8 +77,7 @@ export function ExpenseDetails({ item: r }: { item: RecordItem }) {
         {expenseText(r)} · <StatementAmount debtCents={r.total} />
       </strong>
       <p>
-        {i18n.t('Paid by')} {r.payer || '—'} · {i18n.t('Recorded by')} {r.actor} ·{' '}
-        {new Date(r.created).toLocaleString(i18n.language)}
+        {i18n.t('Paid by')} {r.payer || '—'} · {i18n.t('Recorded by')} {r.actor} · <FullDate value={r.created} />
       </p>
       {r.kind === 'spool' && (
         <p>{i18n.t(r.criterion === 'remaining' ? 'Remaining grams' : 'Current ownership before consumption')}</p>

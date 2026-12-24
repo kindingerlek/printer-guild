@@ -73,7 +73,7 @@ the app's top bar.
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
 - **Cost closing per print.** People who manage ownership close a finished print
-  from **Print attempt**: shared rolls are charged at what their owners paid, and
+  from **Details** in the job log: shared rolls are charged at what their owners paid, and
   energy and other material at the approved prices. Each print is charged once.
   Failed and cancelled prints, and any other amount, need a decision with a
   reason. The request shows what was charged next to the forecast.
@@ -174,6 +174,34 @@ the app's top bar.
   of a phone.
 
 ### Changed
+- **One look and one way of working on most pages.** Tables sort from their column
+  titles, filters sit in one bar, and each row shows its main action with the rest
+  under **⋯**, where Delete always is. Dates read the same everywhere, and dialogs
+  share their sizes and buttons.
+- **Nothing you typed is lost by accident.** Closing a dialog or leaving a page with
+  something unsaved asks first. Missing or wrong fields say so below each one.
+- **Comfortable or compact.** Choose how close together things are under **Account →
+  Preferences**. It is saved in the browser.
+- **Spools.** Search the filaments and filter them by material and location. Usage
+  waiting for a name takes one line each, and consumption, charges and what each
+  partner spent sort from their column titles.
+- **Statement.** Payments take an amount in money instead of cents, and an entry is
+  reversed from its own menu. The two balances say what each one counts, and every
+  column sorts the whole list, not only the page on screen.
+- **Settings.** Currency and the energy tariff moved to the new **General** tab, and
+  **Power and automations** shows one printer at a time.
+- **Pages fit wide screens better.** The print queue and the requests line up time,
+  material and weight in columns. Account, Settings and a request's own page are one
+  centered column. Filaments and ownership transfers go two by two, and signed-in
+  devices show the last five until you ask for all.
+- **The print queue and the request review look alike.** Each print has its title,
+  who asked for it and its buttons on top, and what the person wrote stands out. A phone keeps the buttons under ⋯. In the queue on touch screens, the arrows
+  sit above and below the handle.
+- **More of the hub in your language.** File sizes and grams use its decimal
+  separator, and theme names and why a file doesn't fit a printer are translated.
+- **The hub's currency is used everywhere**, with no conversion: changing it only
+  changes the symbol of amounts already recorded.
+- A page you have no permission for now says so instead of staying blank.
 - **Choosing who bought a spool.** Click the name under **Who bought it** to search
   the partners, shown with their photos. Picking one saves it.
 - **A layout for phones and tablets.** The header is a single row, and phones get
@@ -186,8 +214,8 @@ the app's top bar.
   fields are larger on touch screens.
 - **Account** groups its settings into profile, preferences, notifications and
   security.
-- On phones and tablets the job log keeps its totals in view, and its filters,
-  export and past prints open from the side with **Filters**.
+- On phones and tablets the job log keeps its totals in view, and its filters and
+  sorting open with **Filters**.
 - Profile pictures no longer appear inside sentences, only where a row or card is
   about that person.
 - Changing tabs in Settings no longer draws them again. In every tab bar and

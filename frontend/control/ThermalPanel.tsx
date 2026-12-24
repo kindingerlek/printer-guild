@@ -40,7 +40,7 @@ function Heater({
     >
       <span className="ctl-row-label">{label}</span>
       <span className="ctl-row-cur">
-        {degree(temperature?.cur)} <small>/ {temperature?.target ? degree(temperature.target) : 'off'}</small>
+        {degree(temperature?.cur)} <small>/ {temperature?.target ? degree(temperature.target) : i18n.t('off')}</small>
       </span>
       <input
         type="range"
@@ -184,7 +184,7 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
   const apply = () => {
     if (!disabled) {
       editing.current = false;
-      void send({ action: 'speed', value }, `Speed → ${value}%`);
+      void send({ action: 'speed', value }, `${i18n.t('Print speed')} → ${value}%`);
     }
   };
   return (
@@ -200,7 +200,12 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
               role="radio"
               disabled={disabled}
               aria-checked={Number(speed.value) === Number(option.value)}
-              onClick={() => void send({ action: 'speed', value: option.value }, `Speed → ${i18n.t(option.label)}`)}
+              onClick={() =>
+                void send(
+                  { action: 'speed', value: option.value },
+                  `${i18n.t('Print speed')} → ${i18n.t(option.label)}`
+                )
+              }
             >
               {i18n.t(option.label)}
             </button>

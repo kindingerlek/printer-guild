@@ -6,9 +6,12 @@ import { categoryName } from '../finance/labels';
 import { api } from '../api';
 import { useCurrency } from '../currency';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { Field, checkFields } from '../components/Field';
+import { Select } from '../components/Select';
 import { Modal } from '../components/Modal';
-import { CostFields, costsBody, costsTotal, emptyCosts, wrongCosts } from './CostFields';
-import { newRequestId, parseHours } from './model';
+import { CostFields, costNames, costsBody, costsTotal, emptyCosts } from './CostFields';
+import { formatHours, newRequestId, parseHours } from './model';
 import type { MaintenanceRecord, Overview, Plan } from './model';
 
 export const ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf';
@@ -44,6 +47,7 @@ export function RecordDialog({
   const [costs, setCosts] = useState(emptyCosts);
   const [share, setShare] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -51,26 +55,30 @@ export function RecordDialog({
   const total = costsTotal(costs);
   const canShare = !!overview.partners?.length && !!target?.shared;
   return (
-    <Modal full className="wide" titleId="record-title" onClose={close} busy={busy}>
-      <Modal.Body className="finance-dialog-content">
-        <Modal.Header className="finance-dialog-head">
-          <div>
-            <h3 id="record-title">{i18n.t(plan ? 'Complete maintenance' : 'Record maintenance')}</h3>
-            {plan && (
-              <p className="finance-caption">
-                {plan.title} · {plan.printerName}
-              </p>
-            )}
-          </div>
-          <Button variant="ghost" size="small" onClick={close} disabled={busy} aria-label={i18n.t('Close')}>
-            ✕
-          </Button>
-        </Modal.Header>
+    <Modal
+      size="medium"
+      title={i18n.t(plan ? 'Complete maintenance' : 'Record maintenance')}
+      subtitle={plan && `${plan.title} · ${plan.printerName}`}
+      onClose={close}
+      busy={busy}
+    >
+      <Modal.Body>
         <form
-          className="form"
+          className="form maintenance-form"
+          noValidate
           onSubmit={async (e) => {
             e.preventDefault();
-            if (wrongCosts(costs)) return setError(i18n.t('Check the amounts'));
+            const errors = checkFields(e.currentTarget, [
+              'title',
+              'printer',
+              'doneOn',
+              'hours',
+              ...costNames(costs),
+              'paidBy',
+              'categoryId',
+            ]);
+            setFieldErrors(errors);
+            if (Object.keys(errors).length) return;
             const form = new FormData(e.currentTarget);
             const hours = String(form.get('hours') || '');
             const body = {
@@ -118,44 +126,46 @@ export function RecordDialog({
         >
           {!plan && (
             <div className="form-row">
-              <label>
-                {i18n.t('What was done')}
+              <Field label={i18n.t('What was done')} error={fieldErrors.title}>
                 <input name="title" required maxLength={120} autoFocus />
-              </label>
-              <label>
-                {i18n.t('Printer')}
-                <select value={printer} onChange={(e) => setPrinter(e.target.value)} required>
-                  {overview.printers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              </Field>
+              <Field label={i18n.t('Printer')} error={fieldErrors.printer}>
+                <Select
+                  name="printer"
+                  required
+                  value={printer}
+                  pick={setPrinter}
+                  options={overview.printers.map((p) => ({ id: p.id, text: p.name }))}
+                />
+              </Field>
             </div>
           )}
           <div className="form-row">
-            <label>
-              {i18n.t('Done on')}
+            <Field label={i18n.t('Done on')} error={fieldErrors.doneOn}>
               <input name="doneOn" type="date" defaultValue={overview.today} max={overview.today} required />
-            </label>
-            <label>
-              {i18n.t('Hour meter')}
-              <input name="hours" inputMode="decimal" placeholder={target ? String(target.hours) : ''} />
-            </label>
+            </Field>
+            <Field
+              label={i18n.t('Hour meter')}
+              error={fieldErrors.hours}
+              help={
+                target && i18n.t('Left empty, it takes {{hours}} from the meter.', { hours: formatHours(target.hours) })
+              }
+            >
+              <input name="hours" inputMode="decimal" pattern="\s*\d+([.,]\d+)?\s*" />
+            </Field>
           </div>
-          <label>
-            {i18n.t('Notes')}
+          <Field label={i18n.t('Notes')}>
             <textarea name="notes" rows={3} maxLength={4000} />
-          </label>
-          <fieldset className="maintenance-set">
-            <legend>{i18n.t('Parts and costs (optional)')}</legend>
-            <CostFields costs={costs} change={setCosts} />
+          </Field>
+          <section className="maintenance-section">
+            <h4>{i18n.t('Parts and costs (optional)')}</h4>
+            <CostFields costs={costs} change={setCosts} errors={fieldErrors} />
             {!!total && canShare && (
-              <label className="check">
-                <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
-                {i18n.t('Share this cost between the owners in the statement')}
-              </label>
+              <Checkbox
+                label={i18n.t('Share this cost between the owners in the statement')}
+                checked={share}
+                onChange={(e) => setShare(e.target.checked)}
+              />
             )}
             {!!total && !canShare && overview.partners && (
               <p className="finance-caption">
@@ -164,22 +174,11 @@ export function RecordDialog({
             )}
             {!!total && canShare && share && (
               <div className="form-row">
-                <label>
-                  {i18n.t('Paid by')}
-                  <PersonSelect name="paidBy" required defaultValue="">
-                    <option value="" disabled>
-                      —
-                    </option>
-                    {overview.partners?.map((p) => (
-                      <option data-person-name={p.username} data-person-id={p.id} key={p.id} value={p.id}>
-                        {p.username}
-                      </option>
-                    ))}
-                  </PersonSelect>
-                </label>
-                <label>
-                  {i18n.t('Category')}
-                  <select
+                <Field label={i18n.t('Paid by')} error={fieldErrors.paidBy}>
+                  <PersonSelect name="paidBy" required people={overview.partners} />
+                </Field>
+                <Field label={i18n.t('Category')} error={fieldErrors.categoryId}>
+                  <Select
                     name="categoryId"
                     required
                     defaultValue={
@@ -187,17 +186,12 @@ export function RecordDialog({
                         ? 'preventive'
                         : overview.categories?.[0]?.id
                     }
-                  >
-                    {overview.categories?.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {categoryName(c.name)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={(overview.categories || []).map((c) => ({ id: c.id, text: categoryName(c.name) }))}
+                  />
+                </Field>
               </div>
             )}
-          </fieldset>
+          </section>
           <FileDrop
             multiple
             limit={10}
@@ -213,11 +207,9 @@ export function RecordDialog({
             </p>
           )}
           <Modal.Actions>
-            <Button onClick={close} disabled={busy}>
-              {i18n.t('Cancel')}
-            </Button>
+            <Modal.Cancel />
             <Button variant="primary" type="submit" disabled={busy || !printer}>
-              {i18n.t(plan ? 'Complete' : 'Save')}
+              {i18n.t(plan ? 'Complete maintenance' : 'Record maintenance')}
             </Button>
           </Modal.Actions>
         </form>

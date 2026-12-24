@@ -402,10 +402,10 @@ another if needed.
 - **Material:** grams × price per gram. The price is the roll's over its initial net
   weight, or else the filament's over its net weight, both from Spoolman. A price of
   zero stays zero.
-- **No usable price**, or Spoolman isn't in BRL: enter the price per kg in R$, or
-  choose **Approve with the cost pending**.
+- **No usable price**, or Spoolman uses another currency than the hub: enter the price
+  per kg, or choose **Approve with the cost pending**.
 - **Energy** is optional: enter the kWh you expect. Set the usual tariff under
-  **Settings → Printers**. Without it, the forecast says energy isn't included.
+  **Settings → General**. Without it, the forecast says energy isn't included.
 
 The forecast is kept as approved: a later change of price or roll in Spoolman doesn't
 affect it. A new version of the file needs a new approval and forecast. The requester
@@ -499,7 +499,7 @@ on the internet. On an iPhone or iPad, add the hub to the Home Screen first.
 
 ### Reviewing a print attempt
 
-In the job log, open **Print attempt** to see the outcome, responsible user and filament usage by roll. A possible match requires confirmation. Choose the approved request version, a user, or **External print**, enter the reason and confirm the assignment. Members with inventory reconciliation permission can review a finished print, enter the grams for each roll and explain adjustments. Leave unused rolls blank. A recorded zero means the roll used zero grams.
+In the job log, open **Details** to see the outcome, responsible user and filament usage by roll. A possible match requires confirmation. Choose the approved request version, a user, or **External print**, enter the reason and confirm the assignment. Members with inventory reconciliation permission can review a finished print, enter the grams for each roll and explain adjustments. Leave unused rolls blank. A recorded zero means the roll used zero grams.
 
 ### Closing the cost of a print
 

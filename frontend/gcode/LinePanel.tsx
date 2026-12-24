@@ -1,5 +1,7 @@
 import i18n from '../i18n';
 import type { CSSProperties } from 'react';
+import { Checkbox } from '../components/Checkbox';
+import { useTooltip } from '../components/Tooltip';
 import type { LegendItem } from './lineTypes';
 
 const amount = (value: number, digits: number) =>
@@ -22,6 +24,31 @@ function Plastic({ share, grams }: { share?: number; grams?: number }) {
   if (share === undefined) return null;
   if (!grams) return <span className="gcode-amount">{amount(share * 100, 1)}%</span>;
   return <span className="gcode-amount">{amount(share * grams, share * grams < 10 ? 2 : 1)} g</span>;
+}
+
+// Shows or hides the lines of one type.
+function LineToggle(props: { item: LegendItem; shown: boolean; colored: boolean; grams?: number; toggle: () => void }) {
+  const { item, shown, colored, grams, toggle } = props;
+  const { props: described, tooltip, hide } = useTooltip(i18n.t(shown ? 'Hide' : 'Show'));
+  return (
+    <>
+      <button
+        {...described}
+        type="button"
+        className="gcode-line"
+        aria-pressed={shown}
+        onClick={() => {
+          hide();
+          toggle();
+        }}
+      >
+        {colored && <Swatch colors={[item.color]} />}
+        <span>{item.label}</span>
+        <Plastic share={item.share} grams={grams} />
+      </button>
+      {tooltip}
+    </>
+  );
 }
 
 export type Move = { id: string; label: string; colors: string[]; shown: boolean; toggle: () => void };
@@ -76,29 +103,30 @@ export function LinePanel<T extends number>(props: {
       {types.length > 0 && (
         <div className="gcode-lines" role="group" aria-label={i18n.t('Show')}>
           {types.map((item) => (
-            <button
+            <LineToggle
               key={item.id}
-              type="button"
-              className="gcode-line"
-              aria-pressed={!hidden.includes(item.id)}
-              title={i18n.t(hidden.includes(item.id) ? 'Show' : 'Hide')}
-              onClick={() => onToggle(item.id)}
-            >
-              {colored && <Swatch colors={[item.color]} />}
-              <span>{item.label}</span>
-              <Plastic share={item.share} grams={grams} />
-            </button>
+              item={item}
+              shown={!hidden.includes(item.id)}
+              colored={colored}
+              grams={grams}
+              toggle={() => onToggle(item.id)}
+            />
           ))}
         </div>
       )}
       <fieldset className="gcode-moves">
         <legend>{i18n.t('Moves and nozzle')}</legend>
         {moves.map((move) => (
-          <label key={move.id}>
-            <input type="checkbox" checked={move.shown} onChange={move.toggle} />
-            <Swatch colors={move.colors} />
-            {move.label}
-          </label>
+          <Checkbox
+            key={move.id}
+            checked={move.shown}
+            onChange={move.toggle}
+            label={
+              <>
+                <Swatch colors={move.colors} /> {move.label}
+              </>
+            }
+          />
         ))}
       </fieldset>
     </section>

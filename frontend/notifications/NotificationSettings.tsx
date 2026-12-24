@@ -5,6 +5,7 @@ import { NOTIFICATION_GROUPS } from '../../lib/notification-catalog';
 import { describeNotification } from '../../lib/notification-text';
 import { useCurrency } from '../currency';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
 import { Panel } from '../components/Panel';
 
 type Channels = { bell: boolean; push: boolean };
@@ -102,13 +103,10 @@ export function EventTable({ prefs, busy, save }: { prefs: Pref[]; busy: boolean
                 const on = able.filter((p) => isOn(p, channel)).length;
                 return (
                   <td key={channel}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={`${t(group.label)} · ${t(channelLabels[channel])}`}
                       checked={!!able.length && on === able.length}
-                      ref={(input) => {
-                        if (input) input.indeterminate = on > 0 && on < able.length;
-                      }}
+                      indeterminate={on > 0 && on < able.length}
                       disabled={busy || !able.length}
                       onChange={(e) => set(able, channel, e.target.checked)}
                     />
@@ -124,8 +122,7 @@ export function EventTable({ prefs, busy, save }: { prefs: Pref[]; busy: boolean
                 </td>
                 {channels.map((channel) => (
                   <td key={channel}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-label={`${t(label)} · ${t(channelLabels[channel])}`}
                       aria-describedby={`example-${type}`}
                       checked={isOn(pref, channel)}

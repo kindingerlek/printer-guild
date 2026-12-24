@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '../i18n';
 import { Button } from './Button';
-import { Modal } from './Modal';
+import { FieldErrors, fieldProblem } from './Field';
+import { Modal, useModalClose } from './Modal';
 
 export type Stage = {
   title: string;
@@ -11,6 +12,11 @@ export type Stage = {
   // What the browser can't check by itself: returns what is wrong, or nothing.
   check?: () => string | undefined | Promise<string | undefined>;
 };
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+// The id a Field gave it, also when the control is a Select, or else its name.
+const errorKey = (control: Control) =>
+  control.id || control.closest('.hub-field')?.querySelector('label')?.htmlFor || control.name;
 
 // A form in steps. Any step can be opened from any other, once the current one
 // is valid, and only the last one saves. Every step stays mounted, so that saving
@@ -39,21 +45,42 @@ export function Wizard({
   onChange?: () => void;
   finish: () => void | Promise<void>;
   submitLabel: string;
+  // In a dialog, runs only after asking about unsaved changes.
   cancel: () => void;
   cancelLabel?: string;
   children?: ReactNode;
 }) {
   const [step, setStep] = useState(start);
+  const close = useModalClose();
   const checking = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const last = step === stages.length - 1;
   const stageElement = (index: number) => form.current?.querySelector<HTMLElement>(`[data-stage="${index}"]`);
 
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const wrong = useRef(new Map<string, Control>());
+  // Drops the errors of what was corrected. It never adds one while the person types.
+  function recheck() {
+    const next: Record<string, string> = {};
+    for (const [key, control] of wrong.current) {
+      if (control.isConnected && !control.validity.valid) next[key] = fieldProblem(control);
+      else wrong.current.delete(key);
+    }
+    const keys = Object.keys(next);
+    if (keys.length !== Object.keys(errors).length || keys.some((key) => next[key] !== errors[key])) setErrors(next);
+  }
+  // After every change of a controlled field, or of the rules it follows.
+  useLayoutEffect(recheck);
+
   async function valid(index: number) {
-    const field = stageElement(index)?.querySelector<HTMLInputElement>(':is(input, select, textarea):invalid');
-    if (field) {
-      flushSync(() => setStep(index));
-      field.reportValidity();
+    const found = stageElement(index)?.querySelectorAll<Control>(':is(input, select, textarea):invalid');
+    if (found?.length) {
+      wrong.current = new Map([...found].map((control) => [errorKey(control), control]));
+      flushSync(() => {
+        setStep(index);
+        setErrors(Object.fromEntries([...wrong.current].map(([key, control]) => [key, fieldProblem(control)])));
+      });
+      found[0].focus();
       return false;
     }
     const problem = await stages[index].check?.();
@@ -90,6 +117,7 @@ export function Wizard({
       aria-busy={busy}
       onChange={() => {
         setError('');
+        recheck();
         onChange?.();
       }}
       onSubmit={(e) => {
@@ -127,7 +155,7 @@ export function Wizard({
           hidden={step !== i}
           disabled={busy}
         >
-          {stage.content}
+          <FieldErrors.Provider value={errors}>{stage.content}</FieldErrors.Provider>
         </fieldset>
       ))}
       {children}
@@ -137,7 +165,7 @@ export function Wizard({
         </p>
       )}
       <Modal.Actions>
-        <Button disabled={busy} onClick={cancel}>
+        <Button variant="ghost" disabled={busy} onClick={() => close(cancel)}>
           {cancelLabel}
         </Button>
         {step > 0 && !locked && (

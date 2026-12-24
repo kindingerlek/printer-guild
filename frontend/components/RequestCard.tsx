@@ -1,12 +1,20 @@
-import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { api } from '../api';
-import { LibraryPick, requestFile } from '../library/RequestFromLibrary';
+import { requestFile } from '../library/RequestFromLibrary';
+import { LibraryFileSelect } from '../requests/LibraryFileSelect';
 import type { RequestItem, RequestVersion, User } from '../types';
 import { FileDrop } from './FileDrop';
+import { Badge, type BadgeTone } from './Badge';
+import { Button } from './Button';
 import { Card } from './Card';
+import { DateTime } from './DateTime';
+import { checkFields, Field } from './Field';
+import { askDiscard } from './leaveGuard';
+import { CardActions, CardHead, CardText } from './PrintCard';
+import { useTooltip } from './Tooltip';
 import { RequestSubmitButton } from './RequestSubmitButton';
 import { askConfirm } from './ConfirmDialog';
 import type { LibraryItem } from '../library/types';
@@ -25,6 +33,19 @@ export const stageLabels = {
   cancelled: 'Cancelled',
 };
 export type StageId = keyof typeof stageLabels;
+const stageTones: Record<StageId, BadgeTone> = {
+  pending: 'warn',
+  approved: 'ok',
+  queued: 'info',
+  printing: 'info',
+  printed: 'ok',
+  rejected: 'danger',
+  cancelled: 'neutral',
+};
+export const StageBadge = ({ id }: { id: StageId }) => <Badge tone={stageTones[id]}>{i18n.t(stageLabels[id])}</Badge>;
+// Typed and not sent yet, by person and request. Kept while the app is open, so that
+// changing the filter, the page or the screen doesn't throw it away.
+export const drafts = new Map<string, { reason: string; message: string }>();
 // Where a request is now: once approved, that's the queue and then the print.
 export function stage(item: RequestItem): StageId {
   if (item.status !== 'approved') return item.status;
@@ -147,7 +168,7 @@ function useThumbnail(item: RequestFile) {
   return { src, failed: () => setSrc(''), supported, gcode, threeMf, thumbUrl };
 }
 
-const EmptyThumb = () => (
+export const EmptyThumb = () => (
   <svg className="request-thumb-empty" viewBox="0 0 24 24" role="img" aria-label={i18n.t('No preview')}>
     <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
   </svg>
@@ -181,17 +202,23 @@ export function RequestPicture({ item }: { item: RequestFile }) {
 
 export function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: string, error?: boolean) => void }) {
   const { src, failed, supported, gcode, threeMf, thumbUrl } = useThumbnail(item);
-  return (
+  const usable = supported || gcode;
+  const hint = useTooltip(
+    supported || (gcode && src) ? i18n.t('Preview') : i18n.t('3D preview is not available for this file')
+  );
+  const picture = (
     <button
+      {...hint.props}
       type="button"
       className="request-thumb"
       aria-label={
         supported || gcode ? i18n.t('Open 3D preview of {{file}}', { file: item.fileName }) : i18n.t('No preview')
       }
-      title={supported || (gcode && src) ? i18n.t('Preview') : i18n.t('3D preview is not available for this file')}
-      disabled={!supported && !gcode}
+      aria-disabled={!usable || undefined}
       onClick={(event) => {
         event.stopPropagation();
+        hint.hide();
+        if (!usable) return;
         if (!gcode && !window.Preview) return notify(i18n.t('3D preview is not available'), true);
         window.dispatchEvent(
           new CustomEvent('hub:preview', {
@@ -208,6 +235,12 @@ export function Thumbnail({ item, notify }: { item: RequestItem; notify: (messag
     >
       {src ? <img src={src} alt="" onError={failed} /> : <EmptyThumb />}
     </button>
+  );
+  return (
+    <>
+      {picture}
+      {hint.tooltip}
+    </>
   );
 }
 
@@ -228,14 +261,31 @@ export function RequestCard({
   repeated?: (created: RequestItem) => void; // after requesting it again
   notify: (message: string, error?: boolean) => void;
 }) {
+  const draftKey = `${user.id}:${item.id}`;
+  const draft = drafts.get(draftKey);
   const [file, setFile] = useState<File | null>(null),
     [libraryId, setLibraryId] = useState(''),
-    [reason, setReason] = useState(''),
-    [revisionMessage, setRevisionMessage] = useState(''),
-    [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
-    [rejecting, setRejecting] = useState(false),
+    [reason, setReason] = useState(draft?.reason ?? ''),
+    [revisionMessage, setRevisionMessage] = useState(draft?.message ?? ''),
+    [reasonError, setReasonError] = useState<string>(),
+    [messageError, setMessageError] = useState<string>(),
+    [detailsOpen, setDetailsOpen] = useState(initiallyOpen || !!draft),
+    [rejecting, setRejecting] = useState(!!draft?.reason),
     [repeating, setRepeating] = useState(false),
     [approving, setApproving] = useState<{ enqueue: boolean } | null>(null);
+  function keep(next: { reason: string; message: string }) {
+    setReason(next.reason);
+    setRevisionMessage(next.message);
+    if (next.reason || next.message) drafts.set(draftKey, next);
+    else drafts.delete(draftKey);
+  }
+  const sent = () => keep({ reason: '', message: '' });
+  async function stopRejecting() {
+    if (reason.trim() && !(await askDiscard())) return;
+    keep({ reason: '', message: revisionMessage });
+    setReasonError(undefined);
+    setRejecting(false);
+  }
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const [versions, setVersions] = useState<RequestVersion[] | null>(null),
     [busy, setBusy] = useState(false);
@@ -262,6 +312,7 @@ export function RequestCard({
     setBusy(true);
     try {
       await api(url + path, method, body);
+      sent();
       await refresh();
     } catch (err) {
       notify((err as Error).message, true);
@@ -280,132 +331,91 @@ export function RequestCard({
       onClick={(event) => {
         if (
           (event.target as HTMLElement).closest(
-            'button, a, input, select, textarea, label, summary, dialog, .request-details-content, .request-review-actions'
+            'button, a, input, select, textarea, label, summary, dialog, .request-details-content, .card-actions'
           )
         )
           return;
         toggleDetails();
       }}
     >
-      <div className="request-card-heading">
-        <Thumbnail item={item} notify={notify} />
-        <button
-          type="button"
-          className="request-info request-card-toggle"
-          aria-expanded={detailsOpen}
-          aria-controls={detailsId}
-          onClick={toggleDetails}
-        >
-          <span className="request-title">{item.title}</span>
-          <Person name={item.ownerName} id={item.ownerId} />
-          <span className="request-meta">
-            <span className="request-status" data-status={stageId}>
-              {i18n.t(stageLabels[stageId])}
-            </span>
-            <span>
-              {i18n.t('Version')} {item.version}
-            </span>
-            <time>{new Date(item.createdAt).toLocaleString()}</time>
-          </span>
-          <span className="request-model-name">{item.fileName}</span>
-          {(item.estimate || item.material || item.grams != null) && (
-            <span className="request-print-meta">
-              {item.estimate && (
-                <span>
-                  <span className="request-meta-label">{i18n.t('Estimated time')}: </span>
-                  <strong>{item.estimate}</strong>
-                </span>
-              )}
-              {item.material && (
-                <span>
-                  <span className="request-meta-label">{i18n.t('Material')}: </span>
-                  <strong>{item.material}</strong>
-                </span>
-              )}
-              {item.grams != null && (
-                <span>
-                  <span className="request-meta-label">{i18n.t('Estimated filament')}: </span>
-                  <strong>{Number(item.grams.toFixed(2))} g</strong>
-                </span>
-              )}
-            </span>
-          )}
-          {item.notes && <span className="request-notes">{item.notes}</span>}
-          {waiting && !canOwnerQueue && (
-            <span className="request-notes">
-              {i18n.t(
-                'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
-              )}
-            </span>
-          )}
-          {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
-            <span className="request-notes">
-              {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
-            </span>
-          )}
-        </button>
-        {canSubmit && printed && (
-          <div className="request-review-actions">
-            <button type="button" className="btn ghost" onClick={() => setRepeating(true)}>
-              {i18n.t('Request again')}
-            </button>
-          </div>
-        )}
-        {(canReview || canOwnerQueue) && (
-          <div className="request-review-actions" role="group" aria-label={i18n.t('Review actions')}>
-            {canQueue && (canReview || canOwnerQueue) && (
-              <button
-                type="button"
-                className="request-review-button approve"
-                aria-label={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')}
-                title={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')}
-                disabled={busy}
-                onClick={() => (canReview ? approve(true, '') : void action('/enqueue', { version: item.version }))}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 4v16M4 12h16" />
-                </svg>
-                <span className="request-review-label">
-                  {i18n.t(canReview ? 'Approve and queue' : 'Add to print queue')}
-                </span>
-              </button>
-            )}
-            {canReview && (
-              <button
-                type="button"
-                className="request-review-button approve"
-                aria-label={i18n.t('Approve request')}
-                title={i18n.t('Approve request')}
-                disabled={busy}
-                onClick={() => approve(false, reason)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m5 12 4.5 4.5L19 7" />
-                </svg>
-                <span className="request-review-label">{i18n.t('Approve')}</span>
-              </button>
-            )}
-            {canReview && (
-              <button
-                type="button"
-                className="request-review-button reject"
-                aria-label={i18n.t('Reject request')}
-                title={i18n.t('Reject request')}
-                disabled={busy}
-                onClick={() => {
+      <CardHead
+        badge={<StageBadge id={stageId} />}
+        title={
+          <button
+            type="button"
+            className="request-title request-card-toggle"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsId}
+            onClick={toggleDetails}
+          >
+            {item.title}
+          </button>
+        }
+        owner={item.ownerName}
+        ownerId={item.ownerId}
+        actions={
+          <CardActions
+            title={item.title}
+            actions={[
+              canSubmit &&
+                printed && {
+                  label: i18n.t('Request again'),
+                  name: i18n.t('Request again'),
+                  run: () => setRepeating(true),
+                },
+              (canReview || canOwnerQueue) &&
+                canQueue && {
+                  label: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
+                  name: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
+                  primary: true,
+                  disabled: busy,
+                  run: () => (canReview ? approve(true, '') : void action('/enqueue', { version: item.version })),
+                },
+              canReview && {
+                label: i18n.t('Approve'),
+                name: i18n.t('Approve request'),
+                disabled: busy,
+                run: () => approve(false, reason),
+              },
+              canReview && {
+                label: i18n.t('Reject'),
+                name: i18n.t('Reject request'),
+                danger: true,
+                disabled: busy,
+                run: () => {
                   setDetailsOpen(true);
                   setRejecting(true);
                   if (detailsOpen && rejecting) reasonInput.current?.focus();
-                }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
-                <span className="request-review-label">{i18n.t('Reject')}</span>
-              </button>
-            )}
-          </div>
-        )}
+                },
+              },
+            ]}
+          />
+        }
+      />
+      <div className="card-body">
+        <Thumbnail item={item} notify={notify} />
+        <CardText
+          file={item.fileName}
+          version={item.version}
+          date={item.createdAt}
+          estimate={item.estimate}
+          material={item.material}
+          grams={item.grams}
+          notes={item.notes}
+        >
+          {waiting && !canOwnerQueue && (
+            <p className="request-notes">
+              {i18n.t(
+                'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
+              )}
+            </p>
+          )}
+          {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
+            <p className="request-notes">
+              {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
+            </p>
+          )}
+        </CardText>
       </div>
       <div className="request-details" id={detailsId} hidden={!detailsOpen}>
         <div className="request-details-content">
@@ -461,7 +471,7 @@ export function RequestCard({
             {versions?.map((version) => (
               <p key={version.version}>
                 {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
-                {version.decision ? stageLabels[version.decision] : i18n.t('No decision')}
+                {i18n.t(version.decision ? stageLabels[version.decision] : 'No decision')}
                 {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`}{' '}
                 · SHA-256 {version.fileSha256}
               </p>
@@ -470,41 +480,48 @@ export function RequestCard({
           {canReview && rejecting && (
             <form
               className="form request-decision"
-              onSubmit={(event) => {
+              noValidate
+              onSubmit={(event: FormEvent<HTMLFormElement>) => {
                 event.preventDefault();
-                if (!reason.trim()) {
-                  reasonInput.current?.focus();
-                  return;
-                }
+                const blank = !reason.trim();
+                const errors = checkFields(event.currentTarget, ['reason'], { reason: i18n.t('Fill in this field') });
+                setReasonError(blank ? i18n.t('Fill in this field') : errors.reason);
+                if (blank || errors.reason) return reasonInput.current?.focus();
                 void action('/decision', { decision: 'rejected', reason, version: item.version });
               }}
             >
-              <label className="request-reason-highlight">
-                {i18n.t('Reason for rejection')}{' '}
-                <textarea
-                  ref={reasonInput}
-                  rows={3}
-                  maxLength={1000}
-                  required
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </label>
+              <div className="request-reason-highlight">
+                <Field label={i18n.t('Reason for rejection')} error={reasonError}>
+                  <textarea
+                    ref={reasonInput}
+                    name="reason"
+                    rows={3}
+                    maxLength={1000}
+                    required
+                    value={reason}
+                    onChange={(event) => keep({ reason: event.target.value, message: revisionMessage })}
+                  />
+                </Field>
+              </div>
               <div className="request-decision-actions">
-                <button type="submit" className="btn danger" disabled={busy}>
+                <Button type="submit" variant="danger" disabled={busy}>
                   {i18n.t('Reject')}
-                </button>
-                <button type="button" className="btn ghost" disabled={busy} onClick={() => setRejecting(false)}>
+                </Button>
+                <Button variant="ghost" disabled={busy} onClick={() => void stopRejecting()}>
                   {i18n.t('Cancel')}
-                </button>
+                </Button>
               </div>
             </form>
           )}
           {canSubmit && item.status !== 'cancelled' && !printed && stageId !== 'printing' && (
             <form
               className="form request-replace"
+              noValidate
               onSubmit={async (event) => {
                 event.preventDefault();
+                const errors = checkFields(event.currentTarget, ['message']);
+                setMessageError(errors.message);
+                if (errors.message) return;
                 try {
                   await action(
                     '/file',
@@ -523,33 +540,34 @@ export function RequestCard({
               {!libraryId && (
                 <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
               )}
-              <LibraryPick
+              <LibraryFileSelect
                 value={libraryId}
                 change={(id) => {
                   setLibraryId(id);
                   setFile(null);
                 }}
               />
-              <label>
-                {i18n.t('Revision message')}
+              <Field label={i18n.t('Revision message')} error={messageError}>
                 <textarea
+                  name="message"
                   required
                   maxLength={1000}
                   value={revisionMessage}
-                  onChange={(event) => setRevisionMessage(event.target.value)}
+                  onChange={(event) => keep({ reason, message: event.target.value })}
                   placeholder={i18n.t('Example: Adjusted wall thickness and improved supports')}
                 />
-              </label>
+              </Field>
               <div className="request-replace-actions">
                 {['pending', 'approved'].includes(item.status) && (
-                  <button
-                    type="button"
-                    className="btn ghost danger request-cancel"
+                  <Button
+                    variant="ghost"
+                    className="danger request-cancel"
                     disabled={busy}
                     onClick={async () => {
                       if (
                         await askConfirm({
-                          message: i18n.t('Cancel this request?'),
+                          title: i18n.t('Cancel “{{name}}”?', { name: item.title }),
+                          message: i18n.t('It leaves review and the print queue. This can’t be undone.'),
                           action: i18n.t('Cancel request'),
                           dismiss: i18n.t('Back'),
                           danger: true,
@@ -559,7 +577,7 @@ export function RequestCard({
                     }}
                   >
                     {i18n.t('Cancel request')}
-                  </button>
+                  </Button>
                 )}
                 <RequestSubmitButton busy={busy}>{i18n.t('Submit new version')}</RequestSubmitButton>
               </div>
@@ -574,7 +592,10 @@ export function RequestCard({
           enqueue={approving.enqueue}
           reason={approving.enqueue ? '' : reason}
           close={() => setApproving(null)}
-          approved={refresh}
+          approved={async () => {
+            sent();
+            await refresh();
+          }}
         />
       )}
     </Card>

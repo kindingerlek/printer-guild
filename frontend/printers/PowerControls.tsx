@@ -6,6 +6,7 @@ import { can } from '../permissions';
 import type { User } from '../types';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { Hint } from '../components/Tooltip';
 import { DeviceIcon } from './DeviceButtons';
 
 export interface PowerPrinter {
@@ -40,9 +41,8 @@ export function PowerOffDialog({
   const hot = (printer.temps?.nozzle?.cur ?? 0) > 50,
     mayNow = !active || can(user, 'printers:power-off-active');
   return (
-    <Modal titleId="power-title" onClose={onClose} busy={busy}>
+    <Modal size="small" title={i18n.t('Turn off {{name}}?', { name: printer.name })} onClose={onClose} busy={busy}>
       <Modal.Body>
-        <h3 id="power-title">{i18n.t('Turn off {{name}}?', { name: printer.name })}</h3>
         <p className="dlg-hint">
           {active
             ? i18n.t('A print is running. Turning the printer off now ruins it and stops the cooling fans.')
@@ -124,28 +124,32 @@ export function PowerControls({
       <div className="printer-actions">
         <div className="device-actions">
           {showPower && (
-            <button
-              type="button"
-              className="device-btn act-power"
-              role="switch"
-              aria-checked={on}
-              aria-label={i18n.t('Printer power')}
-              title={
+            <Hint
+              className="hint-box"
+              text={
                 waiting
                   ? i18n.t('Please wait, the printer is starting')
                   : on
                     ? i18n.t('Power is on. Click to turn it off.')
                     : i18n.t('Power is off. Click to turn it on.')
               }
-              disabled={busy || waiting || !(on ? mayOff : mayOn)}
-              onClick={() => {
-                if (!on) return void run('power', { action: 'on' });
-                setError('');
-                setAsking(true);
-              }}
             >
-              {busy || waiting ? <span className="power-spinner" aria-hidden="true" /> : <DeviceIcon name="power" />}
-            </button>
+              <button
+                type="button"
+                className="device-btn act-power"
+                role="switch"
+                aria-checked={on}
+                aria-label={i18n.t('Printer power')}
+                disabled={busy || waiting || !(on ? mayOff : mayOn)}
+                onClick={() => {
+                  if (!on) return void run('power', { action: 'on' });
+                  setError('');
+                  setAsking(true);
+                }}
+              >
+                {busy || waiting ? <span className="power-spinner" aria-hidden="true" /> : <DeviceIcon name="power" />}
+              </button>
+            </Hint>
           )}
           {children}
         </div>

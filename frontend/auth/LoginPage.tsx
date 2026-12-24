@@ -2,6 +2,8 @@ import i18n from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { checkFields, Field } from '../components/Field';
 import { suggestUsername } from '../account/suggestUsername';
 
 function redirect() {
@@ -14,7 +16,10 @@ export function LoginPage() {
   const [setup, setSetup] = useState<boolean | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [name, setName] = useState('');
+    [name, setName] = useState(''),
+    [errors, setErrors] = useState<Partial<Record<'code' | 'name' | 'username' | 'password' | 'password2', string>>>(
+      {}
+    );
   // The first account gets this username unless another is typed.
   const suggested = setup ? suggestUsername(name) : '';
   const form = useRef<HTMLFormElement>(null);
@@ -53,15 +58,26 @@ export function LoginPage() {
         <form
           className="form"
           ref={form}
+          noValidate
           onSubmit={async (event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget),
               password = String(data.get('password') || '');
             setError('');
-            if (setup && password !== data.get('password2')) {
-              setError(t("The passwords don't match"));
-              return;
+            // In the order of the form; the ones that aren't there are passed over.
+            const found = checkFields(event.currentTarget, [
+              'code',
+              'name',
+              'username',
+              'password',
+              'password2',
+            ] as const);
+            if (setup && !Object.keys(found).length && password !== data.get('password2')) {
+              found.password2 = t("The passwords don't match");
+              (event.currentTarget.elements.namedItem('password2') as HTMLInputElement).focus();
             }
+            setErrors(found);
+            if (Object.keys(found).length) return;
             const body = setup
               ? {
                   code: data.get('code'),
@@ -104,8 +120,7 @@ export function LoginPage() {
                 {i18n.t('On Windows, run')} <code>docker logs printer-hub</code>{' '}
                 {i18n.t('and use the last code it shows. Restarting the hub makes a new code.')}
               </p>
-              <label>
-                {t('Setup code')}{' '}
+              <Field label={t('Setup code')} error={errors.code}>
                 <input
                   name="code"
                   autoComplete="off"
@@ -114,16 +129,15 @@ export function LoginPage() {
                   placeholder="ABCDE-12345"
                   required
                 />
-              </label>
+              </Field>
             </>
           )}
           {setup && (
-            <label>
-              {t('Name')} <input name="name" required onChange={(event) => setName(event.target.value)} />
-            </label>
+            <Field label={t('Name')} error={errors.name}>
+              <input name="name" required onChange={(event) => setName(event.target.value)} />
+            </Field>
           )}
-          <label>
-            {t('Username')}{' '}
+          <Field label={t('Username')} error={errors.username}>
             <input
               name="username"
               autoComplete="username"
@@ -132,9 +146,8 @@ export function LoginPage() {
               placeholder={suggested || undefined}
               required={!suggested}
             />
-          </label>
-          <label>
-            {t('Password')}{' '}
+          </Field>
+          <Field label={t('Password')} error={errors.password}>
             <input
               name="password"
               type="password"
@@ -142,16 +155,13 @@ export function LoginPage() {
               minLength={setup ? 8 : undefined}
               required
             />
-          </label>
+          </Field>
           {setup ? (
-            <label>
-              {t('Repeat password')}{' '}
+            <Field label={t('Repeat password')} error={errors.password2}>
               <input name="password2" type="password" autoComplete="new-password" minLength={8} required />
-            </label>
+            </Field>
           ) : (
-            <label className="check">
-              <input name="remember" type="checkbox" defaultChecked /> {t('Keep me signed in for 30 days')}
-            </label>
+            <Checkbox name="remember" defaultChecked label={t('Keep me signed in for 30 days')} />
           )}
           {error && (
             <p className="err" role="alert">

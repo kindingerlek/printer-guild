@@ -1,5 +1,4 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { useTooltip } from '../components/Tooltip';
 import { openItem } from '../highlight';
 import i18n from '../i18n';
 import type { Usage } from './charges';
@@ -22,19 +21,6 @@ export function ItemLink({ to, children }: { to: string; children: ReactNode }) 
     <a href={to} onClick={open}>
       {children}
     </a>
-  );
-}
-
-// A value that explains itself when pointed at.
-export function Hint({ text, children, className }: { text: string; children?: ReactNode; className?: string }) {
-  const { props, tooltip } = useTooltip(text);
-  return (
-    <>
-      <span className={className} {...props}>
-        {children}
-      </span>
-      {tooltip}
-    </>
   );
 }
 

@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
 import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
+import { checkFields, Field } from '../components/Field';
+import { Modal } from '../components/Modal';
+import { PersonSelect } from '../components/PersonSelect';
+import { Select } from '../components/Select';
 import { rollName } from './rollName';
-import { brlCents, parseDecimal } from '../requests/costText';
+import { currencySymbol, formatMoney, moneyInput, parseMoney, useCurrency } from '../currency';
+import { useFormChanges } from './useFormChanges';
 
 export interface Closing {
   closed: {
@@ -52,14 +59,18 @@ export function ClosingView({
   data,
   busy = false,
   save,
+  report,
 }: {
   data: Closing;
   busy?: boolean;
   save: (body: object) => void;
+  report?: (changed: boolean) => void;
 }) {
+  useCurrency();
+  const changes = useFormChanges(report);
   const [charge, setCharge] = useState(true),
-    [amount, setAmount] = useState(data.otherCents == null ? '' : (data.otherCents / 100).toFixed(2).replace('.', ',')),
-    [bad, setBad] = useState(false);
+    [amount, setAmount] = useState(data.otherCents == null ? '' : moneyInput(data.otherCents)),
+    [errors, setErrors] = useState<Partial<Record<'amount' | 'creditor' | 'reason', string>>>({});
   const { closed } = data;
   if (closed)
     return (
@@ -68,15 +79,30 @@ export function ClosingView({
           name: closed.consumerName,
         })}
         {closed.otherCents > 0 &&
-          ` · ${i18n.t('{{amount}} owed to {{name}}', { amount: brlCents(closed.otherCents), name: closed.creditorName })}`}
+          ` · ${i18n.t('{{amount}} owed to {{name}}', { amount: formatMoney(closed.otherCents), name: closed.creditorName })}`}
         {' · '}
-        {closed.closedBy}, {new Date(closed.closedAt).toLocaleString()}
+        {closed.closedBy}, <DateTime value={closed.closedAt} focusable />
         {closed.reason && ` · ${closed.reason}`}
       </p>
     );
-  const parsed = parseDecimal(amount),
-    cents = parsed == null ? null : Math.round(Number(parsed) * 100),
+  const cents = parseMoney(amount),
     explain = !charge || !!data.decide || cents !== data.otherCents;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const invalid = i18n.t('Enter a valid amount');
+    const field = event.currentTarget.elements.namedItem('amount') as HTMLInputElement | null;
+    field?.setCustomValidity(cents == null ? invalid : '');
+    const wrong = checkFields(event.currentTarget, ['amount', 'creditor', 'reason']);
+    setErrors(wrong);
+    if (Object.keys(wrong).length) return;
+    const form = new FormData(event.currentTarget);
+    save({
+      charge,
+      revision: data.revision,
+      reason: form.get('reason') || '',
+      ...(charge ? { otherCents: cents, creditor: cents ? form.get('creditor') : null } : {}),
+    });
+  }
   const energy = data.cost?.lines.find((line) => line.kind === 'energy');
   return (
     <>
@@ -102,82 +128,75 @@ export function ClosingView({
               <strong>{i18n.t('Energy')}</strong>
               <small>{energy.kwh} kWh</small>
             </span>
-            <span>{energy.cents == null ? i18n.t('Pending') : brlCents(energy.cents)}</span>
+            <span>{energy.cents == null ? i18n.t('Pending') : formatMoney(energy.cents)}</span>
           </li>
         )}
         {data.cost?.forecastCents != null && (
           <li>
             <span>{i18n.t('Approved forecast')}</span>
-            <span>{brlCents(data.cost.forecastCents)}</span>
+            <span>{formatMoney(data.cost.forecastCents)}</span>
           </li>
         )}
       </ul>
       {data.blocks.map((block) => (
-        <p key={block}>{i18n.t(blockText[block])}</p>
+        <p key={block} className="dlg-hint warn">
+          {i18n.t(blockText[block])}
+        </p>
       ))}
       {!data.blocks.length && (
-        <form
-          className="form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (charge && cents == null) return setBad(true);
-            setBad(false);
-            const form = new FormData(event.currentTarget);
-            save({
-              charge,
-              revision: data.revision,
-              reason: form.get('reason') || '',
-              ...(charge ? { otherCents: cents, creditor: cents ? form.get('creditor') : null } : {}),
-            });
-          }}
-        >
-          <label>
-            {i18n.t('Closing')}
-            <select
+        <form {...changes} className="form" noValidate onSubmit={submit}>
+          <Field label={i18n.t('Closing')}>
+            <Select
+              name="closing"
+              disabled={busy}
               value={charge ? 'charge' : 'waive'}
-              onChange={(event) => setCharge(event.target.value === 'charge')}
-            >
-              <option value="charge">{i18n.t('Charge {{name}}', { name: data.consumerName })}</option>
-              <option value="waive">{i18n.t('Close without charging')}</option>
-            </select>
-          </label>
+              pick={(value) => setCharge(value === 'charge')}
+              options={[
+                { id: 'charge', text: i18n.t('Charge {{name}}', { name: data.consumerName }) },
+                { id: 'waive', text: i18n.t('Close without charging') },
+              ]}
+            />
+          </Field>
           {charge && (
-            <label>
-              {i18n.t('Energy and other material (BRL)')}
-              <input inputMode="decimal" required value={amount} onChange={(event) => setAmount(event.target.value)} />
-              <small>{i18n.t('Shared rolls are charged separately. Enter 0 if nothing else is owed.')}</small>
-            </label>
-          )}
-          {bad && (
-            <p className="err" role="alert">
-              {i18n.t('Enter a valid amount in BRL')}
-            </p>
+            <Field
+              label={i18n.t('Energy and other material, in {{currency}}', { currency: currencySymbol() })}
+              help={i18n.t('Shared rolls are charged separately. Enter 0 if nothing else is owed.')}
+              error={errors.amount}
+            >
+              <input
+                name="amount"
+                inputMode="decimal"
+                disabled={busy}
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </Field>
           )}
           {charge && !!cents && (
-            <label>
-              {i18n.t('Who paid for it')}
-              <select name="creditor" required defaultValue="">
-                <option value="" disabled>
-                  {i18n.t('Choose')}
-                </option>
-                {data.people.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.username}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Field label={i18n.t('Who paid for it')} error={errors.creditor}>
+              <PersonSelect
+                name="creditor"
+                required
+                disabled={busy}
+                placeholder={i18n.t('Choose')}
+                people={data.people}
+              />
+            </Field>
           )}
           {explain && (
-            <label>
-              {i18n.t('Reason')}
-              <input name="reason" required minLength={3} maxLength={500} />
-            </label>
+            <Field label={i18n.t('Reason')} error={errors.reason}>
+              <input name="reason" required minLength={3} maxLength={500} disabled={busy} />
+            </Field>
           )}
-          <Button variant="primary" type="submit" disabled={busy}>
-            {i18n.t('Close this print')}
-          </Button>
-          <small>{i18n.t('This can’t be undone here. Correct a charge with a reversal in the statement.')}</small>
+          <p className="dlg-hint">
+            {i18n.t('This can’t be undone here. Correct a charge with a reversal in the statement.')}
+          </p>
+          <Modal.Actions>
+            <Modal.Cancel />
+            <Button variant="primary" type="submit" disabled={busy}>
+              {i18n.t('Close this print')}
+            </Button>
+          </Modal.Actions>
         </form>
       )}
     </>
@@ -186,21 +205,36 @@ export function ClosingView({
 
 // The cost of a finished print, for those who assign usage. `revision` changes
 // whenever the attempt does.
-export function ClosingPanel({ id, revision, closed }: { id: string; revision: number; closed: () => void }) {
+export function ClosingPanel({
+  id,
+  revision,
+  closed,
+  busy,
+  setBusy,
+  report,
+}: {
+  id: string;
+  revision: number;
+  closed: () => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  report: (changed: boolean) => void;
+}) {
   const [data, setData] = useState<Closing | null>(null),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+    [attempt, setAttempt] = useState(0);
   const url = '/api/closings/' + encodeURIComponent(id);
   useEffect(() => {
     let active = true;
     setData(null);
+    setError('');
     api<Closing>(url)
       .then((value) => active && setData(value))
       .catch((err: Error) => active && setError(err.message));
     return () => {
       active = false;
     };
-  }, [url, revision]);
+  }, [url, revision, attempt]);
   async function save(body: object) {
     setBusy(true);
     setError('');
@@ -214,18 +248,19 @@ export function ClosingPanel({ id, revision, closed }: { id: string; revision: n
     }
   }
   return (
-    <section>
-      <h3>{i18n.t('Cost closing')}</h3>
+    <>
       {error && (
         <p className="err" role="alert">
           {error}
         </p>
       )}
       {data ? (
-        <ClosingView key={data.revision} data={data} busy={busy} save={(body) => void save(body)} />
+        <ClosingView key={data.revision} data={data} busy={busy} save={(body) => void save(body)} report={report} />
+      ) : error ? (
+        <Button onClick={() => setAttempt((count) => count + 1)}>{i18n.t('Try again')}</Button>
       ) : (
-        !error && <p>{i18n.t('Loading…')}</p>
+        <p>{i18n.t('Loading…')}</p>
       )}
-    </section>
+    </>
   );
 }

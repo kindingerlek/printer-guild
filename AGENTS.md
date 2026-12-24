@@ -176,3 +176,7 @@ Do not start or operate physical printers during verification.
 [docs/development.md](docs/development.md) covers running from source, `npm test`
 and how to add a printer type. It's a Node server with no framework and plain
 JavaScript in `public/`. Keep each page of the app focused on one task.
+
+Before changing any screen, read [docs/design-patterns.md](docs/design-patterns.md).
+It sets the layout, components and behavior every page follows, and wins over what
+nearby screens do today.

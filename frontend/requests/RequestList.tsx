@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import i18n from '../i18n';
 import { RequestCard, stage, stageLabels, type StageId } from '../components/RequestCard';
+import { Button } from '../components/Button';
+import { Select } from '../components/Select';
 import { Pagination } from '../finance/StatementEntries';
 import { pageSize } from '../finance/types';
 import type { RequestItem, User } from '../types';
@@ -23,6 +26,7 @@ export function RequestList({
   refresh,
   notify,
   repeated,
+  empty,
 }: {
   id?: 'request-list' | 'my-request-list';
   items: RequestItem[];
@@ -30,6 +34,7 @@ export function RequestList({
   refresh: () => Promise<void>;
   notify: (message: string, error?: boolean) => void;
   repeated?: (created: RequestItem) => void;
+  empty?: ReactNode; // instead of the list, before the first request
 }) {
   const [{ filter, offset }, setPlace] = useState<Place>(() => {
     const place = places.get(id) || { filter: 'all', offset: 0 },
@@ -63,20 +68,31 @@ export function RequestList({
   useEffect(() => {
     if (items.length && start !== offset) go({ filter, offset: start });
   }, [items.length, filter, offset, start]);
-  if (!items.length) return <p>{i18n.t('No requests yet.')}</p>;
+  if (!items.length) return <>{empty ?? <p>{i18n.t('No requests yet.')}</p>}</>;
+  const statusName = (name: Filter) => i18n.t(name === 'all' ? 'All requests' : stageLabels[name]);
+  const options = (['all', ...stageIds] as Filter[])
+    .filter((name) => name === 'all' || name === filter || counts.has(name))
+    .map((name) => ({ id: name, text: statusName(name), trailing: String(counts.get(name) || 0) }));
   return (
-    <>
-      <div className="request-filters" role="group" aria-label={i18n.t('Filter by status')} ref={top}>
-        {(['all', ...stageIds] as Filter[])
-          .filter((name) => name === 'all' || name === filter || counts.has(name))
-          .map((name) => (
-            <button key={name} type="button" aria-pressed={name === filter} onClick={() => pick(name)}>
-              {i18n.t(name === 'all' ? 'All requests' : stageLabels[name])} <span>{counts.get(name) || 0}</span>
-            </button>
-          ))}
-      </div>
+    <div className="request-list" ref={top}>
+      <Select
+        label={i18n.t('Filter by status')}
+        className="single-filter"
+        value={filter}
+        pick={pick}
+        options={options}
+        searchable={false}
+        detailed
+      />
       <div id={id}>
-        {!found.length && <p>{i18n.t('No requests with this status.')}</p>}
+        {!found.length && (
+          <p>
+            {i18n.t('No requests with this status.')}{' '}
+            <Button size="small" onClick={() => pick('all')}>
+              {i18n.t('Clear filters')}
+            </Button>
+          </p>
+        )}
         {found.slice(start, start + pageSize).map((item) => (
           <RequestCard key={item.id} item={item} user={user} refresh={refresh} notify={notify} repeated={repeated} />
         ))}
@@ -92,6 +108,6 @@ export function RequestList({
           }}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { Hint } from '../components/Tooltip';
 
 // Square icon buttons for the printer itself. They keep their place and order
 // whatever the print is doing: power, light, controls.
@@ -46,23 +47,27 @@ export function LightButton({
   // Offline, the last known light may be missing: the button stays, so the others don't move.
   if (!printer.capabilities?.light || (usable && printer.light == null)) return null;
   return (
-    <button
-      type="button"
-      className="device-btn act-light"
-      role="switch"
-      aria-checked={on}
-      aria-label={i18n.t('Light')}
-      title={
+    <Hint
+      className="hint-box"
+      text={
         !usable
           ? i18n.t('The light needs the printer on and connected.')
           : on
             ? i18n.t('Light is on. Click to turn it off.')
             : i18n.t('Light is off. Click to turn it on.')
       }
-      disabled={!usable || busy || !allowed}
-      onClick={() => onToggle(!on)}
     >
-      <DeviceIcon name="light" />
-    </button>
+      <button
+        type="button"
+        className="device-btn act-light"
+        role="switch"
+        aria-checked={on}
+        aria-label={i18n.t('Light')}
+        disabled={!usable || busy || !allowed}
+        onClick={() => onToggle(!on)}
+      >
+        <DeviceIcon name="light" />
+      </button>
+    </Hint>
   );
 }

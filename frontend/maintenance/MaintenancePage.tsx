@@ -6,22 +6,44 @@ import { api } from '../api';
 import { may } from '../permissions';
 import { formatMoney, useCurrency } from '../currency';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
+import { DateTime } from '../components/DateTime';
+import { PageHeader } from '../components/PageHeader';
+import { RowActions } from '../components/RowActions';
+import { Select } from '../components/Select';
 import { SectionTabs } from '../components/SettingsTabs';
-import { IconButton, useTooltip } from '../components/Tooltip';
-import { PlanDetails, RecordDetails, StatusPill, recordStatus } from './Details';
+import { SortHeader } from '../components/SortHeader';
+import type { Sort } from '../components/SortHeader';
+import { useStored } from '../components/useStored';
+import { leaveEditor } from './editGuard';
+import { Due, PlanDetails, RecordDetails, StatusBadge, timeLeft } from './Details';
 import { MeterPanel } from './MeterPanel';
 import { PlanDialog } from './PlanDialog';
 import { ReasonDialog } from './ReasonDialog';
 import { RecordDialog } from './RecordDialog';
-import { describeSchedule, dueText, formatDay, leftText, newRequestId } from './model';
-import type { MaintenanceRecord, Overview, Plan } from './model';
+import {
+  describeSchedule,
+  newRequestId,
+  planColumns,
+  recordColumns,
+  recordStatus,
+  sortPlans,
+  sortRecords,
+} from './model';
+import type { MaintenanceRecord, Overview, Plan, PlanColumn, RecordColumn } from './model';
 
 type Tab = 'overdue' | 'upcoming' | 'done';
 type Dialog =
   | { kind: 'plan'; plan?: Plan }
   | { kind: 'record'; plan?: Plan }
-  | { kind: 'skip' | 'archive'; plan: Plan; requestId: string }
+  | { kind: 'skip'; plan: Plan; requestId: string }
   | { kind: 'undo'; record: MaintenanceRecord };
+const planSort: Sort<PlanColumn> = { by: 'due', desc: false };
+const recordSort: Sort<RecordColumn> = { by: 'date', desc: true };
+const storedSort =
+  <K extends string>(columns: K[]) =>
+  (sort: Sort<K>) =>
+    columns.includes(sort.by) && typeof sort.desc === 'boolean';
 const closePanel = () => {
   location.hash = '#maintenance';
 };
@@ -38,7 +60,6 @@ function Row({
   title,
   columns,
   details,
-  before,
   className = '',
   children,
 }: {
@@ -47,7 +68,6 @@ function Row({
   title: string;
   columns: number;
   details?: ReactNode;
-  before?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -63,7 +83,6 @@ function Row({
           location.hash = open ? '#maintenance' : `#maintenance/${kind}/${id}`;
         }}
       >
-        {before}
         <td className="maintenance-title" role="cell" data-label={i18n.t('Maintenance')}>
           <button type="button" className="finance-toggle" aria-expanded={open}>
             {title}
@@ -83,30 +102,8 @@ function Row({
 }
 type Expansion = { selected?: string; details?: ReactNode };
 
-// Ticking it completes the maintenance: the check is drawn, then the row leaves.
+// The rows that were just completed: marked, then they leave.
 type Completing = Record<string, 'checked' | 'leaving'>;
-function CompleteBox({ plan, checked, complete }: { plan: Plan; checked: boolean; complete: () => void }) {
-  const { props, tooltip, hide } = useTooltip(i18n.t('Complete: records it as done today'));
-  return (
-    <span className="complete-box">
-      <input
-        {...props}
-        type="checkbox"
-        checked={checked}
-        disabled={checked}
-        aria-label={`${i18n.t('Complete')} · ${plan.title}`}
-        onChange={() => {
-          hide();
-          complete();
-        }}
-      />
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
-      </svg>
-      {!checked && tooltip}
-    </span>
-  );
-}
 type PlanActions = {
   complete: (plan: Plan) => void;
   act: (action: 'skip' | 'edit' | 'archive', plan: Plan) => void;
@@ -118,52 +115,50 @@ export function PlanTable({
   details,
   actions,
   completing = {},
-}: { plans: Plan[]; actions?: PlanActions; completing?: Completing } & Expansion) {
+  sort = planSort,
+  setSort = () => {},
+}: {
+  plans: Plan[];
+  actions?: PlanActions;
+  completing?: Completing;
+  sort?: Sort<PlanColumn>;
+  setSort?: (sort: Sort<PlanColumn>) => void;
+} & Expansion) {
+  const column = (by: PlanColumn, label: string) => (
+    <SortHeader
+      by={by}
+      label={i18n.t(label)}
+      sort={sort}
+      setSort={setSort}
+      className={by === 'schedule' ? 'maintenance-schedule' : undefined}
+    />
+  );
   return (
     <div className="table-wrap">
       <table className="table finance-table maintenance-table" role="table">
         <thead role="rowgroup">
           <tr role="row">
-            {actions && (
-              <th className="maintenance-check" role="columnheader">
-                <span className="visually-hidden">{i18n.t('Complete')}</span>
-              </th>
-            )}
-            {['Maintenance', 'Printer', 'Due', 'Schedule', 'Status'].map((h) => (
-              <th role="columnheader" key={h}>
-                {i18n.t(h)}
-              </th>
-            ))}
+            {column('title', 'Maintenance')}
+            {column('printer', 'Printer')}
+            {column('due', 'Due')}
+            {column('schedule', 'Schedule')}
+            {column('status', 'Status')}
             {actions && (
               <th className="maintenance-tools" role="columnheader">
-                {i18n.t('Actions')}
+                <span className="visually-hidden">{i18n.t('Actions')}</span>
               </th>
             )}
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {plans.map((p) => (
+          {sortPlans(plans, sort).map((p) => (
             <Row
               key={p.id}
               kind="plan"
               id={p.id}
               title={p.title}
-              columns={actions ? 7 : 5}
+              columns={actions ? 6 : 5}
               className={completing[p.id] || ''}
-              before={
-                actions && (
-                  <td
-                    className="maintenance-check"
-                    role="cell"
-                    data-label={i18n.t('Complete')}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {p.status !== 'ended' && (
-                      <CompleteBox plan={p} checked={!!completing[p.id]} complete={() => actions.complete(p)} />
-                    )}
-                  </td>
-                )
-              }
               details={selected === p.id ? details : undefined}
             >
               <td className="maintenance-printer" role="cell" data-label={i18n.t('Printer')}>
@@ -171,10 +166,11 @@ export function PlanTable({
               </td>
               <td className="maintenance-due" role="cell" data-label={i18n.t('Due')}>
                 <span>
-                  {dueText(p)}
+                  <Due dueDate={p.dueDate} dueHours={p.dueHours} />
                   <small className="finance-entry-id">
-                    {leftText(p)}
-                    {!!p.missed && ` · ${i18n.t('{{count}} cycles missed', { count: p.missed })}`}
+                    {[timeLeft(p), !!p.missed && i18n.t('{{count}} cycles missed', { count: p.missed })]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </small>
                 </span>
               </td>
@@ -182,7 +178,7 @@ export function PlanTable({
                 {describeSchedule(p)}
               </td>
               <td className="maintenance-state" role="cell" data-label={i18n.t('Status')}>
-                <StatusPill status={p.status} />
+                <StatusBadge status={p.status} />
               </td>
               {actions && (
                 <td
@@ -192,33 +188,38 @@ export function PlanTable({
                   onClick={(e) => e.stopPropagation()}
                 >
                   {p.status !== 'ended' && (
-                    <div className="row-actions">
-                      <IconButton
-                        label={`${i18n.t('Skip')} · ${p.title}`}
-                        hint={i18n.t('Skip: moves on to the next date without doing it')}
-                        disabled={!!completing[p.id]}
-                        onClick={() => actions.act('skip', p)}
-                      >
-                        <path d="M5 5l9 7-9 7zM18 5v14" />
-                      </IconButton>
-                      <IconButton
-                        label={`${i18n.t('Edit')} · ${p.title}`}
-                        hint={i18n.t('Edit the plan')}
-                        disabled={!!completing[p.id]}
-                        onClick={() => actions.act('edit', p)}
-                      >
-                        <path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />
-                      </IconButton>
-                      <IconButton
-                        label={`${i18n.t('End plan')} · ${p.title}`}
-                        hint={i18n.t('End the plan: it won’t come due again')}
-                        disabled={!!completing[p.id]}
-                        onClick={() => actions.act('archive', p)}
-                      >
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M9 9h6v6H9z" />
-                      </IconButton>
-                    </div>
+                    <RowActions
+                      label={i18n.t('More actions for {{name}}', { name: p.title })}
+                      main={{
+                        label: i18n.t('Mark done today'),
+                        disabled: !!completing[p.id],
+                        run: () => actions.complete(p),
+                      }}
+                      secondary={[
+                        {
+                          label: i18n.t('Skip'),
+                          hint: i18n.t('It is being recorded.'),
+                          disabled: !!completing[p.id],
+                          run: () => actions.act('skip', p),
+                          icon: <path d="M5 5l9 7-9 7zM18 5v14" />,
+                        },
+                        {
+                          label: i18n.t('Edit'),
+                          hint: i18n.t('It is being recorded.'),
+                          disabled: !!completing[p.id],
+                          run: () => actions.act('edit', p),
+                          icon: <path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />,
+                        },
+                      ]}
+                      more={[
+                        {
+                          label: i18n.t('End plan'),
+                          danger: true,
+                          disabled: !!completing[p.id],
+                          run: () => actions.act('archive', p),
+                        },
+                      ]}
+                    />
                   )}
                 </td>
               )}
@@ -229,21 +230,42 @@ export function PlanTable({
     </div>
   );
 }
-export function RecordTable({ records, selected, details }: { records: MaintenanceRecord[] } & Expansion) {
+export function RecordTable({
+  records,
+  selected,
+  details,
+  sort = recordSort,
+  setSort = () => {},
+}: {
+  records: MaintenanceRecord[];
+  sort?: Sort<RecordColumn>;
+  setSort?: (sort: Sort<RecordColumn>) => void;
+} & Expansion) {
+  const column = (by: RecordColumn, label: string) => (
+    <SortHeader
+      by={by}
+      label={i18n.t(label)}
+      sort={sort}
+      setSort={setSort}
+      startsDesc={by === 'date' || by === 'cost'}
+      numeric={by === 'cost'}
+    />
+  );
   return (
     <div className="table-wrap">
       <table className="table finance-table maintenance-table maintenance-records" role="table">
         <thead role="rowgroup">
           <tr role="row">
-            {['Maintenance', 'Printer', 'Date', 'By', 'Cost', 'Status'].map((h) => (
-              <th role="columnheader" key={h}>
-                {i18n.t(h)}
-              </th>
-            ))}
+            {column('title', 'Maintenance')}
+            {column('printer', 'Printer')}
+            {column('date', 'Date')}
+            {column('by', 'By')}
+            {column('cost', 'Cost')}
+            {column('status', 'Status')}
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {records.map((r) => (
+          {sortRecords(records, sort).map((r) => (
             <Row
               key={r.id}
               kind="record"
@@ -252,20 +274,20 @@ export function RecordTable({ records, selected, details }: { records: Maintenan
               columns={6}
               details={selected === r.id ? details : undefined}
             >
-              <td role="cell" data-label={i18n.t('Printer')}>
+              <td className="maintenance-printer" role="cell" data-label={i18n.t('Printer')}>
                 {r.printerName}
               </td>
               <td className="maintenance-date" role="cell" data-label={i18n.t('Date')}>
-                {formatDay(r.doneOn)}
+                <DateTime value={r.doneOn} />
               </td>
-              <td role="cell" data-label={i18n.t('By')}>
+              <td className="maintenance-by" role="cell" data-label={i18n.t('By')}>
                 <Person name={r.actor} id={r.actorId} />
               </td>
-              <td className="maintenance-cost" role="cell" data-label={i18n.t('Cost')}>
+              <td className="maintenance-cost num" role="cell" data-label={i18n.t('Cost')}>
                 {r.totalCents ? formatMoney(r.totalCents) : '—'}
               </td>
               <td className="maintenance-state" role="cell" data-label={i18n.t('Status')}>
-                <StatusPill status={recordStatus(r)} />
+                <StatusBadge status={recordStatus(r)} />
               </td>
             </Row>
           ))}
@@ -275,13 +297,17 @@ export function RecordTable({ records, selected, details }: { records: Maintenan
   );
 }
 
+type Records = { records: MaintenanceRecord[]; more: boolean };
+
 export function MaintenancePage() {
   useCurrency();
   const manage = may('maintenance:manage');
   const [data, setData] = useState<Overview>();
   const [tab, setTab] = useState<Tab>();
   const [printer, setPrinter] = useState('');
-  const [records, setRecords] = useState<{ records: MaintenanceRecord[]; more: boolean }>();
+  const [records, setRecords] = useState<Records & { query: string }>();
+  const [byPlan, setByPlan] = useStored('maintenanceSort', planSort, storedSort(planColumns));
+  const [byRecord, setByRecord] = useStored('maintenanceDoneSort', recordSort, storedSort(recordColumns));
   const [dialog, setDialog] = useState<Dialog>();
   const [selected, setSelected] = useState(selection);
   const [detail, setDetail] = useState<{ plan?: Plan; record?: MaintenanceRecord }>({});
@@ -330,13 +356,29 @@ export function MaintenancePage() {
   useEffect(() => {
     if (tab !== 'done') return;
     let active = true;
-    api<{ records: MaintenanceRecord[]; more: boolean }>(query)
-      .then((r) => active && setRecords(r))
+    api<Records>(query)
+      .then((r) => active && setRecords({ ...r, query }))
       .catch((e: Error) => active && setError(e.message));
     return () => {
       active = false;
     };
   }, [tab, query, revision]);
+  function showMore() {
+    if (!records) return;
+    api<Records>(`${records.query}&offset=${records.records.length}`)
+      .then((r) =>
+        // Dropped if the list was reloaded or this part already arrived meanwhile.
+        setRecords((now) =>
+          now === records ? { query: now.query, records: [...now.records, ...r.records], more: r.more } : now
+        )
+      )
+      .catch((e: Error) => setError(e.message));
+  }
+  // The server lists the newest first; any other order needs the whole list.
+  const newestFirst = byRecord.by === 'date' && byRecord.desc;
+  useEffect(() => {
+    if (tab === 'done' && !newestFirst && records?.more && records.query === query) showMore();
+  }, [tab, newestFirst, records, query]);
   useEffect(() => {
     if (!selected) return setDetail({});
     let active = true;
@@ -393,11 +435,30 @@ export function MaintenancePage() {
     leaving.current--;
     reload();
   }
+  async function endPlan(plan: Plan) {
+    const ok = await askConfirm({
+      title: i18n.t('End the plan for {{title}}?', { title: plan.title }),
+      message: i18n.t('It won’t come due again. What was done stays in the history.'),
+      action: i18n.t('End plan'),
+      danger: true,
+    });
+    if (!ok) return;
+    setRefused('');
+    try {
+      await api(`/api/maintenance/plans/${plan.id}/archive`, 'POST', { revision: plan.revision });
+      closePanel();
+    } catch (e) {
+      setRefused((e as Error).message);
+    }
+    reload();
+  }
   const actions: PlanActions | undefined = manage
     ? {
         complete: (plan) => void complete(plan),
-        act: (action, plan) =>
-          setDialog(action === 'edit' ? { kind: 'plan', plan } : { kind: action, plan, requestId: newRequestId() }),
+        act: (action, plan) => {
+          if (action === 'archive') return void endPlan(plan);
+          setDialog(action === 'edit' ? { kind: 'plan', plan } : { kind: 'skip', plan, requestId: newRequestId() });
+        },
       }
     : undefined;
   const plan = detail.plan?.id === selected?.id ? detail.plan : undefined;
@@ -429,104 +490,131 @@ export function MaintenancePage() {
     records && record && !records.records.some((r) => r.id === record.id)
       ? [record, ...records.records]
       : records?.records || [];
-  return (
-    <>
-      <header className="finance-heading maintenance-heading">
-        <div>
-          <h2 className="page-h">{i18n.t('Maintenance')}</h2>
-          <p>{i18n.t('What each printer needs, what is late and what was done.')}</p>
-        </div>
-        {manage && !!data?.printers.length && (
-          <div className="maintenance-actions">
-            <Button aria-label={i18n.t('Record maintenance')} onClick={() => setDialog({ kind: 'record' })}>
-              <span className="label-wide">{i18n.t('Record maintenance')}</span>
-              <span className="label-short">{i18n.t('Record action')}</span>
-            </Button>
-            <Button
-              variant="primary"
-              aria-label={i18n.t('Schedule maintenance')}
-              onClick={() => setDialog({ kind: 'plan' })}
-            >
-              <span className="label-wide">{i18n.t('Schedule maintenance')}</span>
-              <span className="label-short">{i18n.t('Schedule action')}</span>
-            </Button>
-          </div>
-        )}
-      </header>
-      {(refused || error) && (
-        <p className="err" role="alert">
-          {refused || error}
-        </p>
+  const pickPrinter = (id: string) =>
+    void leaveEditor(() => {
+      closePanel();
+      setPrinter(id);
+    });
+  const canAdd = manage && !!data?.printers.length;
+  const empty = (text: string, add?: { label: string; dialog: Dialog }) => (
+    <div className="finance-empty maintenance-empty">
+      <p>{i18n.t(text)}</p>
+      {printer ? (
+        <Button size="small" onClick={() => pickPrinter('')}>
+          {i18n.t('Clear filters')}
+        </Button>
+      ) : (
+        add &&
+        canAdd && (
+          <Button size="small" onClick={() => setDialog(add.dialog)}>
+            {i18n.t(add.label)}
+          </Button>
+        )
       )}
-      {!data && !error && <p role="status">{i18n.t('Loading…')}</p>}
-      {data && tab && (
-        <>
-          <div className="toolbar maintenance-bar">
+    </div>
+  );
+  return (
+    <div className="page-sections">
+      <PageHeader
+        title={i18n.t('Maintenance')}
+        description={i18n.t('What each printer needs, what is late and what was done.')}
+        actions={
+          canAdd && (
+            <>
+              <Button aria-label={i18n.t('Record maintenance')} onClick={() => setDialog({ kind: 'record' })}>
+                <span className="label-wide">{i18n.t('Record maintenance')}</span>
+                <span className="label-short">{i18n.t('Record action')}</span>
+              </Button>
+              <Button
+                variant="primary"
+                aria-label={i18n.t('Schedule maintenance')}
+                onClick={() => setDialog({ kind: 'plan' })}
+              >
+                <span className="label-wide">{i18n.t('Schedule maintenance')}</span>
+                <span className="label-short">{i18n.t('Schedule action')}</span>
+              </Button>
+            </>
+          )
+        }
+        tabs={
+          data &&
+          tab && (
             <SectionTabs
               current={tab}
               label="Maintenance status"
-              onSelect={(next) => {
-                closePanel();
-                setTab(next);
-              }}
+              onSelect={(next) =>
+                void leaveEditor(() => {
+                  closePanel();
+                  setTab(next);
+                })
+              }
               tabs={[
                 ['overdue', `${i18n.t('Overdue')} (${overdue.length})`],
                 ['upcoming', `${i18n.t('Upcoming')} (${upcoming.length})`],
                 ['done', i18n.t('Carried out maintenance')],
               ]}
             />
-            <label className="maintenance-filter">
-              {i18n.t('Printer')}
-              <select
-                value={printer}
-                onChange={(e) => {
-                  closePanel();
-                  setPrinter(e.target.value);
-                }}
-              >
-                <option value="">{i18n.t('All printers')}</option>
-                {data.printers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {tab !== 'done' &&
-            (planRows.length ? (
-              <PlanTable
-                plans={planRows}
-                selected={selected?.id}
-                details={details}
-                actions={actions}
-                completing={completing}
-              />
-            ) : (
-              <p className="finance-empty">
-                {i18n.t(tab === 'overdue' ? 'Nothing is overdue.' : 'No maintenance scheduled.')}
-              </p>
-            ))}
-          {tab === 'done' && records && (
-            <>
-              {recordRows.length ? (
-                <RecordTable records={recordRows} selected={selected?.id} details={details} />
+          )
+        }
+      />
+      {(refused || error) && (
+        <p className="err" role="alert">
+          {refused || error}
+        </p>
+      )}
+      {!data && !error && <p role="status">{i18n.t('Loading…')}</p>}
+      {!data && error && (
+        <div>
+          <Button onClick={reload}>{i18n.t('Try again')}</Button>
+        </div>
+      )}
+      {data && tab && (
+        <>
+          <div>
+            <Select
+              label={i18n.t('Printer')}
+              value={printer}
+              pick={pickPrinter}
+              className="single-filter"
+              active={!!printer}
+              options={[
+                { id: '', text: i18n.t('All printers') },
+                ...data.printers.map((p) => ({ id: p.id, text: p.name })),
+              ]}
+            />
+            {tab !== 'done' &&
+              (planRows.length ? (
+                <PlanTable
+                  plans={planRows}
+                  selected={selected?.id}
+                  details={details}
+                  actions={actions}
+                  completing={completing}
+                  sort={byPlan}
+                  setSort={setByPlan}
+                />
+              ) : tab === 'overdue' ? (
+                empty('Nothing is overdue.')
               ) : (
-                <p className="finance-empty">{i18n.t('No maintenance recorded yet.')}</p>
-              )}
-              {records.more && (
-                <Button
-                  onClick={() =>
-                    api<{ records: MaintenanceRecord[]; more: boolean }>(`${query}&offset=${records.records.length}`)
-                      .then((r) => setRecords({ records: [...records.records, ...r.records], more: r.more }))
-                      .catch((e: Error) => setError(e.message))
-                  }
-                >
-                  {i18n.t('Show more')}
-                </Button>
-              )}
-            </>
-          )}
+                empty('No maintenance scheduled.', { label: 'Schedule maintenance', dialog: { kind: 'plan' } })
+              ))}
+            {tab === 'done' && records && (
+              <>
+                {recordRows.length ? (
+                  <RecordTable
+                    records={recordRows}
+                    selected={selected?.id}
+                    details={details}
+                    sort={byRecord}
+                    setSort={setByRecord}
+                  />
+                ) : (
+                  empty('No maintenance recorded yet.', { label: 'Record maintenance', dialog: { kind: 'record' } })
+                )}
+                {records.more && <Button onClick={showMore}>{i18n.t('Show more')}</Button>}
+              </>
+            )}
+          </div>
           <MeterPanel printers={data.printers.filter((p) => !printer || p.id === printer)} />
         </>
       )}
@@ -557,7 +645,7 @@ export function MaintenancePage() {
       )}
       {dialog?.kind === 'skip' && (
         <ReasonDialog
-          title={i18n.t('Skip this maintenance?')}
+          title={i18n.t('Skip {{title}}?', { title: dialog.plan.title })}
           hint={i18n.t('It moves on to the next date and stays in the history as skipped.')}
           confirm={i18n.t('Skip')}
           close={() => setDialog(undefined)}
@@ -571,23 +659,9 @@ export function MaintenancePage() {
           }}
         />
       )}
-      {dialog?.kind === 'archive' && (
-        <ReasonDialog
-          title={i18n.t('End this plan?')}
-          hint={i18n.t('It won’t come due again. What was done stays in the history.')}
-          confirm={i18n.t('End plan')}
-          reason={false}
-          close={() => setDialog(undefined)}
-          submit={async () => {
-            await api(`/api/maintenance/plans/${dialog.plan.id}/archive`, 'POST', { revision: dialog.plan.revision });
-            done();
-            closePanel();
-          }}
-        />
-      )}
       {dialog?.kind === 'undo' && (
         <ReasonDialog
-          title={i18n.t('Undo this record?')}
+          title={i18n.t('Undo {{title}}?', { title: dialog.record.title })}
           hint={i18n.t('It stays in the history as undone, and its plan goes back to when it was due.')}
           confirm={i18n.t('Undo')}
           close={() => setDialog(undefined)}
@@ -597,6 +671,6 @@ export function MaintenancePage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

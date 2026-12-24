@@ -21,6 +21,7 @@ import { JobLogPage } from './jobs/JobLogPage';
 import { LibraryPage } from './library/LibraryPage';
 import { ControlPage } from './control/ControlPage';
 import { HomeAssistantPage } from './settings/HomeAssistantPage';
+import { GeneralSettings } from './settings/GeneralSettings';
 import { PrinterSettings } from './settings/PrinterSettings';
 import { SlicerConnectionPage } from './settings/SlicerConnectionPage';
 import { SharedDialogHost } from './dialogs/SharedDialogs';
@@ -31,7 +32,9 @@ import type { User } from './types';
 import { Avatar } from './components/Avatar';
 import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { MenuBar } from './components/MenuBar';
-import { SettingsTabs, type SettingsView } from './components/SettingsTabs';
+import { NoAccess } from './components/NoAccess';
+import { PageHeader } from './components/PageHeader';
+import { SettingsTabs, canOpenPage, settingsViews, type SettingsView } from './components/SettingsTabs';
 import { MaintenancePage } from './maintenance/MaintenancePage';
 import { NotificationBell } from './notifications/NotificationBell';
 import { api } from './api';
@@ -61,6 +64,7 @@ const views = [
   'jobs',
   'timelapses',
   'account',
+  'general',
   'settings',
   'users',
   'storage',
@@ -75,7 +79,6 @@ const views = [
   'request',
   'queue',
 ];
-const settingsViews = ['settings', 'users', 'storage', 'profiles', 'slicer-bridge', 'home-assistant'];
 const currentView = () => {
   const [root, section] = (location.hash.slice(1) || 'printers').split('/');
   if (root === 'settings' && section) {
@@ -374,7 +377,7 @@ export function StatusLine({
               <StatusItem
                 className={queue.count ? undefined : 'status-empty'}
                 href={link('queue')}
-                tip={lines(t('Approved requests queue'), queue.next && t('Next: {{title}}', { title: queue.next }))}
+                tip={lines(t('Print queue'), queue.next && t('Next: {{title}}', { title: queue.next }))}
               >
                 <StatusIcon path="M4 6h16M4 12h16M4 18h10" />
                 {queue.count ? t('{{count}} in the queue', { count: queue.count }) : t('Queue empty')}
@@ -464,25 +467,26 @@ export function Header({ view, state }: { view: string; state: ChromeState }) {
   const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
   const short = state.hub?.version.replace(/\.0$/, '');
-  const settings = settingsViews.find((id) => canOpen(state.user, id));
+  // "#settings" opens the printers, or the general settings for those who only manage them.
+  const settings = settingsViews.find((id) => id !== 'general' && canOpen(state.user, id));
   return (
     <header className="topbar">
       <div className="brand">
         <span className="logo" aria-hidden="true" />
         <div className="brand-text">
           <h1>Printer Hub</h1>
-          <span
+          <StatusItem
             className="version"
-            title={
+            tip={
               state.hub
                 ? [`Printer Hub ${state.hub.version}`, date && t('released {{date}}', { date }), slicer]
                     .filter(Boolean)
                     .join('\n')
-                : undefined
+                : ''
             }
           >
             {short && `v${short}${date ? ` · ${date}` : ''}`}
-          </span>
+          </StatusItem>
         </div>
       </div>
       <MenuBar
@@ -592,19 +596,23 @@ export function Header({ view, state }: { view: string; state: ChromeState }) {
 }
 export function App() {
   useTranslation();
-  const [view, setView] = useState(currentView),
+  const [route, setRoute] = useState(currentView),
     [hash, setHash] = useState(() => location.hash),
     [chrome, setChrome] = useState<ChromeState>(() => window.HubChrome.snapshot()),
     [printers, setPrinters] = useState(() => window.PrinterDashboard.list()),
     [notifications, setNotifications] = useState<Notification[]>([]),
     [notice, setNotice] = useState<Notice | null>(null),
     [persistentNotices, setPersistentNotices] = useState<Notice[]>([]);
+  const view =
+    hash === '#settings' && !canOpenPage(chrome.user, 'settings') && canOpenPage(chrome.user, 'general')
+      ? 'general'
+      : route;
   useEffect(() => {
     if (chrome.user?.locale) void i18n.changeLanguage(chrome.user.locale);
   }, [chrome.user?.locale]);
   useEffect(() => {
-    const route = () => {
-      setView(currentView());
+    const follow = () => {
+      setRoute(currentView());
       setHash(location.hash);
     };
     const updateChrome = () => setChrome(window.HubChrome.snapshot());
@@ -625,17 +633,17 @@ export function App() {
     };
     window.addEventListener('hub:persistent-notice', persistentNotice);
     window.addEventListener('hub:notice', updateNotice);
-    window.addEventListener('hashchange', route);
+    window.addEventListener('hashchange', follow);
     window.addEventListener('hub:chrome', updateChrome);
     window.addEventListener('hub:printers', updatePrinters);
     window.addEventListener('hub:toast', notify);
-    route();
+    follow();
     updateChrome();
     setPrinters(window.PrinterDashboard.list());
     return () => {
       window.removeEventListener('hub:persistent-notice', persistentNotice);
       window.removeEventListener('hub:notice', updateNotice);
-      window.removeEventListener('hashchange', route);
+      window.removeEventListener('hashchange', follow);
       window.removeEventListener('hub:chrome', updateChrome);
       window.removeEventListener('hub:printers', updatePrinters);
       window.removeEventListener('hub:toast', notify);
@@ -688,7 +696,7 @@ export function App() {
     uploads = useUploads();
   // Until the user is known, only the page's place is shown.
   const show = (name: string, place = false) =>
-    view === name && (chrome.user ? canOpen(chrome.user, name) : place || name === 'account');
+    view === name && (chrome.user ? canOpenPage(chrome.user, name) : place || name === 'account');
   return (
     <>
       <Header view={view} state={chrome} />
@@ -702,34 +710,33 @@ export function App() {
         notice={persistentNotices[0] || notice}
         onDismissNotice={() => setPersistentNotices((old) => old.slice(1))}
       />
-      {!!chrome.user && !canOpen(chrome.user, view) && (
-        <section className="view page narrow">
-          <h2 className="page-h">{i18n.t('No access to this page')}</h2>
-          <p className="dlg-hint">{i18n.t('Ask someone who manages permissions if you need it.')}</p>
+      {!!chrome.user && !canOpenPage(chrome.user, view) && (
+        <section className="view page">
+          <NoAccess />
         </section>
       )}
       <main id="grid" className="grid view" data-view="printers" hidden={!show('printers', true)} aria-live="polite">
         <div id="fork-printers">{canOpen(chrome.user, 'printers') && <PrintersPage />}</div>
       </main>
-      <section className="view page narrow" data-view="requests" hidden={!show('requests', true)}>
+      <section className="view page" data-view="requests" hidden={!show('requests', true)}>
         <div id="fork-requests">{show('requests') && <RequestsPage />}</div>
       </section>
       <section className="view page narrow" data-view="request" hidden={!show('request', true)}>
         {show('request') && <RequestDetailPage key={hash} />}
       </section>
-      <section className="view page narrow" data-view="my-requests" hidden={!show('my-requests', true)}>
+      <section className="view page" data-view="my-requests" hidden={!show('my-requests', true)}>
         {show('my-requests') && <MyRequestsPage />}
       </section>
-      <section className="view page narrow" data-view="queue" hidden={!show('queue', true)}>
+      <section className="view page" data-view="queue" hidden={!show('queue', true)}>
         {show('queue') && <RequestsPage mode="queue" />}
       </section>
-      <section className="view page finance-page" data-view="spools" hidden={!show('spools', true)}>
+      <section className="view page" data-view="spools" hidden={!show('spools', true)}>
         {show('spools') && <SpoolsPage />}
       </section>
-      <section className="view page finance-page" data-view="maintenance" hidden={!show('maintenance', true)}>
+      <section className="view page" data-view="maintenance" hidden={!show('maintenance', true)}>
         {show('maintenance') && <MaintenancePage />}
       </section>
-      <section className="view page finance-page" data-view="statement" hidden={!show('statement', true)}>
+      <section className="view page" data-view="statement" hidden={!show('statement', true)}>
         <div id="fork-statement">{show('statement') && <StatementPage />}</div>
       </section>
       <section className="view ctl" data-view="control" hidden={!show('control', true)}>
@@ -753,9 +760,9 @@ export function App() {
         data-view="settings"
         hidden={!settingsViews.some((name) => show(name, true))}
       >
-        <h2 className="page-h">{i18n.t('Settings')}</h2>
-        <SettingsTabs current={view as SettingsView} />
+        <PageHeader title={i18n.t('Settings')} tabs={<SettingsTabs current={view as SettingsView} />} />
         <div className="settings-body" key={view}>
+          {show('general') && <GeneralSettings />}
           {show('settings') && <PrinterSettings />}
           {show('storage') && <StoragePage />}
           {show('profiles') && <ProfilesPage />}

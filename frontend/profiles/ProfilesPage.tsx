@@ -5,8 +5,13 @@ import { api } from '../api';
 import { can } from '../permissions';
 import type { User } from '../types';
 import { Button } from '../components/Button';
-import { askConfirm } from '../components/ConfirmDialog';
+import { askConfirm } from '../components/askConfirm';
+import { DateTime } from '../components/DateTime';
+import { Field } from '../components/Field';
 import { Panel } from '../components/Panel';
+import { RowActions } from '../components/RowActions';
+import { Select } from '../components/Select';
+import { compareValues } from '../components/SortHeader';
 
 interface Printer {
   id: string;
@@ -49,7 +54,8 @@ const links: Record<string, { title: string; url: string; about: string }[]> = {
 export function ProfilesPage() {
   const [printers, setPrinters] = useState<Printer[]>([]),
     [printerId, setPrinterId] = useState(''),
-    [available, setAvailable] = useState(false),
+    [available, setAvailable] = useState<boolean | null>(null), // null until the slicer was asked
+    [attempt, setAttempt] = useState(0),
     [presets, setPresets] = useState<Preset[]>([]);
   const [result, setResult] = useState<ImportResult | null>(null),
     [error, setError] = useState(''),
@@ -59,6 +65,7 @@ export function ProfilesPage() {
   const [authorized, setAuthorized] = useState(false);
   useEffect(() => {
     let active = true;
+    setError('');
     api<{ user: User }>('/api/auth/me')
       .then(({ user }) => {
         if (!can(user, 'slicer:manage')) throw new Error(i18n.t('Permission denied'));
@@ -81,7 +88,7 @@ export function ProfilesPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
   useEffect(() => {
     let active = true;
     if (!printerId) {
@@ -100,115 +107,154 @@ export function ProfilesPage() {
     };
   }, [printerId, revision]);
   const community = links[printers.find((p) => p.id === printerId)?.type || ''] || [];
-  if (!authorized)
-    return error ? (
-      <p className="err" role="alert">
-        {error}
-      </p>
-    ) : null;
-  return (
-    <>
+  const problem = error && (
+    <p className="err" role="alert">
+      {error}
+    </p>
+  );
+  if (!authorized) return problem || null;
+  if (!printers.length)
+    return (
       <Panel>
-        <Panel.Header>
-          <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>
-          <label className="sp-printer">
-            {i18n.t('For')}{' '}
-            <select
-              value={printerId}
-              disabled={!printers.length}
-              onChange={(e) => {
-                setPrinterId(e.target.value);
-                setResult(null);
-              }}
-            >
-              {printers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </Panel.Header>
-        <p className="dlg-hint">
+        <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>
+        <div className="form">
+          {problem || (
+            <p role="status">
+              {available === null
+                ? i18n.t('Loading…')
+                : available
+                  ? i18n.t('None of your printers can slice in the hub yet.')
+                  : i18n.t("The slicer service isn't running, so profiles can't be imported right now.")}
+            </p>
+          )}
+          {(problem || available === false) && (
+            <div>
+              <Button onClick={() => setAttempt((n) => n + 1)}>{i18n.t('Try again')}</Button>
+            </div>
+          )}
+        </div>
+      </Panel>
+    );
+  const remove = async (preset: Preset) => {
+    if (
+      !(await askConfirm({
+        title: i18n.t('Remove {{name}}?', { name: preset.name }),
+        message: i18n.t('Files already sliced with it stay as they are.'),
+        action: i18n.t('Remove'),
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api(`/api/slicer/imported?printerId=${encodeURIComponent(printerId)}`, 'DELETE', {
+        kind: preset.kind,
+        name: preset.name,
+      });
+      setError('');
+      setRevision((n) => n + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <div className="page-sections">
+      {problem}
+      <Panel>
+        <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>
+        <Panel.Description>
           {i18n.t(
             'Add print and filament settings other people share, or your own from OrcaSlicer, and pick them in the Slice dialog under'
           )}{' '}
           <strong>{i18n.t('Imported')}</strong>
           {i18n.t(". Each one builds on this printer's stock preset and keeps only what it changes.")}
-        </p>
-        {!!printers.length && (
-          <form
-            className="form sp-import"
-            onSubmit={async (event) => {
-              event.preventDefault();
-
-              if (!file || !printerId) return;
-              setBusy(true);
-              try {
-                const response = await fetch(
-                  `/api/slicer/import?printerId=${encodeURIComponent(printerId)}&name=${encodeURIComponent(file.name)}`,
-                  { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }
-                );
-                const body = await response.json().catch(() => ({}));
-                if (response.status === 401) {
-                  location.replace('/login?next=%23profiles');
-                  return;
-                }
-                if (!response.ok)
-                  throw new Error(body.error || i18n.t('Import failed ({{status}})', { status: response.status }));
-                setResult(body);
-                setFile(null);
-                setRevision((n) => n + 1);
-              } catch (e) {
-                setResult({ imported: [], skipped: [{ name: file.name, reason: (e as Error).message }] });
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <FileDrop
-              key={revision}
-              hint={i18n.t('Preset file')}
-              accept=".json,.3mf,.zip,.orca_printer,.orca_filament"
+        </Panel.Description>
+        <div className="form">
+          <Field label={i18n.t('Printer')}>
+            <Select
+              value={printerId}
               disabled={busy}
-              previewModel={false}
-              onChange={setFile}
+              pick={(id) => {
+                setPrinterId(id);
+                setResult(null);
+              }}
+              options={printers.map((p) => ({ id: p.id, text: p.name }))}
             />
-            <p className="dlg-hint">
-              {i18n.t(
-                'Import an OrcaSlicer preset, preset bundle, or 3MF project. Printer settings and post-processing scripts are never imported.'
-              )}
-            </p>
-            <div>
-              <Button variant="primary" type="submit" disabled={busy || !file}>
-                {busy ? i18n.t('Importing…') : i18n.t('Import')}
-              </Button>
-            </div>
-            {result && (
-              <div className={`sp-result ${result.imported.length ? 'ok' : 'err'}`} role="status">
-                <p>
-                  {result.imported.length
-                    ? i18n.t('Imported {{count}} preset(s).', { count: result.imported.length })
-                    : i18n.t('Nothing was imported.')}
-                </p>
-                <ul>
-                  {result.imported.map((p, i) => (
-                    <li className="ok" key={`i${i}`}>
-                      <strong>{p.name}</strong> · {p.kind === 'process' ? i18n.t('Print settings') : i18n.t('Filament')}
-                      , {p.changes} {i18n.t('changes from')} {p.base}
-                    </li>
-                  ))}
-                  {result.skipped.map((p, i) => (
-                    <li className="err" key={`s${i}`}>
-                      <strong>{p.name}</strong> {i18n.t('· not imported:')} {p.reason}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+          </Field>
+        </div>
+        <form
+          className="form"
+          noValidate
+          onSubmit={async (event) => {
+            event.preventDefault();
+
+            if (!file || !printerId) return;
+            setBusy(true);
+            try {
+              const response = await fetch(
+                `/api/slicer/import?printerId=${encodeURIComponent(printerId)}&name=${encodeURIComponent(file.name)}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }
+              );
+              const body = await response.json().catch(() => ({}));
+              if (response.status === 401) {
+                location.replace('/login?next=%23profiles');
+                return;
+              }
+              if (!response.ok)
+                throw new Error(body.error || i18n.t('Import failed ({{status}})', { status: response.status }));
+              setResult(body);
+              setFile(null);
+              setRevision((n) => n + 1);
+            } catch (e) {
+              setResult({ imported: [], skipped: [{ name: file.name, reason: (e as Error).message }] });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <FileDrop
+            key={revision}
+            hint={i18n.t('Preset file')}
+            accept=".json,.3mf,.zip,.orca_printer,.orca_filament"
+            disabled={busy}
+            previewModel={false}
+            onChange={setFile}
+          />
+          <p className="dlg-hint">
+            {i18n.t(
+              'Import an OrcaSlicer preset, preset bundle, or 3MF project. Printer settings and post-processing scripts are never imported.'
             )}
-          </form>
-        )}
-        <h3 className="sub-h">{i18n.t('Where to find profiles')}</h3>
+          </p>
+          <div>
+            <Button variant="primary" type="submit" disabled={busy || !file}>
+              {busy ? i18n.t('Importing…') : i18n.t('Import')}
+            </Button>
+          </div>
+          {result && (
+            <div className={`sp-result ${result.imported.length ? 'ok' : 'err'}`} role="status">
+              <p>
+                {result.imported.length
+                  ? i18n.t('Imported {{count}} preset(s).', { count: result.imported.length })
+                  : i18n.t('Nothing was imported.')}
+              </p>
+              <ul>
+                {result.imported.map((p, i) => (
+                  <li className="ok" key={`i${i}`}>
+                    <strong>{p.name}</strong> · {p.kind === 'process' ? i18n.t('Print settings') : i18n.t('Filament')},{' '}
+                    {p.changes} {i18n.t('changes from')} {p.base}
+                  </li>
+                ))}
+                {result.skipped.map((p, i) => (
+                  <li className="err" key={`s${i}`}>
+                    <strong>{p.name}</strong> {i18n.t('· not imported:')} {p.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </form>
+      </Panel>
+      <Panel>
+        <Panel.Title>{i18n.t('Where to find profiles')}</Panel.Title>
         <p className="dlg-hint">
           {i18n.t('Profiles other people share for this printer. Check their settings before importing.')}
         </p>
@@ -233,75 +279,46 @@ export function ProfilesPage() {
             )}
           </li>
         </ul>
-        {(['process', 'filament'] as const).map((kind) => (
-          <div key={kind}>
-            <h3 className="sub-h">{kind === 'process' ? i18n.t('Print settings') : i18n.t('Filaments')}</h3>
-            <ul className="ps-list">
-              {presets.filter((p) => p.kind === kind).length ? (
-                presets
-                  .filter((p) => p.kind === kind)
-                  .map((p) => (
-                    <li key={`${p.kind}:${p.name}`}>
-                      <div className="ps-info">
-                        <strong>{p.name}</strong>
-                        <span className="ps-where">
-                          {[
-                            i18n.t('Based on {{name}}', { name: p.inherits }),
-                            p.source && i18n.t('from {{name}}', { name: p.source }),
-                            p.at && new Date(p.at).toLocaleDateString([], { dateStyle: 'medium' }),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      </div>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (
-                            !(await askConfirm({
-                              message: i18n.t('Remove "{{name}}"? Files already sliced with it stay as they are.', {
-                                name: p.name,
-                              }),
-                              action: i18n.t('Remove'),
-                              danger: true,
-                            }))
-                          )
-                            return;
-                          try {
-                            await api(`/api/slicer/imported?printerId=${encodeURIComponent(printerId)}`, 'DELETE', {
-                              kind: p.kind,
-                              name: p.name,
-                            });
-                            setRevision((n) => n + 1);
-                          } catch (e) {
-                            setError((e as Error).message);
-                          }
-                        }}
-                      >
-                        {i18n.t('Remove')}
-                      </Button>
-                    </li>
-                  ))
-              ) : (
-                <li className="ps-empty">{i18n.t('None imported yet. The stock presets are always there.')}</li>
-              )}
-            </ul>
-          </div>
-        ))}
-        {!printers.length && (
-          <p className="ps-empty">
-            {available
-              ? i18n.t('None of your printers can slice in the hub yet.')
-              : i18n.t("The slicer service isn't running, so profiles can't be imported right now.")}
-          </p>
-        )}
-        {error && (
-          <p className="err" role="alert">
-            {error}
-          </p>
-        )}
       </Panel>
-    </>
+      {(['process', 'filament'] as const).map((kind) => {
+        const list = presets.filter((p) => p.kind === kind).sort((a, b) => compareValues(a.name, b.name));
+        return (
+          <Panel key={kind}>
+            <Panel.Title>{kind === 'process' ? i18n.t('Print settings') : i18n.t('Filaments')}</Panel.Title>
+            {list.length ? (
+              <ul className="ps-list">
+                {list.map((p) => (
+                  <li key={p.name}>
+                    <div className="ps-info">
+                      <strong>{p.name}</strong>
+                      <span className="ps-where">
+                        {[
+                          i18n.t('Based on {{name}}', { name: p.inherits }),
+                          p.source && i18n.t('from {{name}}', { name: p.source }),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        {p.at && (
+                          <>
+                            {' · '}
+                            <DateTime value={p.at} />
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <RowActions
+                      label={i18n.t('More actions for {{name}}', { name: p.name })}
+                      more={[{ label: i18n.t('Remove'), danger: true, run: () => void remove(p) }]}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="ps-empty">{i18n.t('None imported yet. The stock presets are always there.')}</p>
+            )}
+          </Panel>
+        );
+      })}
+    </div>
   );
 }

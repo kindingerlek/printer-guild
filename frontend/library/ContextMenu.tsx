@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
-import { MenuItems } from './RowMenu';
-import type { MenuAction } from './RowMenu';
+import { MenuItems } from '../components/RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 
 export type MenuAt = { x: number; y: number; label: string; actions: MenuAction[] };
 

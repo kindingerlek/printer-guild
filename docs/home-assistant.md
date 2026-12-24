@@ -107,7 +107,8 @@ do something. Use them to switch the smart plug a printer is on, or to run any
 automation, such as an exhaust fan. The hub doesn't control the plug itself; an
 automation in Home Assistant does.
 
-In **Settings → Home Assistant → Power and automations**, choose for each button:
+In **Settings → Home Assistant → Power and automations**, pick a printer. You can change
+several before saving: one save covers them all. Choose for each button:
 
 - **Webhook:** the address of a
   [webhook trigger](https://www.home-assistant.io/docs/automation/trigger/#webhook-trigger),

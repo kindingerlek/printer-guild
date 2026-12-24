@@ -24,6 +24,7 @@ const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
 const { spoolOutline } = require('./lib/spool-accounts');
+const { makeNames, sortEntries } = require('./lib/statement-text');
 const { PrintRequests } = require('./lib/print-requests');
 const { RequestCosts } = require('./lib/request-costs');
 const { Attempts } = require('./lib/attempts');
@@ -464,11 +465,15 @@ const seesNotification = (user, { type, printer, params }) => {
 const everyone = () => auth.users.map((u) => auth.publicUser(u));
 const idsWhere = (test) => everyone().filter(test).map((u) => u.id);
 
+function translator(locale) {
+  const words = require(locale === 'pt-BR' ? './locales/pt-BR.json' : './locales/en.json');
+  return (key, values = {}) => (words[key] || key).replace(/{{(\w+)}}/g, (_m, name) => values[name] ?? '');
+}
+
 function sendPush(n) {
   const user = auth.publicUser(auth.getUser(n.user));
   if (!user || !seesNotification(user, n) || !notifications.wants(user.id, n.type).push) return;
-  const words = user.locale === 'pt-BR' ? require('./locales/pt-BR.json') : {};
-  const t = (key, values = {}) => (words[key] || key).replace(/{{(\w+)}}/g, (_m, name) => values[name] ?? '');
+  const t = translator(user.locale);
   const { title, body } = describeNotification(n, { t, locale: user.locale, today: recurrence.localDay() });
   void push.notify(user.id, { id: n.id, type: n.type, title, body, link: n.link });
 }
@@ -1190,6 +1195,23 @@ function nameCharges(usage, user, all) {
     const job = byId.get(r.job);
     r.print = { title: titles.get(r.request) || job?.item, file: job?.file, printer: job?.printerName, own, listed: listed.has(r.job) };
   }
+}
+
+// The rolls behind the costs someone sees.
+async function seenRolls(user, costViewer) {
+  const seen = expenses.spools.spoolIds(can(user, 'costs:expenses') ? null : costViewer);
+  return (await spoolman.list()).filter((s) => seen.has(s.id)).map(spoolOutline);
+}
+
+// The same names of prints and rolls that the statement page gets for its entries.
+async function statementNames(entries, user, costViewer, t) {
+  const filament = entries.some((row) => row.kind === 'filament');
+  const usage = filament ? expenses.spools.report(costViewer, memberName).usage : undefined;
+  if (usage) nameCharges(usage, user, !costViewer);
+  const rolls = filament || entries.some((row) => row.detail?.movement?.kind === 'spool');
+  // Without Spoolman the page shows their numbers too.
+  const spools = rolls && spoolman.url ? await seenRolls(user, costViewer).catch(() => []) : [];
+  return makeNames(usage, spools, t);
 }
 
 // The requests that asked for what a print made.
@@ -2410,10 +2432,8 @@ async function handle(req, res) {
   // The rolls behind what someone may see of the costs, without the rest of the inventory.
   if (parts[1] === 'spool-accounts' && parts[2] === 'spools' && parts.length === 3 && req.method === 'GET') {
     if (!spoolman.url) return json(res, 200, { configured: false, spools: [] });
-    const seen = expenses.spools.spoolIds(can(user, 'costs:expenses') ? null : costViewer);
     try {
-      const spools = (await spoolman.list()).filter((s) => seen.has(s.id)).map(spoolOutline);
-      return json(res, 200, { configured: true, spools });
+      return json(res, 200, { configured: true, spools: await seenRolls(user, costViewer) });
     } catch {
       return json(res, 503, { error: 'Spoolman is unavailable' });
     }
@@ -2485,8 +2505,9 @@ async function handle(req, res) {
     if (!/^\d{1,9}$/.test(offset)) return json(res, 400, { error: 'Invalid pagination' });
     const sort = url.searchParams.get('sort') || 'createdAt';
     const direction = url.searchParams.get('direction') || 'desc';
-    if (!['createdAt', 'userId', 'kind', 'description', 'cents'].includes(sort) || !['asc', 'desc'].includes(direction))
+    if (!['createdAt', 'partner', 'kind', 'description', 'cents'].includes(sort) || !['asc', 'desc'].includes(direction))
       return json(res, 400, { error: 'Invalid sort' });
+    const language = [url.searchParams.get('language'), user.locale].find((l) => ['en', 'pt-BR'].includes(l)) || 'en';
     const filters = {
       kind: url.searchParams.getAll('kind'),
       description: url.searchParams.getAll('description'),
@@ -2495,18 +2516,31 @@ async function handle(req, res) {
       return json(res, 400, { error: 'Invalid filter' });
     const ids = general ? [...new Set(url.searchParams.getAll('partner'))] : [ctx.user.id];
     const name = memberName;
-    const rows = expenses.ledger(ids, {
-      offset: Number(offset),
-      includeAdvances: !general,
-      aggregateExpenses: general,
-      sort,
-      direction,
-      filters,
-    });
-    const entries = expenses.statementDetails(rows, costViewer, name).map((row) => ({
-      ...row,
-      partnerNames: row.partnerIds ? row.partnerIds.split(',').map(name) : [name(row.userId)],
-    }));
+    const pageRows = 11; // one more than it shows, to know if there is another page
+    const query = { includeAdvances: !general, aggregateExpenses: general, filters };
+    const withPeople = (row) => {
+      if (!row.partnerIds) return { ...row, username: name(row.userId), partnerNames: [name(row.userId)] };
+      const people = row.partnerIds
+        .split(',')
+        .map((id) => ({ id, name: name(id) }))
+        .sort((a, b) => a.name.localeCompare(b.name, language, { sensitivity: 'base', numeric: true }));
+      return { ...row, partnerIds: people.map((p) => p.id).join(','), partnerNames: people.map((p) => p.name) };
+    };
+    const detailed = (rows) => expenses.statementDetails(rows, costViewer, name);
+    let entries;
+    if (['createdAt', 'cents'].includes(sort))
+      entries = detailed(expenses.ledger(ids, { ...query, offset: Number(offset), limit: pageRows, sort, direction }).map(withPeople));
+    else {
+      // By the texts on screen, which the database doesn't have: it takes the whole list.
+      const byDescription = sort === 'description';
+      let all = expenses.ledger(ids, { ...query, limit: -1 }).map(withPeople);
+      if (byDescription) all = detailed(all);
+      const t = translator(language);
+      const names = byDescription ? await statementNames(all, user, costViewer, t) : undefined;
+      entries = sortEntries(all, { by: sort, desc: direction === 'desc' }, { t, language, names })
+        .slice(Number(offset), Number(offset) + pageRows);
+      if (!byDescription) entries = detailed(entries);
+    }
     const balances = general
       ? expenses.ledger(ids, { totals: true }).map((row) => ({ ...row, username: name(row.userId) }))
       : undefined;

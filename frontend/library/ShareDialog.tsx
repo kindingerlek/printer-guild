@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
 import { sharesOver } from './folders';
 import type { Grants, LibraryInfo } from './folders';
 import type { LibraryItem, ShareLevel } from './types';
@@ -24,16 +25,16 @@ export function ShareFields({
   none?: string;
 }) {
   const level = (name: string, value: ShareLevel | '', set: (value: ShareLevel | '') => void) => (
-    <select
-      className="small"
-      aria-label={i18n.t('Access of {{name}}', { name })}
+    <Select<ShareLevel | ''>
+      label={i18n.t('Access of {{name}}', { name })}
       value={value}
-      onChange={(event) => set(event.target.value as ShareLevel | '')}
-    >
-      <option value="">{none}</option>
-      <option value="use">{i18n.t('View and use')}</option>
-      <option value="edit">{i18n.t('Collaborate')}</option>
-    </select>
+      pick={set}
+      options={[
+        { id: '', text: none },
+        { id: 'use', text: i18n.t('View and use') },
+        { id: 'edit', text: i18n.t('Collaborate') },
+      ]}
+    />
   );
   return (
     <ul className="lib-share">
@@ -95,6 +96,11 @@ function AccessDialog({
       active = false;
     };
   }, [ownerId]);
+  const changed =
+    everyone !== (shares?.everyone || '') ||
+    [...new Set([...Object.keys(users), ...Object.keys(shares?.users || {})])].some(
+      (id) => users[id] !== shares?.users?.[id]
+    );
   const through = viaFolder
     ? viaFolder.everyone
       ? i18n.t('everyone')
@@ -104,9 +110,8 @@ function AccessDialog({
           .join(', ')
     : '';
   return (
-    <Modal titleId="lib-share-title" onClose={close} busy={busy}>
+    <Modal size="medium" title={i18n.t('Share')} subtitle={name} onClose={close} busy={busy} dirty={changed}>
       <Modal.Body>
-        <h3 id="lib-share-title">{i18n.t('Share {{name}}', { name })}</h3>
         {hint && <p className="dlg-hint">{hint}</p>}
         <p className="dlg-hint">
           {i18n.t(
@@ -135,9 +140,7 @@ function AccessDialog({
           </p>
         )}
         <Modal.Actions>
-          <Button variant="ghost" onClick={close} disabled={busy}>
-            {i18n.t('Cancel')}
-          </Button>
+          <Modal.Cancel />
           <Button
             variant="primary"
             disabled={busy || !people}

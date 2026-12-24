@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
+import { useTooltip } from '../components/Tooltip';
 import { FullscreenButton } from '../components/FullscreenButton';
 import { CameraEmpty } from '../camera/CameraEmpty';
 import { CameraOverlay } from '../camera/CameraOverlay';
@@ -31,6 +32,7 @@ export function cameraFrame(element: HTMLElement) {
   return frameBounds(width || 0, height || 0, element.clientWidth, element.clientHeight);
 }
 export function CameraPanel({ printer }: { printer: ControlPrinter }) {
+  const cropHint = useTooltip(i18n.t('Show only part of the camera image, e.g. the build plate'));
   const cam = useRef<HTMLDivElement>(null),
     start = useRef<Point | null>(null),
     [crop, setCrop] = useState<Crop | null>(null),
@@ -74,9 +76,10 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
           <button
             className="cam-crop"
             type="button"
-            title={i18n.t('Show only part of the camera image, e.g. the build plate')}
+            {...cropHint.props}
             onClick={() => {
               const box = cam.current && cameraFrame(cam.current);
+              cropHint.hide();
               if (!box) {
                 setError(i18n.t('Wait for the camera picture first'));
                 return;
@@ -91,6 +94,7 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
             {i18n.t('Crop')}
           </button>
         )}
+        {!crop && cropHint.tooltip}
         {!crop && <CameraOverlay printer={printer} inline />}
         {crop && frame && (
           <div
