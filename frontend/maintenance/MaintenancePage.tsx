@@ -8,7 +8,6 @@ import { formatMoney, useCurrency } from '../currency';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
 import { DateTime } from '../components/DateTime';
-import { FilterBar } from '../components/FilterBar';
 import { PageHeader } from '../components/PageHeader';
 import { RowActions } from '../components/RowActions';
 import { Select } from '../components/Select';
@@ -491,7 +490,6 @@ export function MaintenancePage() {
     records && record && !records.records.some((r) => r.id === record.id)
       ? [record, ...records.records]
       : records?.records || [];
-  const chosen = data?.printers.find((p) => p.id === printer);
   const pickPrinter = (id: string) =>
     void leaveEditor(() => {
       closePanel();
@@ -573,28 +571,17 @@ export function MaintenancePage() {
       {data && tab && (
         <>
           <div>
-            <FilterBar
-              chips={
-                chosen && [
-                  { key: 'printer', label: `${i18n.t('Printer')}: ${chosen.name}`, remove: () => pickPrinter('') },
-                ]
-              }
-              onClear={() => pickPrinter('')}
-              count={
-                !chosen ? undefined : tab !== 'done' ? planRows.length : records?.more ? undefined : recordRows.length
-              }
-            >
-              <Select
-                label={i18n.t('Printer')}
-                value={printer}
-                pick={pickPrinter}
-                active={!!printer}
-                options={[
-                  { id: '', text: i18n.t('All printers') },
-                  ...data.printers.map((p) => ({ id: p.id, text: p.name })),
-                ]}
-              />
-            </FilterBar>
+            <Select
+              label={i18n.t('Printer')}
+              value={printer}
+              pick={pickPrinter}
+              className="single-filter"
+              active={!!printer}
+              options={[
+                { id: '', text: i18n.t('All printers') },
+                ...data.printers.map((p) => ({ id: p.id, text: p.name })),
+              ]}
+            />
             {tab !== 'done' &&
               (planRows.length ? (
                 <PlanTable

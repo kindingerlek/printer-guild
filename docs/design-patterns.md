@@ -104,6 +104,8 @@ wide screen, use a container query, not another breakpoint.
   by **Clear filters**. Show how many results there are.
 - On a phone, search stays visible and the rest opens from a **Filters** button that
   shows how many are active.
+- A list with a single `Select` that names its choice, such as the request review
+  and maintenance, needs no bar (`single-filter`): no chip, no **Clear filters**, no **Filters** button on a phone.
 - Tabs switch between views of a page. They aren't filters.
 
 ## Actions in a row
@@ -117,6 +119,12 @@ wide screen, use a container query, not another breakpoint.
 
 - On a phone, or in any tight section, secondary actions move into **⋯**. Only the main
   action and **⋯** stay.
+- Cards of a print (request review, print queue) are the exception. Both are built
+  from `PrintCard`: a first line with the title, who asked and up to three
+  buttons spelled out, the main one outlined and the one that turns it down in red;
+  then the picture, the file, version and date, what it takes; then the comment. A
+  phone moves all the buttons into **⋯**. The status goes before the title only where
+  the list mixes several, so not in the queue.
 - **⋯** is always the last item, in the same place on every row, even when a row has
   fewer actions.
 - The same action has the same name and icon everywhere.
@@ -262,6 +270,7 @@ All in `frontend/components/`, unless noted.
 | Confirmation | `askConfirm` |
 | Unsaved changes | Built into `Modal`; `useLeaveGuard` for a form on a page |
 | Select | `Select`; `SearchPicker`, `SpoolSelect`, `PersonSelect`, `PersonPicker` |
+| A print in a list, with its actions | `CardHead`, `CardActions`, `CardText` in `PrintCard.tsx` |
 | What a print takes | `PrintFacts`, `shortTime` |
 | Text field with suggestions | `SuggestInput`: any text is fine, earlier ones are offered |
 | Field and its errors | `Field`, `checkFields`; `Checkbox` |

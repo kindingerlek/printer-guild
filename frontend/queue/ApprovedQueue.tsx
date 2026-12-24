@@ -1,12 +1,11 @@
-import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ComponentPropsWithoutRef, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import type { QueueItem } from '../types';
-import { Thumbnail } from '../components/RequestCard';
+import { CardHead, CardText } from '../components/PrintCard';
+import { EmptyThumb, Thumbnail } from '../components/RequestCard';
 import { useTooltip } from '../components/Tooltip';
-import { QueueDetails } from './QueueDetails';
 
 type Drag = {
   id: string;
@@ -290,28 +289,21 @@ export function ApprovedQueue({
                   if (element && item.id) rows.current.set(item.id, element);
                   else if (item.id) rows.current.delete(item.id);
                 }}
-                className={`approved-queue-item${drag?.started && drag.id === item.id ? ' is-dragging' : ''}${isPending ? ' is-pending' : ''}`}
+                className={`request-card approved-queue-item${drag?.started && drag.id === item.id ? ' is-dragging' : ''}${isPending ? ' is-pending' : ''}`}
                 aria-busy={isPending || undefined}
               >
-                <div className="queue-head">
-                  <span className="queue-heading">
-                    <span>
+                <CardHead
+                  title={
+                    <span className="request-title">
                       {item.title || i18n.t('Another member’s request')}
                       {item.mine && ` ${i18n.t('(yours)')}`}
                     </span>
-                    {(item.ownerName || item.request?.ownerName) && (
-                      <span className="queue-by">
-                        {i18n.t('by')}{' '}
-                        <Person
-                          name={item.ownerName || item.request?.ownerName}
-                          id={item.ownerId || item.request?.ownerId}
-                        />
-                      </span>
-                    )}
-                  </span>
-                  {actions && <span className="queue-actions">{actions(item)}</span>}
-                </div>
-                <div className="queue-row">
+                  }
+                  owner={item.ownerName || item.request?.ownerName}
+                  ownerId={item.ownerId || item.request?.ownerId}
+                  actions={actions?.(item)}
+                />
+                <div className="card-body">
                   {canReorder && (
                     <span className="queue-reorder">
                       {move(item, index, -1)}
@@ -371,17 +363,23 @@ export function ApprovedQueue({
                   )}
                   <span className="queue-picture">
                     <span className="queue-position">{index + 1}</span>
-                    {item.request && <Thumbnail item={item.request} notify={notify || (() => {})} />}
-                  </span>
-
-                  <span className="queue-body">
-                    {item.request && (
-                      <span className="queue-extra queue-file">
-                        {[item.request.fileName, item.request.notes].filter(Boolean).join(' · ')}
+                    {item.request ? (
+                      <Thumbnail item={item.request} notify={notify || (() => {})} />
+                    ) : (
+                      <span className="request-thumb" aria-hidden="true">
+                        <EmptyThumb />
                       </span>
                     )}
-                    <QueueDetails item={item} />
                   </span>
+                  <CardText
+                    file={item.request?.fileName}
+                    version={item.request?.version}
+                    date={item.request?.createdAt}
+                    estimate={item.estimate}
+                    material={[item.material, item.filament].filter(Boolean).join(' · ')}
+                    grams={item.grams}
+                    notes={item.request?.notes}
+                  />
                   {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
                 </div>
               </li>

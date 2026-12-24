@@ -2408,5 +2408,8 @@
   "Show all ({{count}})": "Ver todos ({{count}})",
   "Show fewer": "Ver menos",
   "by": "por",
-  "Print button": "Imprimir"
+  "Print button": "Imprimir",
+  "Actions for {{name}}": "Ações para {{name}}",
+  "Open request {{name}}": "Abrir solicitação {{name}}",
+  "Remove {{name}} from the queue": "Remover {{name}} da fila"
 }

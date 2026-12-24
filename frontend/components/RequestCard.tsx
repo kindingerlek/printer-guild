@@ -1,6 +1,4 @@
-import { Person } from '../components/Avatar';
 import i18n from '../i18n';
-import { formatNumber } from '../number';
 import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -15,7 +13,7 @@ import { Card } from './Card';
 import { DateTime } from './DateTime';
 import { checkFields, Field } from './Field';
 import { askDiscard } from './leaveGuard';
-import { PrintFacts, shortTime } from './PrintFacts';
+import { CardActions, CardHead, CardText } from './PrintCard';
 import { useTooltip } from './Tooltip';
 import { RequestSubmitButton } from './RequestSubmitButton';
 import { askConfirm } from './ConfirmDialog';
@@ -44,6 +42,7 @@ const stageTones: Record<StageId, BadgeTone> = {
   rejected: 'danger',
   cancelled: 'neutral',
 };
+export const StageBadge = ({ id }: { id: StageId }) => <Badge tone={stageTones[id]}>{i18n.t(stageLabels[id])}</Badge>;
 // Typed and not sent yet, by person and request. Kept while the app is open, so that
 // changing the filter, the page or the screen doesn't throw it away.
 export const drafts = new Map<string, { reason: string; message: string }>();
@@ -169,7 +168,7 @@ function useThumbnail(item: RequestFile) {
   return { src, failed: () => setSrc(''), supported, gcode, threeMf, thumbUrl };
 }
 
-const EmptyThumb = () => (
+export const EmptyThumb = () => (
   <svg className="request-thumb-empty" viewBox="0 0 24 24" role="img" aria-label={i18n.t('No preview')}>
     <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
   </svg>
@@ -332,106 +331,91 @@ export function RequestCard({
       onClick={(event) => {
         if (
           (event.target as HTMLElement).closest(
-            'button, a, input, select, textarea, label, summary, dialog, .request-details-content, .request-review-actions'
+            'button, a, input, select, textarea, label, summary, dialog, .request-details-content, .card-actions'
           )
         )
           return;
         toggleDetails();
       }}
     >
-      <div className="request-card-heading">
+      <CardHead
+        badge={<StageBadge id={stageId} />}
+        title={
+          <button
+            type="button"
+            className="request-title request-card-toggle"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsId}
+            onClick={toggleDetails}
+          >
+            {item.title}
+          </button>
+        }
+        owner={item.ownerName}
+        ownerId={item.ownerId}
+        actions={
+          <CardActions
+            title={item.title}
+            actions={[
+              canSubmit &&
+                printed && {
+                  label: i18n.t('Request again'),
+                  name: i18n.t('Request again'),
+                  run: () => setRepeating(true),
+                },
+              (canReview || canOwnerQueue) &&
+                canQueue && {
+                  label: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
+                  name: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
+                  primary: true,
+                  disabled: busy,
+                  run: () => (canReview ? approve(true, '') : void action('/enqueue', { version: item.version })),
+                },
+              canReview && {
+                label: i18n.t('Approve'),
+                name: i18n.t('Approve request'),
+                disabled: busy,
+                run: () => approve(false, reason),
+              },
+              canReview && {
+                label: i18n.t('Reject'),
+                name: i18n.t('Reject request'),
+                danger: true,
+                disabled: busy,
+                run: () => {
+                  setDetailsOpen(true);
+                  setRejecting(true);
+                  if (detailsOpen && rejecting) reasonInput.current?.focus();
+                },
+              },
+            ]}
+          />
+        }
+      />
+      <div className="card-body">
         <Thumbnail item={item} notify={notify} />
-        <button
-          type="button"
-          className="request-info request-card-toggle"
-          aria-expanded={detailsOpen}
-          aria-controls={detailsId}
-          onClick={toggleDetails}
+        <CardText
+          file={item.fileName}
+          version={item.version}
+          date={item.createdAt}
+          estimate={item.estimate}
+          material={item.material}
+          grams={item.grams}
+          notes={item.notes}
         >
-          <span className="request-who">
-            <span className="request-title">{item.title}</span>
-            <Person name={item.ownerName} id={item.ownerId} />
-            <span className="request-meta">
-              <Badge tone={stageTones[stageId]}>{i18n.t(stageLabels[stageId])}</Badge>
-              <span>
-                {i18n.t('Version')} {item.version}
-              </span>
-              <DateTime value={item.createdAt} />
-            </span>
-          </span>
-          <span className="request-what">
-            <span className="request-model-name">{item.fileName}</span>
-            {(item.estimate || item.material || item.grams != null) && (
-              <PrintFacts
-                facts={[
-                  { label: 'Estimated time', value: shortTime(item.estimate) },
-                  { label: 'Material', value: item.material },
-                  { label: 'Estimated filament', value: item.grams != null && `${formatNumber(item.grams, 2)} g` },
-                ]}
-              />
-            )}
-            {item.notes && <span className="request-notes request-own-notes">{item.notes}</span>}
-            {waiting && !canOwnerQueue && (
-              <span className="request-notes">
-                {i18n.t(
-                  'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
-                )}
-              </span>
-            )}
-            {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
-              <span className="request-notes">
-                {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
-              </span>
-            )}
-          </span>
-        </button>
-        {canSubmit && printed && (
-          <div className="request-review-actions">
-            <Button size="small" onClick={() => setRepeating(true)}>
-              {i18n.t('Request again')}
-            </Button>
-          </div>
-        )}
-        {(canReview || canOwnerQueue) && (
-          <div className="request-review-actions" role="group" aria-label={i18n.t('Review actions')}>
-            {canQueue && (
-              <Button
-                size="small"
-                className="request-approve-queue"
-                disabled={busy}
-                onClick={() => (canReview ? approve(true, '') : void action('/enqueue', { version: item.version }))}
-              >
-                {i18n.t(canReview ? 'Approve and queue' : 'Add to print queue')}
-              </Button>
-            )}
-            {canReview && (
-              <>
-                <Button
-                  size="small"
-                  aria-label={i18n.t('Approve request')}
-                  disabled={busy}
-                  onClick={() => approve(false, reason)}
-                >
-                  {i18n.t('Approve')}
-                </Button>
-                <Button
-                  size="small"
-                  variant="ghost"
-                  className="danger"
-                  aria-label={i18n.t('Reject request')}
-                  disabled={busy}
-                  onClick={() => {
-                    setDetailsOpen(true);
-                    setRejecting(true);
-                    if (detailsOpen && rejecting) reasonInput.current?.focus();
-                  }}
-                >
-                  {i18n.t('Reject')}
-                </Button>
-              </>
-            )}
-          </div>
-        )}
+          {waiting && !canOwnerQueue && (
+            <p className="request-notes">
+              {i18n.t(
+                'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
+              )}
+            </p>
+          )}
+          {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
+            <p className="request-notes">
+              {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
+            </p>
+          )}
+        </CardText>
       </div>
       <div className="request-details" id={detailsId} hidden={!detailsOpen}>
         <div className="request-details-content">
@@ -457,7 +441,6 @@ export function RequestCard({
                   .join(' · ')}
               </p>
             )}
-            {item.notes && <p className="request-notes request-phone-notes">{item.notes}</p>}
             <span className="request-detail-label">{i18n.t('Model')}</span>
             <a className="request-file" href={`${url}/file`}>
               {item.fileName}

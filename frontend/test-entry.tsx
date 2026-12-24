@@ -423,9 +423,9 @@ export function renderQueue(items: QueueItem[], canReorder: boolean, pendingId: 
   );
 }
 
-import { WithdrawButton } from './queue/WithdrawButton';
+import { QueueActions } from './queue/QueueActions';
 export const renderWithdraw = (item: QueueItem, user: User) =>
-  renderToStaticMarkup(<WithdrawButton item={item} user={user} disabled={false} withdraw={() => {}} />);
+  renderToStaticMarkup(<QueueActions item={item} user={user} disabled={false} withdraw={() => {}} />);
 
 export function renderNewRequestDialog() {
   return renderToStaticMarkup(<NewRequestDialog close={() => {}} created={() => {}} />);

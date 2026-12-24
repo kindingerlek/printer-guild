@@ -80,7 +80,7 @@ test('request components expose actions according to role and ownership', () => 
   assert.match(owner, /class="request-replace-actions"[\s\S]*Cancel request[\s\S]*Submit new version/);
   assert.doesNotMatch(owner, /aria-label="Approve request"/);
   assert.match(owner, /&lt;unsafe&gt;/);
-  const operator = renderRequest(item, { id: 'operator', role: 'operator', username: 'operator' });
+  const operator = renderRequest({ ...item, ownerName: 'Ana Lima' }, { id: 'operator', role: 'operator', username: 'operator' });
   assert.match(operator, /aria-label="Approve request"/);
   assert.match(operator, /aria-label="Reject request"/);
   assert.match(operator, /aria-expanded="false" aria-controls="request-details-request"/);
@@ -88,6 +88,8 @@ test('request components expose actions according to role and ownership', () => 
   assert.match(operator, /aria-label="Open 3D preview of part\.stl"/);
   assert.ok(operator.indexOf('A short description') < operator.indexOf('id="request-details-request" hidden'));
   assert.match(operator, /class="request-model-name">part\.stl/);
+  // The first line, as in the print queue but for the status: title, who asked, then the actions.
+  assert.match(operator, /card-head.*hub-badge.*In review.*request-title.*by .*Ana Lima.*Approve request.*Reject request.*card-body/s);
   assert.doesNotMatch(operator, /request-expand-icon/);
   assert.doesNotMatch(operator, /Request details/);
   assert.doesNotMatch(operator, /Cancel request/);
@@ -150,6 +152,7 @@ test('the request list counts each status and shows ten per page', () => {
     .map(([name, number]) => count(name, number)).join('.*')));
   assert.doesNotMatch(listed, /Rejected/);
   assert.doesNotMatch(html, /12 results/); // the filter already says it
+  assert.doesNotMatch(html, /filter-toggle|filter-chip/); // the one select is always in sight
   assert.match(html, /aria-label="Request pages"/);
   assert.doesNotMatch(componentModule.exports.renderRequestList(items.slice(0, 10), user), /aria-label="Request pages"/);
   assert.match(componentModule.exports.renderRequestList([], user), /No requests yet/);
@@ -630,6 +633,7 @@ test('queue rows say what a print takes, and offer removal only to those allowed
     [{ position: 1, mine: false, ownerName: 'Ana Lima', estimate: '1h', material: 'PLA', grams: 12.345, filament: 'Acme PLA' }],
     false
   );
+  assert.doesNotMatch(row, /hub-badge/); // everything here is in the queue
   assert.match(row, /Another member’s request.*by .*Ana Lima.*1h.*PLA · Acme PLA.*12\.35 g/);
   const item = { id: 'a', title: 'First', position: 1, ownerId: 'ana', version: 1 };
   const user = (id, role) => ({ id, username: id, role });

@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import i18n from '../i18n';
 import { RequestCard, stage, stageLabels, type StageId } from '../components/RequestCard';
 import { Button } from '../components/Button';
-import { FilterBar } from '../components/FilterBar';
 import { Select } from '../components/Select';
 import { Pagination } from '../finance/StatementEntries';
 import { pageSize } from '../finance/types';
@@ -76,20 +75,15 @@ export function RequestList({
     .map((name) => ({ id: name, text: statusName(name), trailing: String(counts.get(name) || 0) }));
   return (
     <div className="request-list" ref={top}>
-      <FilterBar
-        chips={filter === 'all' ? [] : [{ key: 'status', label: statusName(filter), remove: () => pick('all') }]}
-        onClear={() => pick('all')}
-      >
-        <Select
-          label={i18n.t('Filter by status')}
-          className="request-status-filter"
-          value={filter}
-          pick={pick}
-          options={options}
-          searchable={false}
-          detailed
-        />
-      </FilterBar>
+      <Select
+        label={i18n.t('Filter by status')}
+        className="single-filter"
+        value={filter}
+        pick={pick}
+        options={options}
+        searchable={false}
+        detailed
+      />
       <div id={id}>
         {!found.length && (
           <p>

@@ -2149,5 +2149,8 @@
   "Show all ({{count}})": "Show all ({{count}})",
   "Show fewer": "Show fewer",
   "by": "by",
-  "Print button": "Print"
+  "Print button": "Print",
+  "Actions for {{name}}": "Actions for {{name}}",
+  "Open request {{name}}": "Open request {{name}}",
+  "Remove {{name}} from the queue": "Remove {{name}} from the queue"
 }

@@ -5,8 +5,7 @@ import { PageHeader } from './components/PageHeader';
 import { can } from './permissions';
 import type { Queue, QueueItem, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
-import { PrintRequestButton } from './queue/PrintRequestButton';
-import { WithdrawButton } from './queue/WithdrawButton';
+import { QueueActions } from './queue/QueueActions';
 import { RequestList } from './requests/RequestList';
 
 export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' }) {
@@ -116,15 +115,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' })
           }))}
           notify={notify}
           actions={(item) => (
-            <>
-              {item.request && <PrintRequestButton request={item.request} disabled={!!pendingId} />}
-              <WithdrawButton
-                item={item}
-                user={user}
-                disabled={!!pendingId}
-                withdraw={(entry) => void withdraw(entry)}
-              />
-            </>
+            <QueueActions item={item} user={user} disabled={!!pendingId} withdraw={(entry) => void withdraw(entry)} />
           )}
           canReorder={can(user, 'queue:manage')}
           pendingId={pendingId}

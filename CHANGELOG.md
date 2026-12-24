@@ -190,8 +190,9 @@ the app's top bar.
   material and weight in columns. Account, Settings and a request's own page are one
   centered column. Filaments and ownership transfers go two by two, and signed-in
   devices show the last five until you ask for all.
-- **A roomier print queue.** Each print has its title, who asked for it and its
-  buttons on top. On touch screens the arrows sit above and below the handle.
+- **The print queue and the request review look alike.** Each print has its title,
+  who asked for it and its buttons on top, and what the person wrote stands out. A phone keeps the buttons under ⋯. In the queue on touch screens, the arrows
+  sit above and below the handle.
 - **More of the hub in your language.** File sizes and grams use its decimal
   separator, and theme names and why a file doesn't fit a printer are translated.
 - **The hub's currency is used everywhere**, with no conversion: changing it only
