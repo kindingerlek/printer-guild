@@ -79,6 +79,7 @@ export interface Printer {
 }
 export interface Slicer {
   available: boolean;
+  engine?: 'orca' | 'pancake';
   printers: string[];
   version?: string;
   error?: string;

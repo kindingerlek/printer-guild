@@ -14,7 +14,7 @@ const WIDTHS = [360, 390, 768];
 const PAGES = [
   'printers', 'control/sim', 'library', 'my-requests', 'request-new', 'queue', 'requests', 'jobs', 'jobs/items', 'timelapses', 'spools',
   'maintenance', 'statement', 'statement/general', 'statement/assets', 'statement/transfers', 'settings/general', 'settings/printers',
-  'settings/users', 'settings/storage', 'settings/profiles', 'settings/home-assistant', 'account',
+  'settings/users', 'settings/storage', 'settings/profiles', 'settings/slicer-bridge', 'settings/home-assistant', 'account',
 ];
 
 // Runs in the page once it has settled: the document's width and what sticks out of it.

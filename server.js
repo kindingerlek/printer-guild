@@ -19,6 +19,8 @@ const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
 const { Spoolman, describePurchase } = require('./lib/spoolman');
+const { SlicerBridge } = require('./lib/slicer-bridge');
+const { SlicerSettings } = require('./lib/slicer-settings');
 const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
@@ -341,6 +343,18 @@ const spoolsFor = (user, list = spools.list()) =>
 // Rolls in printer slots this user may see, saying where each one is.
 const loadedRolls = (user) =>
   spoolsFor(user).map((s) => ({ ...s, printerName: printers.get(s.printerId)?.state.name || s.printerId }));
+// Slicers read slots and send files with a key, as the person who made it.
+const slicerBridge = new SlicerBridge(dataDir, {
+  version: require('./package.json').version,
+  access: (userId, printerId) => {
+    const user = auth.getUser(userId);
+    const printer = printers.get(printerId);
+    if (!user || !printer || !can(user, 'printers:view') || !canPrinter(user, printerId)) return null;
+    return { user, state: printer.state, rolls: spoolsFor(user), mayUpload: can(user, 'library:upload') };
+  },
+  save: (user, name, stream) =>
+    library.addFromStream(name, stream, { ownerId: user.id }, { newVersion: true, reuse: (existing) => ownsItem(user, existing) }),
+});
 const timelapsesFor = (user, list = timelapses.list()) =>
   can(user, 'timelapses:view') ? (allPrinters(user) ? list : list.filter((t) => onVisiblePrinter(user, t))) : [];
 
@@ -361,6 +375,7 @@ const EVENTS = {
   // Only says that something changed; the page asks for what it may see.
   maintenance: (user) => (can(user, 'maintenance:view') ? {} : undefined),
   queue: (user) => (can(user, 'queue:view') ? {} : undefined),
+  slicer: (user) => (can(user, 'library:view') ? {} : undefined),
   status: () => ({}),
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
@@ -696,6 +711,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
     return;
   }
   if (removed) homeActions.forget(removed);
+  if (removed) slicerBridge.forgetPrinter(removed);
   if (removed) dispatch.printerRemoved(removed);
   if (removed) layerPreviews.drop(removed);
   if (removed || updated) await detach(removed || updated.id);
@@ -924,39 +940,12 @@ function printerFolder(printer, value) {
 // New jobs default their item count to the number of copies the hub sliced.
 jobs.quantityHint = (file) => library.findByName(file)?.copies ?? null;
 
-// ---- Slicer service (OrcaSlicer CLI in its own container) ---------------------
+// ---- Slicer: OrcaSlicer in its own container, or PancakeSlicer -----------------
 
-const SLICER_URL = process.env.SLICER_URL || config.slicerUrl || null;
+const slicer = new SlicerSettings(dataDir, { defaultUrl: config.slicerUrl });
 // The Orca machine preset a printer slices with: its own choice in Settings,
 // else its type's default (FlashForge and Anycubic have one).
 const slicerProfileFor = (p) => p.cfg.slicer || DRIVERS[p.cfg.type]?.meta?.slicer || null;
-
-async function slicerCall(pathname, body, timeoutMs = 10000) {
-  if (!SLICER_URL) throw new Error('No slicer service configured');
-  const res = await fetch(new URL(pathname, SLICER_URL), {
-    method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Slicer error ${res.status}`);
-  return data;
-}
-
-let slicerStatus = { available: false, checkedAt: 0 };
-let machineList = null; // cached /machines from the slicer
-async function slicerHealth() {
-  if (!SLICER_URL) return { available: false };
-  if (Date.now() - slicerStatus.checkedAt < 30000) return slicerStatus;
-  try {
-    const h = await slicerCall('/health', null, 3000);
-    slicerStatus = { available: true, version: h.version, step: !!h.step, busy: h.busy, checkedAt: Date.now() };
-  } catch (err) {
-    slicerStatus = { available: false, error: err.message, checkedAt: Date.now() };
-  }
-  return slicerStatus;
-}
 
 const tag = (s) =>
   String(s)
@@ -1010,9 +999,8 @@ async function sliceModel(item, printer, body, user) {
     plate.length > 1
       ? plate.map((p) => ({ modelId: p.item.id, modelVersion: p.version, name: p.name, copies: p.copies }))
       : undefined;
-  const result = await slicerCall(
-    '/slice',
-    {
+  const service = slicer.current; // it may be changed while this runs
+  const result = await service.slice({
       inputs: plate.map((p) => ({ input: library.filePath(p.item), copies: p.copies })),
       vendor: profile.vendor,
       machine: profile.machine,
@@ -1024,9 +1012,7 @@ async function sliceModel(item, printer, body, user) {
       // A shared plate uses the filament picked; a project alone keeps its own.
       projectFilaments: !shared && /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : [],
       paintInfo: printer.cfg.type === 'anycubic',
-    },
-    25 * 60 * 1000
-  );
+  });
   try {
     // Stock presets start with their layer height; imported ones may not.
     const layer =
@@ -1067,7 +1053,7 @@ async function sliceModel(item, printer, body, user) {
       }
     );
   } finally {
-    slicerCall('/cleanup', { id: result.id }).catch(() => {});
+    service.cleanup(result.id).catch(() => {});
   }
 }
 
@@ -2156,6 +2142,8 @@ async function handle(req, res) {
     });
   }
 
+  // Signs in with its own key instead of a session.
+  if (slicerBridge.handles(url.pathname)) return slicerBridge.handle(req, res, url);
   if (parts[0] !== 'api') return json(res, 404, { error: 'Not found' });
   if (url.pathname === '/api/health') return json(res, 200, { ok: true });
 
@@ -2319,6 +2307,27 @@ async function handle(req, res) {
       if (testing) return json(res, 200, await homeAssistant.test(body));
       const mayControl = can(user, 'print:control') && can(user, 'print:cancel', 'all');
       return json(res, 200, await homeAssistant.save(body, { mayControl }));
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
+  // /api/slicer-settings[/test|/presets]: which slicer the hub uses, and where.
+  if (parts[1] === 'slicer-settings') {
+    try {
+      const action = parts.length === 2 ? '' : parts.length === 3 ? parts[2] : null;
+      if (action === '' && req.method === 'GET') return json(res, 200, await slicer.view());
+      if (action === '' && req.method === 'PUT') {
+        const view = await slicer.save(await readBody(req));
+        broadcast('slicer', {});
+        if (view.managed || view.settings.engine !== 'pancake') return json(res, 200, view);
+        // Saved either way: presets can be sent again.
+        const presets = await slicer.sendPresets().catch((err) => ({ error: err.message }));
+        return json(res, 200, { ...view, presets });
+      }
+      if (action === 'test' && req.method === 'POST') return json(res, 200, await slicer.test(await readBody(req)));
+      if (action === 'presets' && req.method === 'POST')
+        return json(res, 200, await slicer.sendPresets({ replace: (await readBody(req)).replace === true }));
+      return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
     }
@@ -2830,8 +2839,7 @@ async function handle(req, res) {
       }
       if (parts[2] === 'machines' && req.method === 'GET') {
         // OrcaSlicer's printer presets by vendor, for the "Slice with" picker.
-        if (!machineList) machineList = await slicerCall('/machines', null, 20000);
-        return json(res, 200, machineList);
+        return json(res, 200, await slicer.machines());
       }
       if (parts[2] === 'test' && req.method === 'POST') {
         const body = await readBody(req);
@@ -3031,16 +3039,48 @@ async function handle(req, res) {
     }
   }
 
+  // /api/slicer-bridge[/keys/:printerId|/presets]: Settings → Slicer connection.
+  if (parts[1] === 'slicer-bridge') {
+    try {
+      const visible = [...printers.values()].filter((p) => can(user, 'printers:view') && canPrinter(user, p.state.id));
+      if (parts.length === 2 && req.method === 'GET')
+        return json(res, 200, { printers: visible.map((p) => slicerBridge.describe(p.state, spoolsFor(user), user.id)) });
+      if (parts[2] === 'keys' && parts.length === 4) {
+        const printer = visible.find((p) => p.state.id === parts[3]);
+        if (!printer) return json(res, 404, { error: 'Unknown printer' });
+        if (req.method === 'POST') return json(res, 201, { key: slicerBridge.issueKey(user.id, printer.state.id) });
+        if (req.method === 'DELETE') {
+          slicerBridge.revokeKey(user.id, printer.state.id);
+          return json(res, 200, { ok: true });
+        }
+      }
+      if (parts[2] === 'presets' && parts.length === 3 && req.method === 'GET') {
+        const printer = visible.find((p) => p.state.id === url.searchParams.get('printerId'));
+        const profile = printer && slicerProfileFor(printer);
+        if (!profile || !(await slicer.health()).available) return json(res, 200, []);
+        return json(res, 200, await slicer.current.filamentIds(profile));
+      }
+      if (parts[2] === 'presets' && parts.length === 3 && req.method === 'PUT') {
+        slicerBridge.setPreset(await readBody(req));
+        return json(res, 200, { ok: true });
+      }
+      return json(res, 404, { error: 'Not found' });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
+
   // /api/slicer, /api/slicer/profiles?printerId=
   if (parts[1] === 'slicer') {
     try {
       if (!parts[2]) {
-        const h = await slicerHealth();
+        const h = await slicer.health();
         const supported = [...printers.values()]
           .filter((p) => slicerProfileFor(p) && canPrinter(user, p.state.id))
           .map((p) => p.state.id);
         return json(res, 200, {
           available: h.available,
+          engine: slicer.current.engine,
           version: h.version || null,
           step: !!h.step,
           error: h.error || null,
@@ -3055,26 +3095,31 @@ async function handle(req, res) {
         return json(
           res,
           200,
-          await slicerCall(
-            `/profiles?vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`
-          )
+          await slicer.current.profiles(profile)
         );
       }
       // Settings → Slicer profiles: presets imported for a printer (changes need slicer:manage).
-      if (parts[2] === 'imported' || parts[2] === 'import') {
+      if (parts[2] === 'imported' || parts[2] === 'import' || parts[2] === 'preset') {
         const p = printers.get(url.searchParams.get('printerId'));
         if (!p || !canPrinter(user, p.state.id)) throw new Error('Unknown printer');
         const profile = slicerProfileFor(p);
         if (!profile) throw new Error(`No slicer profile for ${p.state.name}`);
-        const q = `vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`;
-        if (parts[2] === 'imported' && req.method === 'GET')
-          return json(res, 200, await slicerCall(`/profiles/imported?${q}`));
+        const service = slicer.current;
+        if (parts[2] === 'imported' && req.method === 'GET') return json(res, 200, await service.presets(profile));
+        // One of them as a file, to import in a desktop slicer.
+        if (parts[2] === 'preset' && req.method === 'GET') {
+          const [kind, name] = [url.searchParams.get('kind'), url.searchParams.get('name')];
+          const preset = await service.exportPreset(profile, { kind, name });
+          return json(res, 200, preset, {
+            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${name}.json`)}`,
+          });
+        }
         if (parts[2] === 'imported' && req.method === 'DELETE') {
           const body = await readBody(req);
           return json(
             res,
             200,
-            await slicerCall('/profiles/remove', { vendor: profile.vendor, kind: body.kind, name: body.name })
+            await service.removePreset(profile, { kind: body.kind, name: body.name })
           );
         }
         if (parts[2] === 'import' && req.method === 'POST') {
@@ -3091,11 +3136,7 @@ async function handle(req, res) {
             return json(
               res,
               200,
-              await slicerCall(
-                '/profiles/import',
-                { input: file, name, vendor: profile.vendor, machine: profile.machine },
-                60000
-              )
+              await service.importFile(profile, file, name, { replace: url.searchParams.get('replace') === '1' })
             );
           } finally {
             fs.rmSync(file, { force: true });
@@ -3104,7 +3145,7 @@ async function handle(req, res) {
       }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
-      return json(res, 400, { error: err.message });
+      return json(res, err.status || 400, { error: err.message });
     }
   }
 
@@ -3184,7 +3225,7 @@ async function handle(req, res) {
         return json(res, 200, fileActivity(user, item));
       }
       if (item.fileRemovedAt) return json(res, 410, { error: 'This file was removed' });
-      const edits = !['slice', 'send'].includes(parts[3]) && !['GET', 'HEAD'].includes(req.method);
+      const edits = !['slice', 'send', 'open-slicer'].includes(parts[3]) && !['GET', 'HEAD'].includes(req.method);
       if (edits && !managesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
       if (parts[3] === 'project' && req.method === 'GET') {
         return json(res, 200, /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : []);
@@ -3209,6 +3250,22 @@ async function handle(req, res) {
       }
       if (parts[3] === 'download' && req.method === 'GET') {
         return sendDownload(req, res, item, url);
+      }
+      // Opens a model in PancakeSlicer. The answer may carry its access token.
+      if (parts[3] === 'open-slicer' && parts.length === 4 && req.method === 'POST') {
+        if (item.kind !== 'model') throw new Error('Only models can be opened in PancakeSlicer');
+        const own = [...printers.values()].find((p) => slicerProfileFor(p) && canPrinter(user, p.state.id));
+        return json(
+          res,
+          200,
+          await slicer.openModel({
+            file: library.filePath(item),
+            name: item.name,
+            machine: own ? slicerProfileFor(own).machine : null,
+            // The same person gets the same project back until the model changes.
+            key: `${user.id}\n${item.id}\n${item.version}`,
+          })
+        );
       }
       if (parts[3] === 'slice' && req.method === 'POST') {
         const body = await readBody(req);

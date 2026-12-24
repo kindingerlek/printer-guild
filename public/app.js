@@ -249,7 +249,7 @@ function connect() {
   es.addEventListener('library-info', (e) => Files.setInfo(JSON.parse(e.data)));
   es.addEventListener('spools', (e) => Control.setSpools(JSON.parse(e.data)));
   // These only say that something changed; the pages ask again for the details.
-  for (const name of ['maintenance', 'notifications', 'queue', 'status']) es.addEventListener(name, () => window.dispatchEvent(new Event(`hub:${name}`)));
+  for (const name of ['maintenance', 'notifications', 'queue', 'slicer', 'status']) es.addEventListener(name, () => window.dispatchEvent(new Event(`hub:${name}`)));
   // Anything missed while the connection was down.
   es.addEventListener('snapshot', () => { for (const name of ['notifications', 'queue']) window.dispatchEvent(new Event(`hub:${name}`)); });
   es.addEventListener('spoolman-change', () => window.dispatchEvent(new Event('hub:spoolman-change')));

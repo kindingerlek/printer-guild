@@ -6,6 +6,17 @@ the app's top bar.
 ## Unreleased
 
 ### Added
+- **Slice with PancakeSlicer.** Choose it instead of OrcaSlicer, and its address, under
+  **Settings → Slicer connection**. It runs in the browser, also on ARM machines, and can
+  be on another computer. Slice from the hub with its presets, or open a model in it in a
+  new tab. Presets imported in the hub are sent to it, and any imported preset can be
+  downloaded. The compose file has it as an optional service. **With an access token, the
+  hub gives that token to everyone who opens a model there.** In your own compose file,
+  replace `SLICER_URL` with `SLICER_DEFAULT_URL` to choose the slicer in the app.
+- **Connect a slicer.** OrcaSlicer can read which filament is in each printer slot, and
+  the preset you choose for it, from the hub. OrcaSlicer and PancakeSlicer can send
+  G-code to your library. Create a key under **Settings → Slicer connection** and add
+  the hub as a Moonraker printer. Prints still start in the hub.
 - **Browse files.** The window with a printer's files is now a file explorer, on the
   printer or in the library, with folders, search, sorting and a list or grid. Pick
   a file to send it, print it or see its preview. Files can be dropped anywhere on

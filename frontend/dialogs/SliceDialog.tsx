@@ -231,7 +231,8 @@ export function SliceDialog({
       stock = list.filter((value) => !imported.has(value)),
       entries = (names: string[], group: string) =>
         names.map((id) => ({ id, text: profileName(id), group: mine.length ? i18n.t(group) : undefined }));
-    return [...entries(mine, 'Imported'), ...entries(stock, 'Stock')];
+    const own = window.LibraryBridge.snapshot().slicer.engine === 'pancake' ? 'My presets' : 'Imported';
+    return [...entries(mine, own), ...entries(stock, 'Stock')];
   };
   const field = (key: string) =>
     choices[key] ? (

@@ -2973,3 +2973,8 @@ dialog[tabindex="-1"]:focus { outline: none; }
 .field-check > [aria-invalid="true"] { border-color: var(--danger); }
 .contribution-total > .field-check { width: 120px; }
 /* -- end of shared components -- */
+
+/* Settings → Slicer connection */
+.slicer-key { flex-wrap: wrap; }
+.slicer-key .ps-info { flex-basis: 260px; }
+.slicer-key-value { overflow-wrap: anywhere; user-select: all; }

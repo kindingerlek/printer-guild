@@ -129,7 +129,8 @@ const Files = (() => {
     supportsPreview: (name) => !!window.Preview?.supports(name),
     refreshPreviews: drawNextModelThumb,
   };
-  // Once the user is known, and again every minute.
+  // Once the user is known, when an admin changes the slicer, and again every minute.
+  window.addEventListener('hub:slicer', refreshSlicer);
   window.addEventListener('hub:chrome', function first() { if (!window.HubChrome.snapshot().user) return; window.removeEventListener('hub:chrome', first); refreshSlicer(); });
   document.addEventListener('DOMContentLoaded', () => { refreshSlicer(); setInterval(refreshSlicer, 60000); });
   return { openPrinterFiles, openPrint, setLibrary, setFolders, setInfo, renderLibrary, uploadToPrinter, showImage };

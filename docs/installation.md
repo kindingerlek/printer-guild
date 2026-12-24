@@ -146,10 +146,27 @@ variables, or the hub starts empty on a new volume:
 ## Raspberry Pi and other ARM machines
 
 The hub image is built for ARM (64-bit), but OrcaSlicer only publishes x86-64
-Linux builds, so the slicer can't run there. The installer handles this for
-you. With Compose, delete the `slicer` service and the `SLICER_URL` line from
-the compose file. Everything except slicing in the hub works: print files you
-sliced on your computer can be uploaded, sent and started as usual.
+Linux builds, so that slicer can't run there. The installer handles this for
+you. With Compose, delete the `slicer` service and the `SLICER_DEFAULT_URL` line from
+the compose file. To slice in the hub, add [PancakeSlicer](#pancakeslicer). Without it,
+print files you sliced on your computer can be uploaded, sent and started as usual.
+
+## PancakeSlicer
+
+An optional slicer that also runs on ARM. In the install folder:
+
+```bash
+docker compose --profile pancake up -d
+```
+
+Then choose it under **Settings → Slicer connection**, with `http://pancakeslicer:6868`
+as the address and `http://<this machine>:6868` for browsers. See
+[Choosing the slicer](using.md#choosing-the-slicer).
+
+In `.env`: `PANCAKE_TOKEN` makes it ask for a token (without one, anyone on your network
+can use it), `PANCAKE_PORT` changes the port, `PANCAKE_HOSTS` lists names it's opened by
+besides IP addresses, separated by commas, and `PANCAKE_MEMORY` limits its memory
+(8 GB by default). Don't open it to the internet.
 
 ## First sign-in
 
@@ -234,7 +251,8 @@ Environment variables for the `printer-hub` container:
 | Variable | Default | |
 | --- | --- | --- |
 | `TZ` | `UTC` | Time zone for the job log |
-| `SLICER_URL` | `http://slicer:8080` in the compose file | Slicer service; empty turns slicing off |
+| `SLICER_DEFAULT_URL` | `http://slicer:8080` in the compose file | The hub's OrcaSlicer container, used until another slicer is chosen in the app |
+| `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |
 | `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For` |
 | `HUB_RESET_PASSWORD` | | A username: sets a new random password for it at startup (shown in the log). Remove afterwards |
 | `PORT` | `3000` | Port inside the container |

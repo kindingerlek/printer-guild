@@ -23,6 +23,7 @@ import { ControlPage } from './control/ControlPage';
 import { HomeAssistantPage } from './settings/HomeAssistantPage';
 import { GeneralSettings } from './settings/GeneralSettings';
 import { PrinterSettings } from './settings/PrinterSettings';
+import { SlicerConnectionPage } from './settings/SlicerConnectionPage';
 import { SharedDialogHost } from './dialogs/SharedDialogs';
 import { SliceDialogHost } from './dialogs/SliceDialog';
 import { PreviewDialogHost } from './dialogs/PreviewDialog';
@@ -46,7 +47,7 @@ type Hub = { version: string; released?: string; development?: { branch: string;
 type ChromeState = {
   user: User | null;
   hub: Hub | null;
-  slicer: { available: boolean; version?: string; step?: boolean; error?: string | null } | null;
+  slicer: { available: boolean; engine?: string; version?: string; step?: boolean; error?: string | null } | null;
   live: boolean;
 };
 type Notice = { id: number; message: string; bad: boolean; persistent?: boolean };
@@ -68,6 +69,7 @@ const views = [
   'users',
   'storage',
   'profiles',
+  'slicer-bridge',
   'home-assistant',
   'spools',
   'maintenance',
@@ -95,10 +97,12 @@ function useHubDetails(state: ChromeState) {
     ? ''
     : !state.slicer.available
       ? t('Slicer: not reachable')
-      : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
-          version: state.slicer.version || '?',
-          support: t(state.slicer.step ? 'supported' : 'not supported (old slicer image)'),
-        });
+      : state.slicer.engine === 'pancake'
+        ? t('Slicer: PancakeSlicer')
+        : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
+            version: state.slicer.version || '?',
+            support: t(state.slicer.step ? 'supported' : 'not supported (old slicer image)'),
+          });
   const roleLabels: Record<string, string> = {
     admin: 'Admin',
     operator: 'Operator',
@@ -764,6 +768,7 @@ export function App() {
           {show('settings') && <PrinterSettings />}
           {show('storage') && <StoragePage />}
           {show('profiles') && <ProfilesPage />}
+          {show('slicer-bridge') && <SlicerConnectionPage />}
           {show('home-assistant') && <HomeAssistantPage />}
           {show('users') && <UsersPage />}
         </div>
