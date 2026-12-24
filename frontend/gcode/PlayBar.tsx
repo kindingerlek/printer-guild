@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { Select } from '../components/Select';
 import { duration } from '../jobs/model';
 import { IconButton } from './IconButton';
 import { SPEEDS } from './playback';
@@ -38,13 +39,13 @@ export function PlayBar({ playback }: { playback: Playback }) {
       <span className="play-layer">
         {i18n.t('Layer')} {last}/{layers}
       </span>
-      <select aria-label={i18n.t('Speed')} value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
-        {SPEEDS.map((value) => (
-          <option key={value} value={value}>
-            {value}×
-          </option>
-        ))}
-      </select>
+      <Select
+        label={i18n.t('Speed')}
+        className="play-speed"
+        value={String(speed)}
+        pick={(value) => setSpeed(Number(value))}
+        options={SPEEDS.map((value) => ({ id: String(value), text: `${value}×` }))}
+      />
     </div>
   );
 }
