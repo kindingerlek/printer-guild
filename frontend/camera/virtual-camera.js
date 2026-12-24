@@ -150,7 +150,7 @@ function advance(view, state, dt) {
   const scene = state.scene || fallback;
   const model = modelOf(state);
   const height = model ? (scene.cut || 0) * model.height : 0;
-  let spot = parked(scene.kind, height, state.status === 'completed');
+  let spot = scene.head || parked(scene.kind, height, state.status === 'completed');
   const printing = height && state.online && PRINTING.has(state.status);
   if (printing) {
     if (view.model !== model || view.cut !== height)

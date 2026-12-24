@@ -54,7 +54,8 @@ the app's top bar.
   work: the bed and toolhead move, and the part grows with the print's progress.
   Multi-color simulators are an open printer, with the camera on the beam as on a
   Kobra X, so it goes up with the nozzle; the others are an enclosed one. Its
-  timelapses show the same scene.
+  timelapses show the same scene. Moving or homing the axes on the control page
+  moves it too, until the next print.
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
 - **Cost closing per print.** People who manage ownership close a finished print

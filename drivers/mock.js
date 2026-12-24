@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const { PrinterDriver } = require('./base');
 const { readPlan } = require('../lib/layer-preview');
-const { part, partFor, stl } = require('../lib/virtual-printer');
+const { part, partFor, stl, parked, moved, homed } = require('../lib/virtual-printer');
 const { readPlate } = require('../slicer/imports');
 const { drawFrame } = require('../lib/virtual-frame');
 const { FILES, sampleGcode } = require('./sample-gcode');
@@ -45,7 +45,8 @@ class MockDriver extends PrinterDriver {
       pause: true, resume: true, cancel: true, light: true, files: true,
       control: { jog: true, home: true, motorsOff: true, temps: ['nozzle', 'bed'], fans: ['part'], speed: cfg.multiColor ? 'mode' : 'percent', limits: this.limits },
     };
-    this.manual = { nozzle: 0, bed: 0, fan: 0, speed: cfg.multiColor ? 2 : 100, pos: { x: 110, y: 110, z: 10 } };
+    this.manual = { nozzle: 0, bed: 0, fan: 0, speed: cfg.multiColor ? 2 : 100 };
+    this.head = null; // where it was moved by hand, over the plate; null while parked
     this.files = [...FILES];
     this.plans = new Map(); // uploaded file -> its layers and their times
     this.sim = { status: 'idle', progress: 0, file: null, light: true, nozzle: 24, bed: 23 };
@@ -77,6 +78,7 @@ class MockDriver extends PrinterDriver {
     if (this.unplugged) {
       Object.assign(s, { status: 'idle', progress: 0, file: null, light: true, nozzle: 24, bed: 23 });
       Object.assign(this.manual, { nozzle: 0, bed: 0, fan: 0 });
+      this.head = null;
       if (this.state.online) this.setOffline(null);
       return;
     }
@@ -194,13 +196,18 @@ class MockDriver extends PrinterDriver {
   async startPrint(file, opts = {}) {
     this.lastStart = { file, ...opts };
     Object.assign(this.sim, { status: 'preparing', prepTicks: 10, file, progress: 0 });
+    this.head = null;
     this.tick();
   }
   async control(raw) {
     const cmd = this.validateControl(raw);
     const m = this.manual;
-    if (cmd.action === 'jog') m.pos[cmd.axis] = Math.round((m.pos[cmd.axis] + cmd.distance) * 10) / 10;
-    if (cmd.action === 'home') for (const a of cmd.axes) m.pos[a] = 0;
+    if (cmd.action === 'jog') {
+      const from = this.headSpot(), to = moved(from, cmd.axis, cmd.distance);
+      if (['x', 'z', 'h'].every((key) => to[key] === from[key])) throw new Error(`The ${cmd.axis.toUpperCase()} axis can’t go any further that way`);
+      this.head = to;
+    }
+    if (cmd.action === 'home') this.head = homed(this.headSpot(), cmd.axes);
     if (cmd.action === 'temp') m[cmd.heater] = cmd.target;
     if (cmd.action === 'fan') m.fan = cmd.pct;
     if (cmd.action === 'speed') m.speed = Number(cmd.value);
@@ -219,13 +226,23 @@ class MockDriver extends PrinterDriver {
     if (plan) this.plans.set(name, plan);
   }
 
+  kind() { return this.cfg.multiColor ? 'open' : 'enclosed'; }
+
+  // Where the head is while nothing prints: where it was moved to, or parked.
+  headSpot() {
+    if (this.head) return this.head;
+    const scene = this.scene(), model = this.model()?.solid || (scene.part && part(scene.part));
+    return parked(scene.kind, model ? scene.cut * model.height : 0, this.sim.status === 'completed');
+  }
+
   // What the virtual camera shows: the printer, the model on its plate (`model` from the
-  // hub or else a ready-made `part`), where it is cut (0-1), and its color.
+  // hub or else a ready-made `part`), where it is cut (0-1), its color, and where the
+  // head was moved by hand, if it was.
   scene() {
     const { file } = this.sim, slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
     return {
-      kind: this.cfg.multiColor ? 'open' : 'enclosed', part: this.readyPart(), model: this.model()?.key || null,
-      cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58],
+      kind: this.kind(), part: this.readyPart(), model: this.model()?.key || null,
+      cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58], head: this.head,
     };
   }
 
