@@ -42,24 +42,20 @@ const Files = (() => {
   // ---- Files on a printer ---------------------------------------------------
 
   function openPrinterFiles(printerId) {
-    window.dispatchEvent(new CustomEvent('hub:open-printer-files', { detail: { printerId, printerName: printerName(printerId), library: library.map(({ id, name, previousNames, thumb, version }) => ({ id, name, previousNames, thumb, version })) } }));
+    window.dispatchEvent(new CustomEvent('hub:open-printer-files', { detail: { printerId, printerName: printerName(printerId) } }));
   }
 
-  // Control and the React file picker share the same upload and slicing flow.
+  // Files dropped on a printer's control page.
   async function uploadToPrinter(file, printerId, opts = {}) {
     try {
       const res = await upload(`/api/printers/${enc(printerId)}/upload?name=${enc(file.name)}`, file, opts.onProgress);
       if (res.model) {
-        window.dispatchEvent(new Event('hub:close-printer-files'));
         const item = library.find((i) => i.id === res.libraryId) || { id: res.libraryId, name: res.file };
         toast(t('{{file}} is a model. Saved to the library; slice it to print.', { file: res.file }));
         if (slicer.available) setTimeout(() => openSlice(item, printerId), 0);
       } else {
         toast(t('Sent {{file}} to {{printer}}', { file: res.file, printer: printerName(printerId) }));
-        if (opts.print) {
-          window.dispatchEvent(new Event('hub:close-printer-files'));
-          setTimeout(() => openPrint(printerId, res.file), 0);
-        } else window.dispatchEvent(new Event('hub:refresh-printer-files'));
+        if (opts.print) setTimeout(() => openPrint(printerId, res.file), 0);
       }
       return true;
     } catch (err) { toast(err.message, true); return false; }
@@ -70,7 +66,9 @@ const Files = (() => {
   // ---- Print dialog -----------------------------------------------------------
 
   function openPrint(printerId, file) {
-    const libraryItem = library.find((item) => item.name === file || item.previousNames?.includes(file));
+    const libraryItem = library.find((item) => item.name === file)
+      || library.find((item) => item.sentAs?.some((copy) => copy.printerId === printerId && copy.file === file))
+      || library.find((item) => item.previousNames?.includes(file));
     window.dispatchEvent(new CustomEvent('hub:open-print', { detail: { printerId, printerName: printerName(printerId), file, libraryItem: libraryItem ? { id: libraryItem.id, name: libraryItem.name } : null } }));
   }
 

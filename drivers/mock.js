@@ -42,7 +42,7 @@ class MockDriver extends PrinterDriver {
     super(cfg, opts);
     this.limits = { nozzle: 300, bed: 110, jog: 100 };
     this.state.capabilities = {
-      pause: true, resume: true, cancel: true, light: true, files: true,
+      pause: true, resume: true, cancel: true, light: true, files: true, folders: !cfg.multiColor,
       control: { jog: true, home: true, motorsOff: true, temps: ['nozzle', 'bed'], fans: ['part'], speed: cfg.multiColor ? 'mode' : 'percent', limits: this.limits },
     };
     this.manual = { nozzle: 0, bed: 0, fan: 0, speed: cfg.multiColor ? 2 : 100 };
@@ -215,7 +215,8 @@ class MockDriver extends PrinterDriver {
     this.tick();
   }
 
-  async upload(name, data) {
+  async upload(fileName, data, folder = '') {
+    const name = folder ? `${folder}/${fileName}` : fileName;
     if (!data.length) throw new Error('Empty file');
     if (!this.files.includes(name)) this.files.unshift(name);
     this.plans.delete(name);

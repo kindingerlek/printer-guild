@@ -295,12 +295,14 @@ test('print options explain each slot problem independently', () => {
   assert.doesNotMatch(deviceMismatch, /registered roll material is missing/);
 });
 
-test('printer file picker renders upload, filtering and confirmation options', () => {
+test('the file browser opens in the library, with uploads and sending', () => {
   const html = signedIn('operator', renderPrinterFiles);
-  assert.match(html, /Files on Simulator/);
-  assert.match(html, /Upload from computer/);
-  assert.match(html, /Print after upload/);
-  assert.match(html, /Filter files/);
+  assert.match(html, /Browse files.*Simulator/);
+  assert.match(html, /On the printer/);
+  assert.match(html, /aria-pressed="true"[^>]*><span class="fx-label"><svg[^>]*><path[^>]*><\/path><\/svg>In the library/);
+  assert.match(html, /Upload files/);
+  assert.match(html, /Only send/);
+  assert.match(html, /Send and print/);
 });
 
 test('job log filters and totals preserve completed and failed job accounting', () => {
@@ -1738,4 +1740,34 @@ test('the status bar shows the checkout, running prints and the slicer', () => {
   for (const text of [/href="#queue">.*?3 in the queue/, /href="#requests\/pending">.*?2 to review/, /href="#maintenance" class="warn">.*?1 maintenance overdue/,
     /href="#settings\/storage" class="warn">.*?Disk: 5\.0 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
     assert.match(full, text);
+});
+
+test('the file browser lists the open folder and searches those inside', () => {
+  const { browsePrinter, browseLibrary, libraryFolders, sorted, crumbsOf } = componentModule.exports;
+  const files = [{ name: 'cube.gcode', size: 5, modified: 2 }, { name: 'parts/clip.gcode', size: 7, modified: 9 }, { name: 'parts/old/clip_v1.gcode' }];
+  const items = [
+    { id: 'c', name: 'clip.gcode', addedAt: 1, sentAs: [{ printerId: 'sim', file: 'parts/clip.gcode' }] },
+    { id: 'm', name: 'box.stl', kind: 'model', addedAt: 3, folder: 'boxes' },
+    { id: 's', name: 'gift.gcode', addedAt: 2, access: 'use', sharedFolder: { id: 'x', name: 'Ana', path: '' } },
+  ];
+  const names = (list) => list.map((entry) => entry.name);
+  const top = browsePrinter(files, '', '', items, 'sim');
+  assert.deepEqual([names(top.folders), names(top.files), top.folders[0].count, top.folders[0].size], [['parts'], ['cube.gcode'], 2, 7]);
+  const parts = browsePrinter(files, 'parts', '', items, 'sim');
+  assert.deepEqual([names(parts.folders), names(parts.files), parts.files[0].item.id], [['old'], ['clip.gcode'], 'c']);
+  assert.equal(browsePrinter(files, 'parts', '', items, 'other').files[0].item, undefined);
+  assert.deepEqual(names(browsePrinter(files, '', 'clip', items, 'sim').files), ['clip.gcode', 'clip_v1.gcode']);
+
+  const info = { mine: [], names: {}, shared: [{ id: 'x', name: 'Ana', ownerId: 'a', ownerName: 'ana', folders: [] }] };
+  const mine = libraryFolders('mine', ['boxes'], info), shared = libraryFolders('shared', ['boxes'], info);
+  const block = (item) => (item.kind === 'model' ? 'off' : '');
+  assert.deepEqual(names(browseLibrary(items, mine, 'mine', '', '', block).files), ['clip.gcode']);
+  assert.equal(browseLibrary(items, mine, 'mine', 'boxes', '', block).files[0].blocked, 'off');
+  assert.deepEqual(names(browseLibrary(items, shared, 'shared', '', '', block).folders), ['Ana']);
+  assert.deepEqual(names(browseLibrary(items, shared, 'shared', 'x', '', block).files), ['gift.gcode']);
+
+  const undated = [{ name: 'b', size: 1, modified: null }, { name: 'a', size: 2, modified: null }, { name: 'c', size: 3, modified: 4 }];
+  assert.deepEqual(names(sorted(undated, { by: 'date', desc: true })), ['c', 'b', 'a']);
+  assert.deepEqual(names(sorted(undated, { by: 'name', desc: false })), ['a', 'b', 'c']);
+  assert.deepEqual(crumbsOf('a/b', 'Top').map((crumb) => crumb.path), ['', 'a', 'a/b']);
 });

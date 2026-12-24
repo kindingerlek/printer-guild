@@ -6,6 +6,12 @@ the app's top bar.
 ## Unreleased
 
 ### Added
+- **Browse files.** The window with a printer's files is now a file explorer, on the
+  printer or in the library, with folders, search, sorting and a list or grid. Pick
+  a file to send it, print it or see its preview. Files can be dropped anywhere on
+  the window and go to the open folder, also on Klipper, OctoPrint and PrusaLink
+  printers. It replaces **Print after upload**: what you upload is picked, ready to
+  print.
 - **The library works like a file explorer.** Folders are listed with the files
   right inside the open one; a search still looks in all of them. One click shows
   the details beside the list and two open a folder or a file's preview. A right

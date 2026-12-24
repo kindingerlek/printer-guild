@@ -28,7 +28,7 @@ class PrusaLinkDriver extends PrinterDriver {
     this.base = baseUrl(cfg.host, 80);
     this.digest = null; // { realm, nonce, qop, opaque, nc }
     // PrusaLink has no G-code or motion API, so there's no manual control.
-    this.state.capabilities = { pause: true, resume: true, cancel: true, light: false, files: true };
+    this.state.capabilities = { pause: true, resume: true, cancel: true, light: false, files: true, folders: true };
   }
 
   authHeader(method, uri) {
@@ -137,7 +137,7 @@ class PrusaLinkDriver extends PrinterDriver {
       }
     };
     await walk(this.storage || '/usb', 0);
-    return out.sort((a, b) => b.t - a.t).map(({ t, ...f }) => f);
+    return out.sort((a, b) => b.t - a.t).map(({ t, ...f }) => ({ ...f, modified: t ? t * 1000 : null }));
   }
 
   filePath(name) {
@@ -148,9 +148,9 @@ class PrusaLinkDriver extends PrinterDriver {
     await this.request(this.filePath(file), { method: 'POST' });
   }
 
-  async upload(name, data) {
+  async upload(name, data, folder = '') {
     if (!/\.(bgcode|gcode)$/i.test(name)) throw new Error('Prusa printers take .bgcode or .gcode files');
-    await this.request(this.filePath(name), {
+    await this.request(this.filePath(folder ? `${folder}/${name}` : name), {
       method: 'PUT',
       body: data,
       headers: { 'Content-Type': 'application/octet-stream', 'Print-After-Upload': '?0', Overwrite: '?1' },

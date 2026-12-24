@@ -168,9 +168,17 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 - **Search:** ignores accents, forgives a typo or two (`braket`) and takes
   abbreviations (`brkt`) in words of four letters or more. What it found is marked,
   and files with the words as you typed them come first.
-- **Start print… → Upload from computer:** uploads straight to that printer
-  and keeps a copy in the library. With **Print after upload** on, the print
-  dialog opens right after.
+- **Browse files:** opened from a printer, it looks **On the printer** or **In the
+  library**, with folders, search and a list or grid. Pick a file for **Only send**
+  or **Send and print…**; one that is already on the printer only has **Print…**, and
+  a model has **Slice…**. Two clicks open a folder or a file's preview; on a phone,
+  one tap opens a folder. Files sliced for another printer can't be picked, nor can
+  models while the slicer is off.
+  After **Only send**, the file is picked on the printer, ready to print.
+  - Drag files onto the window, or use **Upload files**, to add them to the open
+    folder. Sent to a printer, they are also kept at the top of your library.
+  - Klipper, OctoPrint and PrusaLink printers take files in the open folder. Others
+    keep everything in one place. A model dropped on a printer goes to the library.
 - **Print dialog:** on the Kobra X, each color in the file is mapped to an ACE
   slot. The default is the loaded slot with the same material and the closest
   color, and you can change it. Both printers have an auto-level option.

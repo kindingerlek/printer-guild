@@ -51,6 +51,8 @@ test('Moonraker: status, print lifecycle, control, light, files, camera', async 
     assert.deepEqual((await d.listFiles()).map((f) => f.name), ['cube.gcode', 'old/part.gcode']);
     await d.upload('new.gcode', Buffer.from('G28\n'));
     assert.ok(fake.p.files.some((f) => f.path === 'new.gcode'));
+    await d.upload('new.gcode', Buffer.from('G28\n'), 'old');
+    assert.ok((await d.listFiles()).some((f) => f.name === 'old/new.gcode' && f.modified === 3000));
     await assert.rejects(d.upload('model.stl', Buffer.from('x')), /\.gcode/);
 
     await d.startPrint('cube.gcode');
@@ -111,6 +113,8 @@ test('OctoPrint: status, print lifecycle, files, control, camera', async () => {
 
     await d.upload('up.gcode', Buffer.from('G28'));
     assert.ok(fake.p.files.some((f) => f.path === 'up.gcode'));
+    await d.upload('up.gcode', Buffer.from('G28'), 'parts');
+    assert.ok(fake.p.files.some((f) => f.path === 'parts/up.gcode'));
     await d.startPrint('parts/clip.gcode');
     s = await waitFor(d, (x) => x.status === 'printing');
     assert.equal(s.job.file, 'parts/clip.gcode');
@@ -160,6 +164,8 @@ test('PrusaLink: digest auth, print lifecycle, files, upload', async () => {
 
     await d.upload('part.bgcode', Buffer.from('x'.repeat(100)));
     assert.deepEqual(fake.p.uploads[0], { name: 'part.bgcode', size: 100, printAfter: '?0' });
+    await d.upload('part.bgcode', Buffer.from('x'), 'Parts/New ones');
+    assert.equal(fake.p.uploads[1].name, 'Parts/New ones/part.bgcode');
     await d.startPrint('SHAPE~1.BGC');
     s = await waitFor(d, (x) => x.status === 'printing');
     assert.equal(s.job.progress, 30);

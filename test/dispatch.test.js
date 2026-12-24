@@ -387,3 +387,31 @@ test('a plain print of a library file needs no request', async () => {
     assert.deepEqual(JSON.parse(row.plan).map((c) => [c.slot, c.rollId, c.material, c.balanceGrams]), [[0, t.roll.id, 'PLA', 1000]]);
   } finally { await t.stop(); }
 });
+
+test('a file sent to a folder on the printer keeps its link to the library', async () => {
+  const t = await hubWithQueue();
+  const send = (name, folder, content) =>
+    fetch(`${t.hub.base}/api/printers/voron/upload?name=${name}&folder=${encodeURIComponent(folder)}`, {
+      method: 'POST', headers: { Origin: t.hub.base, Cookie: t.hub.admin }, body: gcode(content),
+    });
+  try {
+    const sent = await send('clip.gcode', 'old', '; folder');
+    const { file, libraryId } = await sent.json();
+    assert.deepEqual([sent.status, file], [200, 'old/clip.gcode']);
+    assert.ok((await t.boss('/api/printers/voron/files')).data.some((f) => f.name === 'old/clip.gcode'));
+    const item = (await t.boss('/api/library')).data.find((i) => i.id === libraryId);
+    // Not at the top, where the hub would look for it by name.
+    assert.deepEqual([item.sentTo, item.sentAs.map((s) => [s.printerId, s.file])], [[], [['voron', 'old/clip.gcode']]]);
+    assert.equal((await send('clip.gcode', '../config', '; folder')).status >= 400, true);
+    assert.equal(t.fake.uploads.length, 1);
+
+    const body = { file: 'old/clip.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: t.roll.id } };
+    assert.equal((await t.oper(PRINT, { body })).status, 200);
+    assert.ok(await t.until(async () => (await t.boss('/api/jobs')).data[0]?.libraryFile?.id === libraryId));
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(t.hub.dir, 'data', 'kobra-x.sqlite'), { readOnly: true });
+    const row = db.prepare('SELECT * FROM print_dispatches').get();
+    db.close();
+    assert.equal(row.file_sha256, sha(gcode('; folder')));
+  } finally { await t.stop(); }
+});

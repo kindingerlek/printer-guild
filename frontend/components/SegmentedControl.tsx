@@ -1,6 +1,18 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, CSSProperties, ReactNode } from 'react';
+import { useTooltip } from './Tooltip';
 
-export type Segment<T extends string> = { id: T; label: ReactNode };
+// `hint` names one that only has an icon.
+export type Segment<T extends string> = { id: T; label: ReactNode; hint?: string };
+
+function SegmentButton({ hint, ...rest }: ComponentPropsWithoutRef<'button'> & { hint?: string }) {
+  const { props, tooltip } = useTooltip(hint || null);
+  return (
+    <>
+      <button type="button" {...rest} {...(hint && { ...props, 'aria-label': hint })} />
+      {tooltip}
+    </>
+  );
+}
 
 // A choice between a few views, in columns of the same width. The highlight
 // slides to the one selected. With `expanded`, the selected one also shows whether
@@ -29,10 +41,10 @@ export function SegmentedControl<T extends string>({
       style={{ '--segments': options.length, '--at': at } as CSSProperties}
     >
       {at >= 0 && <span className="segmented-thumb" aria-hidden="true" />}
-      {options.map(({ id, label: text }) => (
-        <button
+      {options.map(({ id, label: text, hint }) => (
+        <SegmentButton
           key={id}
-          type="button"
+          hint={hint}
           aria-pressed={id === value}
           aria-expanded={id === value ? expanded : undefined}
           onClick={() => onChange(id)}
@@ -43,7 +55,7 @@ export function SegmentedControl<T extends string>({
               <path d="M3 5.5l5 5 5-5" />
             </svg>
           )}
-        </button>
+        </SegmentButton>
       ))}
     </div>
   );

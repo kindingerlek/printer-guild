@@ -52,7 +52,7 @@ function useClicks() {
   };
 }
 
-function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] }) {
+export function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] }) {
   const source = item.thumb
     ? item
     : item.kind === 'model'

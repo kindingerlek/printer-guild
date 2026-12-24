@@ -425,7 +425,8 @@ class AnycubicDriver extends PrinterDriver {
     this.fileRecords = new Map([...files.values()].map((f) => [f.filename, f]));
     return [...files.values()]
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-      .map((f) => ({ name: f.filename, size: f.size || null }));
+      // Seconds or milliseconds, depending on the firmware.
+      .map((f) => ({ name: f.filename, size: f.size || null, modified: f.timestamp ? (f.timestamp < 1e12 ? f.timestamp * 1000 : f.timestamp) : null }));
   }
 
   async fileRecord(filename) {
