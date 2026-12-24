@@ -1864,7 +1864,6 @@ button.gcode-line:hover { background: var(--surface-2); }
 }
 /* The statement's own rows: ⋯ at the end, and sorting from the filters where there are no titles. */
 .statement-table .finance-actions { padding-inline: 4px 12px; }
-@media (min-width: 701px) { .select.statement-sort { display: none; } }
 @media (max-width: 700px) {
   .finance-table.statement-table .finance-entry-row { align-items: center; padding: var(--row-pad) 0; }
   .statement-table .finance-toggle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }

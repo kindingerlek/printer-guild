@@ -7,15 +7,18 @@ import { RowActions } from '../components/RowActions';
 import { Select } from '../components/Select';
 import { compareValues, SortHeader } from '../components/SortHeader';
 import type { Sort } from '../components/SortHeader';
+import { SortPicker } from '../components/SortPicker';
+import type { SortColumn } from '../components/SortPicker';
 import { useStored } from '../components/useStored';
 import { formatFullDate, machineDate } from '../dates';
 import type { DateValue } from '../dates';
+import * as text from '../../lib/statement-text';
+import type { Column } from '../../lib/statement-text';
 import i18n from '../i18n';
-import { formatNumber } from '../number';
 import { currentUser, may } from '../permissions';
 import { TransferDetails } from './AssetTransfers';
 import { ExpenseDetails } from './ExpenseHistory';
-import { categoryName, expenseText } from './labels';
+import { expenseText, sourceLabel, translate } from './labels';
 import { noNames } from './names';
 import type { Names } from './names';
 import { StatementAmount } from './StatementAmount';
@@ -48,39 +51,11 @@ export function Pagination({
   );
 }
 
+const words = (names: Names = noNames) => ({ t: translate, language: i18n.language, names });
+
 // Expenses and filament come with their parts, so they can be shown in the person's
 // language and with names instead of IDs.
-export function entryText(row: Entry, names: Names = noNames) {
-  const { detail } = row;
-  if (!detail) return row.description;
-  if (!('type' in detail)) return detail.expense ? expenseText(detail) : row.description;
-  if (detail.type === 'filament')
-    return [
-      names.print(detail.job) || i18n.t('Print job'),
-      names.spool(detail.spool),
-      formatNumber(detail.mg / 1000) + ' g',
-    ].join(' · ');
-  if (detail.type === 'transfer' && detail.movement?.kind === 'spool') return names.spool(detail.movement.asset);
-  if (detail.type === 'transfer') return detail.movement?.label || row.description;
-  return row.description;
-}
-
-export function sourceLabel(kind: string) {
-  return (
-    (
-      {
-        advance: i18n.t('Paid for others'),
-        transfer: i18n.t('Asset purchase'),
-        maintenance: i18n.t('Maintenance'),
-        part: i18n.t('Replacement part'),
-        filament: i18n.t('Filament'),
-        expense: i18n.t('Shared expense'),
-        payment: i18n.t('Payment'),
-        reversal: i18n.t('Reversal'),
-      } as Record<string, string>
-    )[kind] || categoryName(kind)
-  );
-}
+export const entryText = (row: Entry, names?: Names) => text.entryText(row, words(names));
 
 // Each choice adds one more source, shown as a chip below the bar.
 export function SourceFilter({
@@ -109,38 +84,24 @@ export function SourceFilter({
   );
 }
 
-export type Column = 'createdAt' | 'kind' | 'description' | 'cents';
+export type { Column };
 export type ActivityOrder = Sort<Column>;
 export const newestFirst: ActivityOrder = { by: 'createdAt', desc: true };
 
-const orders: [string, ActivityOrder][] = [
-  ['Newest first', newestFirst],
-  ['Oldest first', { by: 'createdAt', desc: false }],
-  ['Lowest amount first', { by: 'cents', desc: false }],
-  ['Highest amount first', { by: 'cents', desc: true }],
+// The titles of the table, all of which sort it.
+const activityColumns = (general: boolean): SortColumn<Column>[] => [
+  { by: 'createdAt', label: i18n.t('Date'), startsDesc: true },
+  ...(general ? [{ by: 'partner' as const, label: i18n.t('Partner') }] : []),
+  { by: 'kind', label: i18n.t('Source') },
+  { by: 'description', label: i18n.t('Description') },
+  { by: 'cents', label: i18n.t('Amount') },
 ];
-const orderId = ({ by, desc }: ActivityOrder) => `${by}:${desc}`;
-
-// Phones have no column titles to sort by.
-export function PhoneSort({ sort, setSort }: { sort: ActivityOrder; setSort: (sort: ActivityOrder) => void }) {
-  return (
-    <Select
-      className="statement-sort"
-      label={i18n.t('Sort by')}
-      placeholder={i18n.t('Sort by')}
-      options={orders.map(([text, order]) => ({ id: orderId(order), text: i18n.t(text) }))}
-      value={orderId(sort)}
-      pick={(id) => setSort(orders.find(([, order]) => orderId(order) === id)![1])}
-    />
-  );
-}
 
 export function ActivityTable({
   entries,
   general = false,
   sort,
   setSort,
-  sortable = ['createdAt', 'kind', 'description', 'cents'],
   names,
   canReverse,
   onReverse,
@@ -150,7 +111,6 @@ export function ActivityTable({
   general?: boolean;
   sort?: ActivityOrder;
   setSort?: (sort: ActivityOrder) => void;
-  sortable?: Column[];
   names?: Names;
   canReverse?: (row: Entry) => boolean;
   // With it, rows get a menu.
@@ -158,25 +118,12 @@ export function ActivityTable({
   empty?: string;
 }) {
   const [expanded, setExpanded] = useState('');
-  const heading = (by: Column, label: string) =>
-    sort && setSort && sortable.includes(by) ? (
-      <SortHeader
-        by={by}
-        label={label}
-        sort={sort}
-        setSort={setSort}
-        startsDesc={by === 'createdAt'}
-        numeric={by === 'cents'}
-      />
-    ) : (
-      <th role="columnheader" className={by === 'cents' ? 'num' : undefined}>
-        {label}
-      </th>
-    );
+  const headings = activityColumns(general);
   const columns = 4 + Number(general) + Number(!!onReverse);
 
   return (
     <>
+      {sort && setSort && entries.length > 0 && <SortPicker columns={headings} sort={sort} setSort={setSort} />}
       <div className="table-wrap">
         <table className={`table finance-table statement-table${general ? ' general' : ''}`} role="table">
           <colgroup>
@@ -189,11 +136,23 @@ export function ActivityTable({
           </colgroup>
           <thead role="rowgroup">
             <tr role="row">
-              {heading('createdAt', i18n.t('Date'))}
-              {general && <th role="columnheader">{i18n.t('Partner')}</th>}
-              {heading('kind', i18n.t('Source'))}
-              {heading('description', i18n.t('Description'))}
-              {heading('cents', i18n.t('Amount'))}
+              {headings.map(({ by, label, startsDesc }) =>
+                sort && setSort ? (
+                  <SortHeader
+                    key={by}
+                    by={by}
+                    label={label}
+                    sort={sort}
+                    setSort={setSort}
+                    startsDesc={startsDesc}
+                    numeric={by === 'cents'}
+                  />
+                ) : (
+                  <th key={by} role="columnheader" className={by === 'cents' ? 'num' : undefined}>
+                    {label}
+                  </th>
+                )
+              )}
               {onReverse && (
                 <th role="columnheader">
                   <span className="visually-hidden">{i18n.t('Actions')}</span>
@@ -206,7 +165,7 @@ export function ActivityTable({
               const id = row.userId + ':' + row.id;
               const open = expanded === id;
               const toggle = () => setExpanded(open ? '' : id);
-              const text = entryText(row, names);
+              const described = entryText(row, names);
               return (
                 <Fragment key={id}>
                   <tr
@@ -234,10 +193,10 @@ export function ActivityTable({
                     <td className="finance-description" role="cell" data-label={i18n.t('Description')}>
                       {row.detail ? (
                         <button type="button" className="finance-toggle" aria-expanded={open}>
-                          {text}
+                          {described}
                         </button>
                       ) : (
-                        text
+                        described
                       )}
                     </td>
                     <td role="cell" data-label={i18n.t('Amount')} className="num finance-amount">
@@ -246,7 +205,7 @@ export function ActivityTable({
                     {onReverse && (
                       <td role="cell" className="finance-actions" onClick={(event) => event.stopPropagation()}>
                         <RowActions
-                          label={i18n.t('More actions for {{name}}', { name: text })}
+                          label={i18n.t('More actions for {{name}}', { name: described })}
                           more={[canReverse?.(row) && { label: i18n.t('Reverse'), run: () => onReverse(row) }]}
                         />
                       </td>
@@ -270,28 +229,24 @@ export function ActivityTable({
   );
 }
 
-// Sorts and filters a list that is all here. `cents` is what is owed, so the
-// amount shown is its opposite.
-export function arrange(entries: Entry[], kinds: string[], { by, desc }: ActivityOrder) {
-  const value = (row: Entry) =>
-    ({ createdAt: row.createdAt, kind: sourceLabel(row.kind), description: entryText(row), cents: -row.cents })[by];
-  return entries
-    .filter((row) => !kinds.length || kinds.includes(row.kind))
-    .sort((a, b) => compareValues(value(a), value(b), desc) || b.createdAt - a.createdAt);
-}
+// Sorts and filters a list that is all here.
+export const arrange = (entries: Entry[], kinds: string[], order: ActivityOrder) =>
+  text.sortEntries(
+    entries.filter((row) => !kinds.length || kinds.includes(row.kind)),
+    order,
+    words()
+  );
 
-export const validOrder = (columns: Column[]) => (sort: ActivityOrder) =>
-  columns.includes(sort?.by) && typeof sort.desc === 'boolean';
+export const validOrder =
+  (general = false) =>
+  (sort: ActivityOrder) =>
+    typeof sort?.desc === 'boolean' && activityColumns(general).some(({ by }) => by === sort.by);
 
 // A whole list of expenses, with its filter, order and pages.
 export function ExpenseList({ entries, label, empty }: { entries: Entry[]; label: string; empty: string }) {
   const [kinds, setKinds] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useStored(
-    'expensesSort',
-    newestFirst,
-    validOrder(['createdAt', 'kind', 'description', 'cents'])
-  );
+  const [sort, setSort] = useStored('expensesSort', newestFirst, validOrder());
   if (!entries.length) return <p className="finance-empty">{empty}</p>;
   const found = arrange(entries, kinds, sort);
   const start = offset < found.length ? offset : 0;
@@ -313,7 +268,6 @@ export function ExpenseList({ entries, label, empty }: { entries: Entry[]; label
           remove: () => filter(kinds.filter((other) => other !== kind)),
         }))}
         onClear={() => filter([])}
-        actions={<PhoneSort sort={sort} setSort={order} />}
       >
         <SourceFilter
           values={entries.map((row) => row.kind)}

@@ -1,32 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import i18n from '../i18n';
-import { filamentName, type InventorySpool } from '../spools/SpoolDialog';
+import * as text from '../../lib/statement-text';
+import type { Names } from '../../lib/statement-text';
+import type { InventorySpool } from '../spools/SpoolDialog';
 import type { Report } from '../spools/SpoolsPage';
+import { translate } from './labels';
 
-export type Names = {
-  spool: (id: string | number) => string;
-  // Null while it isn't known.
-  print: (job: string) => string | null;
-};
-
+export type { Names };
 type Usage = Pick<Report['usage'][number], 'job' | 'print'>;
 
-export function makeNames(usage: Usage[] | undefined, spools: Pick<InventorySpool, 'id' | 'filament'>[]): Names {
-  const prints = new Map(usage?.map((row) => [row.job, row.print]));
-  const filaments = new Map(spools.map((spool) => [String(spool.id), filamentName(spool.filament)]));
-  return {
-    spool: (id) => {
-      const name = filaments.get(String(id));
-      return name ? `${name} (#${id})` : i18n.t('Spool number', { id });
-    },
-    print: (job) => {
-      if (!prints.has(job)) return null;
-      const print = prints.get(job);
-      return print ? print.title || i18n.t('Print removed from the log') : i18n.t('Someone else’s print');
-    },
-  };
-}
+export const makeNames = (usage: Usage[] | undefined, spools: Pick<InventorySpool, 'id' | 'filament'>[]): Names =>
+  text.makeNames(usage, spools, translate);
 export const noNames = makeNames(undefined, []);
 
 // The ledger only has numbers and IDs. The Spools page's own data names them,

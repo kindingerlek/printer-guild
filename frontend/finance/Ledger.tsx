@@ -8,22 +8,14 @@ import { PersonSelect } from '../components/PersonSelect';
 import { useStored } from '../components/useStored';
 import i18n from '../i18n';
 import type { User } from '../types';
+import { sourceLabel } from './labels';
 import { useNames } from './names';
 import { ReversalDialog } from './ReversalDialog';
 import type { Reversal } from './ReversalDialog';
 import { reversibleParts } from './reversible';
 import { StatementAmount } from './StatementAmount';
-import {
-  ActivityTable,
-  entryText,
-  newestFirst,
-  Pagination,
-  PhoneSort,
-  SourceFilter,
-  sourceLabel,
-  validOrder,
-} from './StatementEntries';
-import type { ActivityOrder, Column } from './StatementEntries';
+import { ActivityTable, entryText, newestFirst, Pagination, SourceFilter, validOrder } from './StatementEntries';
+import type { ActivityOrder } from './StatementEntries';
 import { money, pageSize, type Entry } from './types';
 
 type Statistics = {
@@ -73,10 +65,6 @@ function PrintSummary({ stats: s }: { stats: Statistics }) {
   );
 }
 
-// The server sorts and pages, but by internal codes and IDs in the other columns:
-// their order wouldn't be the one of the names on screen.
-const sortable: Column[] = ['createdAt', 'cents'];
-
 // The server's order. It keeps what is owed as positive, the opposite of the amount shown.
 export const serverOrder = ({ by, desc }: ActivityOrder) => ({
   sort: by,
@@ -107,15 +95,20 @@ export function Ledger({
   });
   const [kinds, setKinds] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useStored('statementSort', newestFirst, validOrder(sortable));
+  const [sort, setSort] = useStored(
+    general ? 'generalStatementSort' : 'statementSort',
+    newestFirst,
+    validOrder(general)
+  );
   const { by, desc } = sort;
+  const { language } = i18n; // the server sorts by the texts on screen
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [reversing, setReversing] = useState<Entry | null>(null);
   useEffect(() => {
     let active = true;
-    const query = new URLSearchParams({ offset: String(offset), ...serverOrder({ by, desc }), options: '1' });
+    const query = new URLSearchParams({ offset: String(offset), ...serverOrder({ by, desc }), language, options: '1' });
     if (general) {
       query.set('scope', 'general');
       for (const id of selected) query.append('partner', id);
@@ -132,7 +125,7 @@ export function Ledger({
     return () => {
       active = false;
     };
-  }, [general, selected, kinds, offset, revision, by, desc, attempt]);
+  }, [general, selected, kinds, offset, revision, by, desc, language, attempt]);
   const details = data?.entries.map((row) => row.detail) || [];
   const hasFilament = details.some((d) => d && 'type' in d && d.type === 'filament');
   const names = useNames({
@@ -224,7 +217,6 @@ export function Ledger({
                 setSelected([]);
                 filterKinds([]);
               }}
-              actions={<PhoneSort sort={sort} setSort={order} />}
             >
               {general && (
                 <PersonSelect
@@ -248,7 +240,6 @@ export function Ledger({
               general={general}
               sort={sort}
               setSort={order}
-              sortable={sortable}
               names={names}
               canReverse={(row) => reversibleParts(row, members).length > 0}
               onReverse={reverse && setReversing}

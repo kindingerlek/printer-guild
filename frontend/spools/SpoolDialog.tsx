@@ -6,6 +6,7 @@ import { Checked, Field, FieldError } from '../components/Field';
 import { Modal } from '../components/Modal';
 import { Wizard } from '../components/Wizard';
 import type { Stage } from '../components/Wizard';
+import { filamentName } from '../../lib/statement-text';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -45,9 +46,7 @@ export type InventorySpool = {
   last_used?: string;
   archived: boolean;
 };
-export function filamentName(f: Filament) {
-  return [f.vendor?.name, f.material, f.name].filter(Boolean).join(' · ') || 'Filament #' + f.id;
-}
+export { filamentName };
 export function spoolFields(s?: InventorySpool) {
   const initial = String(s?.initial_weight ?? s?.filament.weight ?? s?.remaining_weight ?? 1000);
   return {

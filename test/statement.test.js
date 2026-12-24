@@ -58,6 +58,71 @@ test('a list that is all here sorts by what it shows', () => {
   assert.equal(ids(['payment', 'expense'], 'description', true), 'ba');
 });
 
+test('every column sorts by what it shows, in the language it is shown in', () => {
+  const { makeNames, sortEntries } = require('../lib/statement-text');
+  const pt = require('../locales/pt-BR.json');
+  const words = (language) => {
+    const t = (key, values = {}) => (language === 'en' ? key : pt[key] || key).replace(/{{(\w+)}}/g, (_m, name) => values[name]);
+    const names = makeNames([{ job: 'j1', print: { title: 'Zebra' } }, { job: 'j2' }], [{ id: 4, filament: { id: 1, name: 'Ocean' } }], t);
+    return { t, language, names };
+  };
+  const filament = (job) => ({ type: 'filament', job, spool: 4, mg: 1000 });
+  const rows = [
+    { id: 'a', kind: 'filament', cents: 5, createdAt: 1, username: 'Zoe', description: '#4 · a', detail: filament('j1') },
+    { id: 'b', kind: 'advance', cents: 0, createdAt: 2, username: 'ana', description: 'Item 10' },
+    { id: 'c', kind: 'payment', cents: -9, createdAt: 3, username: 'Zoe', description: 'Item 9', partnerNames: ['Bob', 'Zoe'] },
+    { id: 'd', kind: 'filament', cents: 7, createdAt: 4, username: 'Élio', description: '#4 · b', detail: filament('j2') },
+  ];
+  const ids = (by, desc, language = 'en') => sortEntries(rows, { by, desc }, words(language)).map((row) => row.id).join('');
+  assert.equal(ids('description', false), 'cbda'); // Item 9, Item 10, Someone else’s print, Zebra
+  assert.equal(ids('description', true), 'adbc');
+  assert.equal(ids('partner', false), 'bcda'); // ana, Bob, Élio, Zoe
+  assert.equal(ids('kind', false), 'dabc'); // Filament, newest first; Paid for others; Payment
+  assert.equal(ids('kind', false, 'pt-BR'), sortedKinds(rows, pt));
+  // No amount goes last both ways.
+  assert.equal(ids('cents', false), 'dacb');
+  assert.equal(ids('cents', true), 'cadb');
+});
+const sortedKinds = (rows, pt) => {
+  const label = { filament: pt.Filament, advance: pt['Paid for others'], payment: pt.Payment };
+  return [...rows].sort((a, b) => label[a.kind].localeCompare(label[b.kind], 'pt-BR') || b.createdAt - a.createdAt).map((row) => row.id).join('');
+};
+
+test('the server sorts the whole statement before cutting it into pages', async (t) => {
+  const { startHub } = require('./start-hub');
+  const hub = await startHub();
+  t.after(() => hub.stop());
+  const add = async (username) => {
+    const made = await hub.call('/api/users', { body: { username, password: 'password123', partner: true }, cookie: hub.admin });
+    assert.ok(made.status < 300, JSON.stringify(made.data));
+    return made.data.id || made.data.user.id;
+  };
+  const people = [await add('zoe'), await add('bob')];
+  for (let n = 1; n <= 24; n++) {
+    const made = await hub.call('/api/financial-entries', {
+      body: { requestId: `statement-order-${String(n).padStart(4, '0')}`, userId: people[n % 2], recipientId: people[(n + 1) % 2], kind: 'payment', cents: n, description: `Part ${(n * 7) % 25}` },
+      cookie: hub.admin,
+    });
+    assert.ok(made.status < 300, JSON.stringify(made.data));
+  }
+  const pages = async (sort, direction) => {
+    const rows = [];
+    for (const offset of [0, 10, 20]) {
+      const page = await hub.call(`/api/statement-page?scope=general&language=en&sort=${sort}&direction=${direction}&offset=${offset}`, { cookie: hub.admin });
+      assert.equal(page.status, 200);
+      assert.equal(page.data.entries.length, offset === 20 ? 4 : 11);
+      rows.push(...page.data.entries.slice(0, 10));
+    }
+    assert.equal(new Set(rows.map((row) => row.id)).size, 24);
+    return rows;
+  };
+  const numbers = (await pages('description', 'asc')).map((row) => Number(row.description.slice(5)));
+  assert.deepEqual(numbers, Array.from({ length: 24 }, (_, n) => n + 1)); // Part 2 before Part 10
+  const names = (await pages('partner', 'desc')).map((row) => row.partnerNames[0]);
+  assert.deepEqual(names, [...Array(12).fill('zoe'), ...Array(12).fill('bob')]);
+  assert.equal((await hub.call('/api/statement-page?sort=userId', { cookie: hub.admin })).status, 400);
+});
+
 test('only what the server can reverse is offered', () => {
   const parts = (row) => ui.reversibleParts(row, members).map((part) => part.userId);
   const payment = { id: 'p', userId: 'ana', username: 'Ana', cents: -100, detail: { type: 'payment', reversedAt: null } };

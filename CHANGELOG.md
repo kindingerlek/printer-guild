@@ -182,7 +182,8 @@ the app's top bar.
   waiting for a name takes one line each, and consumption, charges and what each
   partner spent sort from their column titles.
 - **Statement.** Payments take an amount in money instead of cents, and an entry is
-  reversed from its own menu. The two balances say what each one counts.
+  reversed from its own menu. The two balances say what each one counts, and every
+  column sorts the whole list, not only the page on screen.
 - **Settings.** Currency and the energy tariff moved to the new **General** tab, and
   **Power and automations** shows one printer at a time.
 - **The hub's currency is used everywhere**, with no conversion: changing it only
