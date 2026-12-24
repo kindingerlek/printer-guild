@@ -2,6 +2,8 @@ import i18n from '../i18n';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
+import { Hint, HintButton } from '../components/Tooltip';
 import { Activity } from './Activity';
 import { fileWarnings, fullDate, madeFor, modified, printerName, seesActivity } from './fileFacts';
 import type { folderFacts } from './fileFacts';
@@ -82,38 +84,41 @@ function Panel({
         <h3>{title}</h3>
         {hold && (
           <span className="lib-hold">
-            <button
-              type="button"
-              className="btn ghost small icon"
+            <HintButton
+              variant="ghost"
+              size="small"
+              className="icon"
               aria-pressed={hold.locked}
-              title={i18n.t('Lock: keep showing this item')}
+              hint={i18n.t('Lock: keep showing this item')}
               aria-label={i18n.t('Lock: keep showing this item')}
               onClick={hold.lock}
             >
               <Icon name={hold.locked ? 'lock' : 'unlock'} />
-            </button>
-            <button
-              type="button"
-              className="btn ghost small icon"
+            </HintButton>
+            <HintButton
+              variant="ghost"
+              size="small"
+              className="icon"
               aria-pressed={hold.pinned}
-              title={i18n.t('Pin: keep open and follow what you open')}
+              hint={i18n.t('Pin: keep open and follow what you open')}
               aria-label={i18n.t('Pin: keep open and follow what you open')}
               onClick={hold.pin}
             >
               <Icon name="pin" />
-            </button>
+            </HintButton>
           </span>
         )}
-        <button
+        <HintButton
           ref={button}
-          type="button"
-          className="btn ghost small icon"
-          title={i18n.t('Close details')}
+          variant="ghost"
+          size="small"
+          className="icon"
+          hint={i18n.t('Close details')}
           aria-label={i18n.t('Close details')}
           onClick={close}
         >
           ✕
-        </button>
+        </HintButton>
       </header>
       {activity && (
         <div className="lib-tabs" role="group" aria-label={i18n.t('Details')}>
@@ -171,7 +176,6 @@ export function FileDetails({
       <button
         type="button"
         className="lib-picture"
-        title={i18n.t('Preview')}
         aria-label={i18n.t('Preview {{name}}', { name: item.name })}
         onClick={preview}
       >
@@ -183,7 +187,7 @@ export function FileDetails({
       </button>
       <div className="lib-details-actions">
         {allowed && (
-          <Button variant="primary" disabled={!!blocked || busy} title={blocked} onClick={start}>
+          <Button variant="primary" disabled={!!blocked || busy} onClick={start}>
             {label}
           </Button>
         )}
@@ -209,8 +213,8 @@ export function FileDetails({
           ],
           [i18n.t('Owner'), mine ? i18n.t('Me') : item.ownerName || i18n.t('Former member')],
           [i18n.t('Size'), bytes(item.size)],
-          [i18n.t('Modified'), fullDate(modified(item))],
-          [i18n.t('Added'), fullDate(item.addedAt)],
+          [i18n.t('Modified'), <DateTime value={modified(item)} focusable />],
+          [i18n.t('Added'), <DateTime value={item.addedAt} focusable />],
           (item.version || 1) > 1 && [i18n.t('Version'), item.version],
           item.expiresAt && [i18n.t('File removed on'), fullDate(item.expiresAt)],
           source && [i18n.t('Sliced from'), source.name],
@@ -226,10 +230,10 @@ export function FileDetails({
             i18n.t('Colors'),
             <span className="lib-row-tags">
               {item.colors!.map((color) => (
-                <span
+                <Hint
                   key={color.index}
                   className="swatch lib-dot"
-                  title={[color.material, color.grams && `${Math.round(color.grams)} g`].filter(Boolean).join(' · ')}
+                  text={[color.material, color.grams && `${Math.round(color.grams)} g`].filter(Boolean).join(' · ')}
                   style={{ background: color.color }}
                 />
               ))}
@@ -301,7 +305,7 @@ export function FolderDetails({
               .join(', '),
           ],
           !!facts.count && [i18n.t('Size'), bytes(facts.size)],
-          !!facts.modified && [i18n.t('Modified'), fullDate(facts.modified)],
+          !!facts.modified && [i18n.t('Modified'), <DateTime value={facts.modified} focusable />],
           [i18n.t('Shared with'), grantNames(info, shares)],
         ]}
       />

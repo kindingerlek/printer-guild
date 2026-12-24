@@ -173,8 +173,8 @@ the app's top bar.
 - **One look and one way of working on most pages.** Tables sort from their column
   titles, filters sit in one bar, and each row shows its main action with the rest
   under **⋯**, where Delete always is. Dates read the same everywhere, and dialogs
-  share their sizes and buttons. The library and the spools
-  page still have part of the old look.
+  share their sizes and buttons. The spools page still has
+  part of the old look.
 - **Nothing you typed is lost by accident.** Closing a dialog or leaving a page with
   something unsaved asks first. Missing or wrong fields say so below each one.
 - **Comfortable or compact.** Choose how close together things are under **Account →

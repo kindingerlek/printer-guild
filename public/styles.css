@@ -363,12 +363,6 @@ body.cam-window-full { overflow: hidden; }
 .name { margin: 0; font-size: 17px; font-weight: 650; }
 .model { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 
-.pill {
-  flex: none;
-  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
-  padding: 4px 10px; border-radius: var(--r-pill);
-  background: var(--surface-2); color: var(--muted);
-}
 
 .printer-status { flex: none; }
 .file { display: block; margin: 0 0 8px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -986,7 +980,6 @@ input[type="color"] { padding: 2px; height: 36px; width: 100%; cursor: pointer; 
 @media (max-width: 600px) and (pointer: coarse) { .session-table .row-expand { min-height: 44px; } }
 .form-row.three { grid-template-columns: 1fr 1fr 1fr; }
 .table-wrap.flat { border: 0; border-radius: 0; margin-top: 8px; }
-.pill.tag { margin-left: 8px; font-size: 11px; background: var(--surface-2); color: var(--muted); }
 
 .auth-page { min-height: 100vh; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); box-sizing: border-box; }
 #fork-login { width: 100%; max-width: 380px; }
@@ -1345,7 +1338,7 @@ video.tl-video { display: block; width: 100%; max-height: 70vh; background: #000
 .lib-places { display: none; }
 .lib-head-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
 .lib-new .lib-icon { display: block; }
-.lib-info { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 38px; }
+.lib-info { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 38px; min-height: 38px; }
 .lib-info[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 .lib-new { display: inline-flex; }
 .lib-new > .btn:first-child { border-radius: var(--r) 0 0 var(--r); }
@@ -1430,12 +1423,9 @@ button.lib-twist { cursor: pointer; }
 @media (max-width: 560px) { .lib-page { --page-pad: 16px; } }
 @media (max-width: 600px) { .lib-main { min-height: 40vh; } }
 .lib-icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-.lib-filters { display: flex; flex-direction: column; gap: 8px; }
-.lib-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
-.lib-toolbar input[type="search"] { flex: 1 1 200px; min-width: 0; }
-.lib-toolbar > .select { flex: 0 0 auto; width: 210px; }
-.lib-active-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.row-menu .check { padding: 7px 10px; cursor: pointer; }
+.lib-toolbar { display: flex; align-items: flex-start; gap: var(--space-inline); }
+.lib-toolbar > .filter-bar { flex: 1; min-width: 0; margin-bottom: 0; }
+.row-menu .hub-check { padding: 7px 10px; cursor: pointer; }
 .lib-bulk { position: sticky; top: calc(var(--topbar-h, 0px) + 8px); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 38px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--surface); font-size: 14px; }
 .lib-bulk strong { margin-right: auto; }
 .lib-tag-drop { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r); }
@@ -1447,9 +1437,12 @@ button.lib-twist { cursor: pointer; }
 .lib-drop { position: absolute; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; border: 2px dashed var(--accent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
 .lib-drop strong { position: sticky; bottom: 24px; max-width: calc(100% - 48px); box-sizing: border-box; margin: 24px; padding: 12px 20px; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-text); font-size: 15px; overflow-wrap: anywhere; }
 .table .lib-check { width: 16px; padding-right: 0; }
-.lib-check input { display: block; width: 16px; height: 16px; accent-color: var(--accent); }
+.lib-check .hub-check { display: flex; }
+.lib-check input { display: block; margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }
 .lib-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .lib-mark { flex: none; display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; }
+.lib-name-box { min-width: 0; }
+.lib-cut { display: block; overflow: hidden; text-overflow: ellipsis; }
 .lib-kind { display: inline-flex; flex: none; color: var(--muted); }
 .lib-kind.model { color: var(--accent); }
 button.lib-mark { cursor: pointer; }
@@ -1468,11 +1461,7 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .lib-folder-icon { display: flex; align-items: center; justify-content: center; background: none; color: var(--muted); }
 .lib-folder-icon .lib-icon { width: 26px; height: 26px; fill: currentColor; }
 .lib-empty-hint { padding: 0 16px 20px; text-align: center; }
-/* Slice and Print show on the row being pointed at, or reached with the keyboard. */
-.lib-table .lib-start { opacity: 0; }
-.lib-table tr:hover .lib-start, .lib-table tr:has(:focus-visible) .lib-start { opacity: 1; }
-.lib-table tr:hover .lib-start:disabled, .lib-table tr:has(:focus-visible) .lib-start:disabled { opacity: .5; }
-/* With no pointer to hover, they're in the menu and the details. */
+/* Without a pointer the name gets the width: Slice and Print are in the menu and the details. */
 @media (hover: none) { .lib-table .lib-start { display: none; } }
 .btn.lib-warn { display: inline-flex; align-items: center; color: var(--warn); }
 .lib-name wbr { display: none; } /* it would break even a nowrap line */
@@ -1541,11 +1530,6 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
   .lib-bulk > .icon { justify-self: start; }
   .lib-bulk > strong { grid-column: 2 / -1; align-self: center; margin: 0; }
   .lib-bulk > .btn:not(.icon) { justify-content: center; min-width: 0; padding-inline: 4px; font-size: clamp(12px, 3.5vw, 13px); }
-  .lib-toolbar > :is(.select, .btn:not(.lib-info)) { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
-  .lib-toolbar input[type="search"] { flex-basis: 100%; }
-  .lib-toolbar:has(> .btn:not(.lib-info)) input[type="search"] { flex-basis: 150px; }
-  .lib-toolbar:has(> .btn:not(.lib-info)) > .select { flex: 0 1 165px; }
-  .lib-toolbar:has(> .btn:not(.lib-info)) > .btn:not(.lib-info) { flex: 1 1 auto; justify-content: center; }
 }
 
 /* Slice dialog tabs: the same height on each, so the buttons stay put */
@@ -2234,18 +2218,17 @@ button.gcode-line:hover { background: var(--surface-2); }
 .row-menu :is(button, a) { box-sizing: border-box; text-decoration: none; display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--r); background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .row-menu :is(button, a):is(:hover, :focus-visible) { background: var(--surface-2); }
 .row-menu button.danger { color: var(--danger); }
-dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .lib-version-form { padding: 14px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: var(--r); }
 .lib-version-form input { box-sizing: border-box; width: 100%; min-width: 0; }
 .lib-versions, .lib-share { list-style: none; margin: 0; padding: 0; }
 .lib-version { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
 .lib-version[data-removed] { opacity: .65; }
 .lib-version p { margin: 0 0 3px; }
+.lib-version .hub-badge { margin-left: var(--space-inline); }
 .lib-version .lib-sub, .lib-share .lib-sub { white-space: normal; overflow-wrap: anywhere; }
 .lib-version-message { font-size: 14px; overflow-wrap: anywhere; }
-.lib-version .row-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 260px; }
+.lib-share .select { flex: none; width: 190px; max-width: 55%; }
 .lib-share li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
-.lib-share select { flex: none; }
 .dlg-hint.warn { color: var(--warn); }
 .lib-space { display: grid; gap: 8px; }
 .lib-space > p { margin: 0; }
@@ -2253,9 +2236,8 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .user-library { display: grid; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r); }
 .user-library legend { padding: 0 6px; font-size: 13px; }
 @media (max-width: 600px) {
-  .lib-version { grid-template-columns: 48px minmax(0, 1fr); }
+  .lib-version { grid-template-columns: 48px minmax(0, 1fr) auto; }
   .lib-version .lib-thumb { width: 48px; height: 48px; }
-  .lib-version .row-actions { grid-column: 1 / -1; justify-content: flex-start; max-width: none; }
 }
 
 /* ---- Maintenance ---- */
@@ -2571,7 +2553,6 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
   .btn, .btn.small, .switch, .seg :is(button, a), .menu-popover a, .row-menu :is(button, a),
   .wizard-steps button, .category-manager summary, .finance-toggle, .filament-toggle, .finance-th-tools > button { min-height: 44px; }
   .print-rolls-heading { min-height: 44px; }
-  .lib-share select.small { max-width: 55vw; }
   .btn.icon { min-width: 44px; }
   .device-btn { width: 44px; height: 44px; }
   .notification-toggle { min-height: 44px; }

@@ -2,7 +2,8 @@ import i18n from '../i18n';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
-import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { Hint, HintButton } from '../components/Tooltip';
 import { askConfirm } from '../components/ConfirmDialog';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
@@ -690,18 +691,22 @@ export function LibraryPage() {
               tagNames={[...tagNames.values()].sort((a, b) => a.localeCompare(b))}
               tags={tags}
               toggleTag={toggleTag}
+              clear={() => {
+                setKind('all');
+                setTags(new Set());
+              }}
+              count={filtered ? matching.length : undefined}
             >
-              {' '}
-              <Button
+              <HintButton
                 className="icon lib-info"
-                title={i18n.t('Details')}
+                hint={i18n.t('Details')}
                 aria-label={i18n.t('Details')}
                 aria-expanded={detailsOpen}
                 aria-controls="lib-details"
                 onClick={() => (detailsOpen ? closeDetails() : setDetailsOpen(true))}
               >
                 <Icon name="info" />
-              </Button>
+              </HintButton>
             </LibraryToolbar>
           )}
           <div className="lib-body">
@@ -730,13 +735,10 @@ export function LibraryPage() {
                       <tr>
                         <th className="lib-check">
                           {!!selectable.length && (
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               aria-label={i18n.t('Select all')}
                               checked={picked.length === selectable.length}
-                              ref={(input) => {
-                                if (input) input.indeterminate = !!picked.length && picked.length < selectable.length;
-                              }}
+                              indeterminate={!!picked.length && picked.length < selectable.length}
                               onChange={() =>
                                 setSelection(
                                   new Set(picked.length === selectable.length ? [] : selectable.map((item) => item.id))
@@ -837,15 +839,8 @@ export function LibraryPage() {
                   )}
                 </div>
               )}
-              {!!inFolder.length && (
-                <p className="storage-line">
-                  {filtered
-                    ? i18n.t('Showing {{shown}} of {{items}}', {
-                        shown: matching.length,
-                        items: i18n.t('{{count}} files', { count: searched.length }),
-                      })
-                    : i18n.t('{{count}} files', { count: inFolder.length })}
-                </p>
+              {!!inFolder.length && !filtered && (
+                <p className="storage-line">{i18n.t('{{count}} files', { count: inFolder.length })}</p>
               )}
               {over !== null && (
                 <div className="lib-drop" aria-hidden="true">
@@ -943,8 +938,10 @@ export function LibraryPage() {
         />
       )}
       {!slicer.available && may('library:slice') && inFolder.some((item) => item.kind === 'model') && (
-        <p className="slicer-status off" title={slicer.error || ''}>
-          {i18n.t('Slicer offline: models can’t be sliced until its service is running.')}
+        <p className="slicer-status off">
+          <Hint text={slicer.error || ''}>
+            {i18n.t('Slicer offline: models can’t be sliced until its service is running.')}
+          </Hint>
         </p>
       )}
     </div>

@@ -65,15 +65,20 @@ export function SendDialog({
     }
   };
   return (
-    <Modal titleId="lib-send-title" onClose={close} busy={busy}>
+    <Modal
+      size="small"
+      title={i18n.t('Choose a printer')}
+      subtitle={item.name}
+      onClose={close}
+      busy={busy}
+      dirty={false}
+    >
       <Modal.Body className="form">
-        <h3 id="lib-send-title">{i18n.t('Choose a printer')}</h3>
-        <p className="dlg-hint">{item.name}</p>
-        <div className="lib-printers" role="radiogroup" aria-labelledby="lib-send-title">
+        <div className="lib-printers" role="radiogroup" aria-label={i18n.t('Choose a printer')}>
           {printers.map((entry) => {
             const fits = fit(item, entry.id);
             return (
-              <label key={entry.id} className="check" title={fits.reason || ''}>
+              <label key={entry.id} className="check">
                 <input
                   type="radio"
                   name="printer"
@@ -83,6 +88,7 @@ export function SendDialog({
                 />
                 <span>
                   {fits.ok ? entry.name : i18n.t('{{name}} (sliced for another printer)', { name: entry.name })}
+                  {!fits.ok && fits.reason && <span className="lib-sub">{fits.reason}</span>}
                   {fits.ok && !canPrint(item, entry) && (
                     <span className="lib-sub">
                       {!entry.online
@@ -103,9 +109,7 @@ export function SendDialog({
           </p>
         )}
         <Modal.Actions>
-          <Button variant="ghost" disabled={busy} onClick={close}>
-            {i18n.t('Cancel')}
-          </Button>
+          <Modal.Cancel />
           <Button disabled={busy || !canSend(item, printer)} onClick={() => void send(false)}>
             {i18n.t('Only send')}
           </Button>

@@ -252,7 +252,7 @@ All in `frontend/components/`, unless noted.
 
 | Need | Use |
 | --- | --- |
-| Button, icon button | `Button`; `IconButton` in `Tooltip.tsx` |
+| Button, icon button | `Button`; `IconButton`, `HintButton` in `Tooltip.tsx` |
 | Tooltip, **?** button | `Hint`, `useTooltip`; `HelpTip`, or `help` in `Field` |
 | Dialog | `Modal` with `Modal.Body`, `Modal.Actions` and `Modal.Cancel`; `Wizard` for steps |
 | Confirmation | `askConfirm` |
@@ -270,9 +270,8 @@ All in `frontend/components/`, unless noted.
 | Money | `formatMoney`, `parseMoney` in `frontend/currency.ts` |
 | Density | `Density` in `public/theme.js`, set before the first paint |
 
-Spools and library don't follow this guide
-everywhere yet: some still have native selects and tooltips. Don't copy those;
-move them to these components when you change them.
+The spools page doesn't follow this guide everywhere yet: it still has native selects
+and tooltips. Don't copy those; move them to these components when you change them.
 
 ## Before you finish
 

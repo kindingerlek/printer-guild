@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import type { ComponentProps, ComponentPropsWithoutRef, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import i18n from '../i18n';
 import { Button } from './Button';
@@ -76,6 +76,27 @@ export function Hint({
       {children}
       {tooltip}
     </span>
+  );
+}
+
+// A button with a tooltip. Without `hint` it is a plain one. Disabled, it can still be
+// reached, so its tooltip can say why.
+export function HintButton({ hint, disabled, onClick, ...rest }: ComponentProps<typeof Button> & { hint?: string }) {
+  const { props, tooltip, hide } = useTooltip(hint || null);
+  return (
+    <>
+      <Button
+        {...rest}
+        {...props}
+        disabled={disabled && !hint}
+        aria-disabled={(disabled && !!hint) || undefined}
+        onClick={(event) => {
+          hide();
+          if (!disabled) onClick?.(event);
+        }}
+      />
+      {tooltip}
+    </>
   );
 }
 

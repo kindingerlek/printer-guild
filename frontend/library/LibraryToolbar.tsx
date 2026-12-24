@@ -1,9 +1,13 @@
 import i18n from '../i18n';
 import type { ReactNode } from 'react';
+import { Checkbox } from '../components/Checkbox';
+import { FilterBar } from '../components/FilterBar';
+import { Popover } from '../components/RowMenu';
 import { Select } from '../components/Select';
 import { Icon } from './LibrarySidebar';
-import { Popover } from '../components/RowMenu';
 import type { LibraryKind } from './types';
+
+const kinds = { model: 'Models', print: 'Print files' };
 
 export function LibraryToolbar({
   query,
@@ -13,6 +17,8 @@ export function LibraryToolbar({
   tagNames,
   tags,
   toggleTag,
+  clear,
+  count,
   children,
 }: {
   query: string;
@@ -22,20 +28,24 @@ export function LibraryToolbar({
   tagNames: string[];
   tags: Set<string>;
   toggleTag: (tag: string) => void;
-  // Shown after the filters.
+  clear: () => void;
+  // How many files the search and filters found.
+  count?: number;
+  // Shown after the filters, on a phone too.
   children?: ReactNode;
 }) {
   const active = tagNames.filter((tag) => tags.has(tag.toLowerCase()));
   return (
-    <div className="lib-filters">
-      <div className="lib-toolbar">
-        <input
-          type="search"
-          aria-label={i18n.t('Search')}
-          placeholder={i18n.t('Search files, tags and folders')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+    <div className="lib-toolbar">
+      <FilterBar
+        search={{ value: query, onChange: setQuery, label: i18n.t('Search files, tags and folders') }}
+        chips={[
+          ...(kind === 'all' ? [] : [{ key: 'kind', label: i18n.t(kinds[kind]), remove: () => setKind('all') }]),
+          ...active.map((tag) => ({ key: `tag-${tag.toLowerCase()}`, label: tag, remove: () => toggleTag(tag) })),
+        ]}
+        onClear={clear}
+        count={count}
+      >
         <Select<LibraryKind>
           label={i18n.t('Type')}
           value={kind}
@@ -43,8 +53,8 @@ export function LibraryToolbar({
           active={kind !== 'all'}
           options={[
             { id: 'all', text: i18n.t('All types'), icon: <Icon name="file" /> },
-            { id: 'model', text: i18n.t('Models'), icon: <Icon name="model" /> },
-            { id: 'print', text: i18n.t('Print files'), icon: <Icon name="print" /> },
+            { id: 'model', text: i18n.t(kinds.model), icon: <Icon name="model" /> },
+            { id: 'print', text: i18n.t(kinds.print), icon: <Icon name="print" /> },
           ]}
         />
         {!!tagNames.length && (
@@ -55,32 +65,18 @@ export function LibraryToolbar({
           >
             {() =>
               tagNames.map((tag) => (
-                <label key={tag.toLowerCase()} className="check">
-                  <input type="checkbox" checked={tags.has(tag.toLowerCase())} onChange={() => toggleTag(tag)} />
-                  {tag}
-                </label>
+                <Checkbox
+                  key={tag.toLowerCase()}
+                  label={tag}
+                  checked={tags.has(tag.toLowerCase())}
+                  onChange={() => toggleTag(tag)}
+                />
               ))
             }
           </Popover>
         )}
-        {children}
-      </div>
-      {!!active.length && (
-        <div className="lib-active-tags">
-          {active.map((tag) => (
-            <button
-              key={tag.toLowerCase()}
-              type="button"
-              className="lib-tag on"
-              title={i18n.t('Stop filtering by {{tag}}', { tag })}
-              aria-label={i18n.t('Stop filtering by {{tag}}', { tag })}
-              onClick={() => toggleTag(tag)}
-            >
-              {tag} ✕
-            </button>
-          ))}
-        </div>
-      )}
+      </FilterBar>
+      {children}
     </div>
   );
 }

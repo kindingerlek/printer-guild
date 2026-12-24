@@ -1,5 +1,6 @@
 import i18n from '../i18n';
 import { Button } from '../components/Button';
+import { HintButton } from '../components/Tooltip';
 import { MenuItems, Popover } from '../components/RowMenu';
 import type { MenuAction } from '../components/RowMenu';
 
@@ -22,9 +23,9 @@ export function NewButton({
     ) : null;
   return (
     <span className="lib-new">
-      <Button variant="primary" title={i18n.t('Upload files')} disabled={disabled} onClick={upload}>
+      <HintButton variant="primary" hint={i18n.t('Upload files')} disabled={disabled} onClick={upload}>
         <span aria-hidden="true">+</span> {i18n.t('New')}
-      </Button>
+      </HintButton>
       <Popover
         className="btn primary icon"
         label={i18n.t('More ways to add')}

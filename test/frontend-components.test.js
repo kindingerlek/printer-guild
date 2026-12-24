@@ -384,7 +384,7 @@ test('library does not enable sending a file to an incompatible simulated printe
     />Print…<|Delete/
   );
   const html = signedIn('operator', () => componentModule.exports.renderLibraryRow());
-  assert.match(html, /disabled=""[^>]*>Print/);
+  assert.match(html, /aria-disabled="true"[^>]*>Print/);
   const dialog = componentModule.exports.renderSend({
     item: { id: 'one', name: 'part.gcode', addedAt: 0, fits: { sim: { ok: false, reason: 'no' } } },
     printers: [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
@@ -1044,11 +1044,11 @@ test('library row offers only what the user may do with that file', () => {
   for (const label of ['Versions…', 'Share…', 'Rename, move or tag…', 'Delete…', 'Download'])
     assert.ok(mine.includes(`>${label}<`), label);
   assert.match(mine, /aria-label="Shared"/);
-  assert.match(mine, /<button[^>]*title="Version 3"[^>]*>v3</);
+  assert.match(mine, /<button[^>]*aria-label="Version 3"[^>]*>v3</);
   assert.doesNotMatch(mine, /From me/);
   const theirs = row({ access: 'use', can: none, ownerName: 'ana' });
   assert.match(theirs, /From ana/);
-  assert.match(theirs, /<span class="lib-mark" title="Version 3">v3</);
+  assert.match(theirs, /<span class="lib-mark">v3</);
   assert.match(theirs, /Request print…/);
   assert.doesNotMatch(theirs, /Versions…|Share…|Rename|Delete…/);
   assert.deepEqual(
@@ -1170,8 +1170,9 @@ test('share dialog lists everyone and each person with their level', () => {
     everyone: '',
     users: { a: 'edit' },
   });
-  assert.equal((html.match(/<select/g) || []).length, 3);
-  assert.match(html, /aria-label="Access of ana"[^>]*>.*?<option value="edit" selected="">Collaborate/);
+  assert.doesNotMatch(html, /<select| title=/);
+  assert.equal((html.match(/data-select/g) || []).length, 3);
+  assert.match(html, /aria-label="Access of ana[^>]*>(?:(?!Access of).)*?Collaborate/s);
   assert.equal((html.match(/Has no library access yet/g) || []).length, 1);
 });
 
@@ -1838,9 +1839,9 @@ test('an icon tells models from print files, in the list and the details', () =>
   const { renderLibraryRow, renderFileDetails } = componentModule.exports;
   for (const [kind, label, other] of [['model', 'Model', 'Print file'], ['print', 'Print file', 'Model']]) {
     const row = signedIn('operator', () => renderLibraryRow({ kind }));
-    assert.match(row, new RegExp(`role="img" title="${label}"[\\s\\S]*class="lib-name"`));
-    assert.ok(!row.includes(`title="${other}"`));
-    assert.ok(signedIn('operator', () => renderFileDetails({ id: 'a', name: 'a', addedAt: 1, kind })).includes(`title="${label}"`));
+    assert.match(row, new RegExp(`role="img" aria-label="${label}"[\\s\\S]*class="lib-name"`));
+    assert.ok(!row.includes(`aria-label="${other}"`));
+    assert.ok(signedIn('operator', () => renderFileDetails({ id: 'a', name: 'a', addedAt: 1, kind })).includes(`aria-label="${label}"`));
   }
 });
 
