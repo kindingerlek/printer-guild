@@ -2143,5 +2143,9 @@
   "Paper": "Paper",
   "Blueprint": "Blueprint",
   "Terminal": "Terminal",
-  "Original": "Original"
+  "Original": "Original",
+  "Add photo": "Add photo",
+  "Change photo": "Change photo",
+  "Show all ({{count}})": "Show all ({{count}})",
+  "Show fewer": "Show fewer"
 }

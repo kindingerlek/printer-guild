@@ -439,7 +439,7 @@ export function PrinterSettings() {
             {i18n.t('Add printer')}
           </Button>
         </Panel.Header>
-        <Panel.Description className="dlg-hint form-width">
+        <Panel.Description className="dlg-hint">
           {i18n.t(
             'Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers connect over your network. Job history stays when you remove a printer.'
           )}

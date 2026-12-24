@@ -149,7 +149,7 @@ test('the request list counts each status and shows ten per page', () => {
   assert.match(listed, new RegExp([['All requests', 12], ['In review', 9], ['In the queue', 2], ['Printed', 1]]
     .map(([name, number]) => count(name, number)).join('.*')));
   assert.doesNotMatch(listed, /Rejected/);
-  assert.match(html, /12 results/);
+  assert.doesNotMatch(html, /12 results/); // the filter already says it
   assert.match(html, /aria-label="Request pages"/);
   assert.doesNotMatch(componentModule.exports.renderRequestList(items.slice(0, 10), user), /aria-label="Request pages"/);
   assert.match(componentModule.exports.renderRequestList([], user), /No requests yet/);
@@ -546,7 +546,7 @@ test('React application owns navigation and renders the active view', () => {
     assert.match(spools, /data-view="statement" hidden=""/);
     global.location.hash = '#settings/users';
     const users = componentModule.exports.renderApp();
-    assert.match(users, /<section class="view page" data-view="settings"><header class="page-header">.*?<h2[^>]*>Settings<.*aria-current="page">Users</);
+    assert.match(users, /<section class="view page narrow" data-view="settings"><header class="page-header">.*?<h2[^>]*>Settings<.*aria-current="page">Users</);
     assert.match(users, /href="#settings" aria-current="true"/);
     global.location.hash = '#statement/assets';
     const assets = componentModule.exports.renderApp();
@@ -630,7 +630,7 @@ test('queue rows say what a print takes, and offer removal only to those allowed
     [{ position: 1, mine: false, ownerName: 'Ana Lima', estimate: '1h', material: 'PLA', grams: 12.345, filament: 'Acme PLA' }],
     false
   );
-  assert.match(row, /Another member’s request.*Ana Lima.*1h.*PLA.*12\.35 g.*Acme PLA/);
+  assert.match(row, /Another member’s request.*Ana Lima.*1h.*PLA · Acme PLA.*12\.35 g/);
   const item = { id: 'a', title: 'First', position: 1, ownerId: 'ana', version: 1 };
   const user = (id, role) => ({ id, username: id, role });
   assert.match(renderWithdraw(item, user('ana', 'member')), /aria-label="More actions for First"/);
@@ -2029,4 +2029,24 @@ test('file sizes use the decimal separator of the language', async () => {
   } finally {
     await testI18n.changeLanguage('en');
   }
+});
+
+test('a print time leaves out seconds that say nothing', () => {
+  const { shortTime } = componentModule.exports;
+  assert.equal(shortTime('2h 5m 0s'), '2h 5m');
+  assert.equal(shortTime('45m 12s'), '45m 12s');
+  assert.equal(shortTime('10m 10s'), '10m 10s');
+  assert.equal(shortTime('0s'), '0s');
+  assert.equal(shortTime(null), undefined);
+});
+
+test('a long list of devices shows the last five used until asked for the rest', () => {
+  const { renderSessions } = componentModule.exports;
+  const session = (n) => ({ id: `s${n}`, userAgent: `Agent${n}`, ip: `10.0.0.${n}`, createdAt: n, lastSeen: n, current: n === 7 });
+  const html = renderSessions([1, 2, 3, 4, 5, 6, 7].map(session));
+  assert.match(html, /10\.0\.0\.7/);
+  assert.match(html, /10\.0\.0\.3/);
+  assert.doesNotMatch(html, /10\.0\.0\.2/);
+  assert.match(html, /aria-expanded="false"[^>]*>Show all \(7\)/);
+  assert.doesNotMatch(renderSessions([1, 2].map(session)), /Show all/);
 });

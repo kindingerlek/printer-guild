@@ -1,7 +1,6 @@
 import { forgetPreviews } from '../gcode/previewCache';
-import { FileDrop } from '../components/FileDrop';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
@@ -12,6 +11,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Panel } from '../components/Panel';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { Select } from '../components/Select';
+import { Hint } from '../components/Tooltip';
 import { useLeaveGuard } from '../components/useLeaveGuard';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { Avatar } from '../components/Avatar';
@@ -52,6 +52,7 @@ export function AccountPage() {
     // What was typed and not saved yet.
     [draft, setDraft] = useState<{ name: string; username: string } | null>(null),
     [passwordTyped, setPasswordTyped] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
   const stored = { name: user?.name || user?.username || '', username: user?.username || '' },
     profile = draft || stored,
     changed = passwordTyped || profile.name !== stored.name || profile.username !== stored.username;
@@ -108,7 +109,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title={t('Account')} />
-      <div className="form-width page-sections">
+      <div className="page-sections">
         {error && (
           <p className="err" role="alert">
             {error}
@@ -136,6 +137,29 @@ export function AccountPage() {
               <strong>{user.username}</strong>
               <Badge>{t(labels[user.role])}</Badge>
               {user.customized && <Badge>{t('Custom')}</Badge>}
+              <span className="acct-photo">
+                <Hint text={t('Choose a JPEG, PNG or WebP up to 8 MB.')}>
+                  <Button size="small" disabled={busy} onClick={() => photoInput.current?.click()}>
+                    {t(user.avatarUrl ? 'Change photo' : 'Add photo')}
+                  </Button>
+                </Hint>
+                {user.avatarUrl && (
+                  <Button size="small" variant="ghost" disabled={busy} onClick={() => void updatePhoto(null)}>
+                    {t('Remove photo')}
+                  </Button>
+                )}
+                <input
+                  ref={photoInput}
+                  type="file"
+                  hidden
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void updatePhoto(file);
+                  }}
+                />
+              </span>
             </div>
             <p className="dlg-hint">
               {t(user.customized ? 'Your permissions were adjusted for you.' : hints[user.role])}
@@ -166,53 +190,40 @@ export function AccountPage() {
                 }
               }}
             >
-              <Field label={t('Name')} error={errors.name}>
-                <input
-                  name="name"
-                  value={profile.name}
-                  maxLength={100}
-                  required
-                  onChange={(event) => setDraft({ ...profile, name: event.target.value })}
-                />
-              </Field>
-              <Field label={t('Username')} error={errors.username}>
-                <input
-                  name="username"
-                  value={profile.username}
-                  onChange={(event) => setDraft({ ...profile, username: event.target.value })}
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  minLength={3}
-                  maxLength={32}
-                  required
-                />
-              </Field>
+              <div className="form-row">
+                <Field label={t('Name')} error={errors.name}>
+                  <input
+                    name="name"
+                    value={profile.name}
+                    maxLength={100}
+                    required
+                    onChange={(event) => setDraft({ ...profile, name: event.target.value })}
+                  />
+                </Field>
+                <Field label={t('Username')} error={errors.username}>
+                  <input
+                    name="username"
+                    value={profile.username}
+                    onChange={(event) => setDraft({ ...profile, username: event.target.value })}
+                    autoCapitalize="none"
+                    autoComplete="off"
+                    minLength={3}
+                    maxLength={32}
+                    required
+                  />
+                </Field>
+              </div>
               {profileError && (
                 <p className="err" role="alert">
                   {profileError}
                 </p>
               )}
-              <div>
-                <Button type="submit" disabled={busy}>
+              <div className="ps-save">
+                <Button variant="primary" type="submit" disabled={busy}>
                   {t('Save')}
                 </Button>
               </div>
             </form>
-            <h4>{t('Profile photo')}</h4>
-            <FileDrop
-              hint={t('Choose a JPEG, PNG or WebP up to 8 MB.')}
-              accept="image/png,image/jpeg,image/webp"
-              disabled={busy}
-              previewModel={false}
-              onChange={(file) => {
-                if (file) void updatePhoto(file);
-              }}
-            />
-            {user.avatarUrl && (
-              <Button disabled={busy} onClick={() => updatePhoto(null)}>
-                {t('Remove photo')}
-              </Button>
-            )}
           </Panel>
         )}
         <Panel className="acct-group">
@@ -342,7 +353,7 @@ export function AccountPage() {
                 {passwordError}
               </p>
             )}
-            <div>
+            <div className="ps-save">
               <Button variant="primary" type="submit" disabled={busy}>
                 {t('Change password')}
               </Button>

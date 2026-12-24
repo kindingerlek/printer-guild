@@ -2402,5 +2402,9 @@
   "Paper": "Papel",
   "Blueprint": "Planta técnica",
   "Terminal": "Terminal",
-  "Original": "Original"
+  "Original": "Original",
+  "Add photo": "Adicionar foto",
+  "Change photo": "Trocar foto",
+  "Show all ({{count}})": "Ver todos ({{count}})",
+  "Show fewer": "Ver menos"
 }

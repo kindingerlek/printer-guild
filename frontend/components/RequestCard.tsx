@@ -15,6 +15,7 @@ import { Card } from './Card';
 import { DateTime } from './DateTime';
 import { checkFields, Field } from './Field';
 import { askDiscard } from './leaveGuard';
+import { PrintFacts, shortTime } from './PrintFacts';
 import { useTooltip } from './Tooltip';
 import { RequestSubmitButton } from './RequestSubmitButton';
 import { askConfirm } from './ConfirmDialog';
@@ -347,51 +348,42 @@ export function RequestCard({
           aria-controls={detailsId}
           onClick={toggleDetails}
         >
-          <span className="request-title">{item.title}</span>
-          <Person name={item.ownerName} id={item.ownerId} />
-          <span className="request-meta">
-            <Badge tone={stageTones[stageId]}>{i18n.t(stageLabels[stageId])}</Badge>
-            <span>
-              {i18n.t('Version')} {item.version}
+          <span className="request-who">
+            <span className="request-title">{item.title}</span>
+            <Person name={item.ownerName} id={item.ownerId} />
+            <span className="request-meta">
+              <Badge tone={stageTones[stageId]}>{i18n.t(stageLabels[stageId])}</Badge>
+              <span>
+                {i18n.t('Version')} {item.version}
+              </span>
+              <DateTime value={item.createdAt} />
             </span>
-            <DateTime value={item.createdAt} />
           </span>
-          <span className="request-model-name">{item.fileName}</span>
-          {(item.estimate || item.material || item.grams != null) && (
-            <span className="request-print-meta">
-              {item.estimate && (
-                <span>
-                  <span className="request-meta-label">{i18n.t('Estimated time')}: </span>
-                  <strong>{item.estimate}</strong>
-                </span>
-              )}
-              {item.material && (
-                <span>
-                  <span className="request-meta-label">{i18n.t('Material')}: </span>
-                  <strong>{item.material}</strong>
-                </span>
-              )}
-              {item.grams != null && (
-                <span>
-                  <span className="request-meta-label">{i18n.t('Estimated filament')}: </span>
-                  <strong>{formatNumber(item.grams, 2)} g</strong>
-                </span>
-              )}
-            </span>
-          )}
-          {item.notes && <span className="request-notes request-own-notes">{item.notes}</span>}
-          {waiting && !canOwnerQueue && (
-            <span className="request-notes">
-              {i18n.t(
-                'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
-              )}
-            </span>
-          )}
-          {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
-            <span className="request-notes">
-              {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
-            </span>
-          )}
+          <span className="request-what">
+            <span className="request-model-name">{item.fileName}</span>
+            {(item.estimate || item.material || item.grams != null) && (
+              <PrintFacts
+                facts={[
+                  { label: 'Estimated time', value: shortTime(item.estimate) },
+                  { label: 'Material', value: item.material },
+                  { label: 'Estimated filament', value: item.grams != null && `${formatNumber(item.grams, 2)} g` },
+                ]}
+              />
+            )}
+            {item.notes && <span className="request-notes request-own-notes">{item.notes}</span>}
+            {waiting && !canOwnerQueue && (
+              <span className="request-notes">
+                {i18n.t(
+                  'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
+                )}
+              </span>
+            )}
+            {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
+              <span className="request-notes">
+                {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
+              </span>
+            )}
+          </span>
         </button>
         {canSubmit && printed && (
           <div className="request-review-actions">

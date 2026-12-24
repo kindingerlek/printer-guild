@@ -165,9 +165,13 @@ export function AssetTransfers({ admin, canPay, users, revision, reload, creatin
         />
       )}
       {report && !report.events.length && <p className="finance-empty">{i18n.t('No transfers recorded.')}</p>}
-      {report?.events.map((e) => (
-        <TransferDetails key={e.id} movement={e} names={names} busy={busy} pay={canPay ? pay : undefined} />
-      ))}
+      {!!report?.events.length && (
+        <div className="asset-movements">
+          {report.events.map((e) => (
+            <TransferDetails key={e.id} movement={e} names={names} busy={busy} pay={canPay ? pay : undefined} />
+          ))}
+        </div>
+      )}
       {!!report?.history.length && (
         <details className="asset-history">
           <summary>{i18n.t('Printer ownership history')}</summary>

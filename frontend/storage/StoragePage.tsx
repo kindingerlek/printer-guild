@@ -189,7 +189,7 @@ export function StoragePage() {
       {storage && <KindsTable rows={rows} total={storage.total} />}
       {storage?.library && <SpaceLine space={storage.library} />}
       {!!storage?.users?.length && <UsersTable users={storage.users} />}
-      <p className="dlg-hint form-width">
+      <p className="dlg-hint">
         {i18n.t("Measured on the disk that holds the hub's data. In Docker, that's the disk behind its volume.")}
       </p>
     </div>

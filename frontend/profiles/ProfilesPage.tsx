@@ -115,7 +115,7 @@ export function ProfilesPage() {
   if (!authorized) return problem || null;
   if (!printers.length)
     return (
-      <Panel className="form-width">
+      <Panel>
         <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>
         <div className="form">
           {problem || (
@@ -159,7 +159,7 @@ export function ProfilesPage() {
   return (
     <div className="page-sections">
       {problem}
-      <Panel className="form-width">
+      <Panel>
         <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>
         <Panel.Description>
           {i18n.t(
@@ -253,7 +253,7 @@ export function ProfilesPage() {
           )}
         </form>
       </Panel>
-      <Panel className="form-width">
+      <Panel>
         <Panel.Title>{i18n.t('Where to find profiles')}</Panel.Title>
         <p className="dlg-hint">
           {i18n.t('Profiles other people share for this printer. Check their settings before importing.')}
@@ -283,7 +283,7 @@ export function ProfilesPage() {
       {(['process', 'filament'] as const).map((kind) => {
         const list = presets.filter((p) => p.kind === kind).sort((a, b) => compareValues(a.name, b.name));
         return (
-          <Panel key={kind} className="form-width">
+          <Panel key={kind}>
             <Panel.Title>{kind === 'process' ? i18n.t('Print settings') : i18n.t('Filaments')}</Panel.Title>
             {list.length ? (
               <ul className="ps-list">

@@ -707,3 +707,5 @@ export const renderField = (props: Omit<FieldProps, 'children'>) =>
       <input name="sample" />
     </Field>
   );
+
+export { shortTime } from './components/PrintFacts';

@@ -704,7 +704,7 @@ export function App() {
       <section className="view page" data-view="requests" hidden={!show('requests', true)}>
         <div id="fork-requests">{show('requests') && <RequestsPage />}</div>
       </section>
-      <section className="view page" data-view="request" hidden={!show('request', true)}>
+      <section className="view page narrow" data-view="request" hidden={!show('request', true)}>
         {show('request') && <RequestDetailPage key={hash} />}
       </section>
       <section className="view page" data-view="my-requests" hidden={!show('my-requests', true)}>
@@ -731,14 +731,18 @@ export function App() {
       <section className="view page" data-view="jobs" hidden={!show('jobs', true)}>
         <div id="fork-jobs">{canOpen(chrome.user, 'jobs') && <JobLogPage />}</div>
       </section>
-      <section className="view page" data-view="account" hidden={!show('account', true)}>
+      <section className="view page narrow" data-view="account" hidden={!show('account', true)}>
         <div id="fork-account">{show('account') && <AccountPage />}</div>
       </section>
       <section className="view page" data-view="timelapses" hidden={!show('timelapses', true)}>
         <div id="fork-timelapses">{show('timelapses') && <TimelapsesPage />}</div>
       </section>
       {/* One heading for all of them, so changing tabs doesn't draw it again. */}
-      <section className="view page" data-view="settings" hidden={!settingsViews.some((name) => show(name, true))}>
+      <section
+        className="view page narrow"
+        data-view="settings"
+        hidden={!settingsViews.some((name) => show(name, true))}
+      >
         <PageHeader title={i18n.t('Settings')} tabs={<SettingsTabs current={view as SettingsView} />} />
         <div className="settings-body" key={view}>
           {show('general') && <GeneralSettings />}

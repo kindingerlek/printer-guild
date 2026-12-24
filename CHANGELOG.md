@@ -186,6 +186,10 @@ the app's top bar.
   column sorts the whole list, not only the page on screen.
 - **Settings.** Currency and the energy tariff moved to the new **General** tab, and
   **Power and automations** shows one printer at a time.
+- **Pages fit wide screens better.** The print queue and the requests line up time,
+  material and weight in columns. Account, Settings and a request's own page are one
+  centered column. Filaments and ownership transfers go two by two, and signed-in
+  devices show the last five until you ask for all.
 - **More of the hub in your language.** File sizes and grams use its decimal
   separator, and theme names and why a file doesn't fit a printer are translated.
 - **The hub's currency is used everywhere**, with no conversion: changing it only

@@ -45,7 +45,7 @@ export function RequestDetailPage() {
         </p>
       )}
       {item && user && (
-        <div data-link={`#request/${item.id}`} className="request-target form-width">
+        <div data-link={`#request/${item.id}`} className="request-target">
           <RequestCard item={item} user={user} refresh={refresh} notify={setMessage} initiallyOpen />
         </div>
       )}

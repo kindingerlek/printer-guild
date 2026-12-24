@@ -134,7 +134,7 @@ const page = `
   };
   const info = { power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: { via: 'webhook', token: 'secret' } } }, automations: [] };
   const views = {
-    '': () => <div className="form-width"><HomeActionsForm info={info} printers={[{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bob' }]} /></div>,
+    '': () => <div><HomeActionsForm info={info} printers={[{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bob' }]} /></div>,
     '#profiles': () => <ProfilesPage />,
     '#general': () => <GeneralSettings />,
     '#printers': () => <PrinterSettings />,

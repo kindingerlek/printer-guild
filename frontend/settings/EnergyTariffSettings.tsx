@@ -72,6 +72,7 @@ export function EnergyTariffSettings() {
         >
           <input
             ref={input}
+            className="short"
             inputMode="decimal"
             autoComplete="off"
             value={value}

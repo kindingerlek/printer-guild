@@ -270,7 +270,7 @@ export function HomeAssistantPage() {
     };
   }, []);
   return (
-    <div className="form-width page-sections">
+    <div className="page-sections">
       {error && (
         <p className="err" role="alert">
           {error}

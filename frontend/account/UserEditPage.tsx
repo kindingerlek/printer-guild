@@ -203,6 +203,7 @@ function GeneralSection({
         >
           <input
             name="quota"
+            className="short"
             type="number"
             inputMode="numeric"
             min={1}
@@ -232,7 +233,7 @@ function GeneralSection({
             {error}
           </p>
         )}
-        <div>
+        <div className="ps-save">
           <Button variant="primary" type="submit" disabled={busy || unchanged}>
             {i18n.t('Save')}
           </Button>
@@ -417,7 +418,7 @@ function SecuritySection({
               ? i18n.t('At least 8 characters. Your other devices are signed out.')
               : i18n.t('{{name}} is signed out everywhere and has to use the new password.', { name: user.username })}
           </p>
-          <div>
+          <div className="ps-save">
             <Button variant="primary" type="submit" disabled={busy}>
               {i18n.t('Set password')}
             </Button>

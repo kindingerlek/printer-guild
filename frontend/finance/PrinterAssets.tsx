@@ -268,48 +268,75 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
         )}
       </Panel.Header>
       {!id && <p>{i18n.t('No printer assets to show.')}</p>}
-      {!admin &&
-        asset?.owners.map((o) => (
-          <div className="finance-review-row" key={o.id}>
-            <span>
-              <Person name={o.username} id={o.id} />
-            </span>
-            <strong>{formatNumber((Number(o.weight) * 100) / weight, 4)}%</strong>
+      <div className="asset-split">
+        <div>
+          {!admin &&
+            asset?.owners.map((o) => (
+              <div className="finance-review-row" key={o.id}>
+                <span>
+                  <Person name={o.username} id={o.id} />
+                </span>
+                <strong>{formatNumber((Number(o.weight) * 100) / weight, 4)}%</strong>
+              </div>
+            ))}
+          {admin && asset && asset.owners.some((o) => !users.some((u) => u.id === o.id)) && (
+            <p role="alert">
+              {i18n.t('Existing owners who are not partners must be reviewed before editing.')}{' '}
+              {asset.owners
+                .filter((o) => !users.some((u) => u.id === o.id))
+                .map((o) => o.username)
+                .join(', ')}
+            </p>
+          )}
+          {admin && asset && (
+            <OwnershipTable
+              key={id}
+              asset={asset}
+              users={users}
+              onBlocked={setBlocked}
+              onSaved={(updated) =>
+                setReport(
+                  (old) => old && { ...old, assets: old.assets.map((a) => (a.id === updated.id ? updated : a)) }
+                )
+              }
+            />
+          )}
+          {admin && !users.length && <p role="status">{i18n.t('Mark partners in Settings → Users first.')}</p>}
+          {canExpense && asset && (
+            <AddExpense
+              problem={
+                !asset.owners.length
+                  ? i18n.t('Set the owners of this printer first')
+                  : blocked
+                    ? i18n.t('Finish changing the weights first')
+                    : ''
+              }
+              open={() => setExpense(asset.id)}
+            />
+          )}
+        </div>
+        {id && (
+          <div>
+            <h3>{i18n.t('Cost history')}</h3>
+            <ExpenseList
+              key={id}
+              label={i18n.t('Cost history')}
+              empty={i18n.t('No costs recorded.')}
+              entries={costs
+                .filter((c) => c.owner === c.payer)
+                .filter((c, index, all) => all.findIndex((x) => x.id === c.id) === index)
+                .map((c): Entry => ({
+                  id: 'expense:' + c.id,
+                  kind: c.category,
+                  description: [c.name, c.description].filter(Boolean).join(' · '),
+                  cents: c.totalCents,
+                  createdAt: c.created,
+                  detail: c.expenseDetail,
+                }))}
+            />
           </div>
-        ))}
-      {admin && asset && asset.owners.some((o) => !users.some((u) => u.id === o.id)) && (
-        <p role="alert">
-          {i18n.t('Existing owners who are not partners must be reviewed before editing.')}{' '}
-          {asset.owners
-            .filter((o) => !users.some((u) => u.id === o.id))
-            .map((o) => o.username)
-            .join(', ')}
-        </p>
-      )}
-      {admin && asset && (
-        <OwnershipTable
-          key={id}
-          asset={asset}
-          users={users}
-          onBlocked={setBlocked}
-          onSaved={(updated) =>
-            setReport((old) => old && { ...old, assets: old.assets.map((a) => (a.id === updated.id ? updated : a)) })
-          }
-        />
-      )}
-      {admin && !users.length && <p role="status">{i18n.t('Mark partners in Settings → Users first.')}</p>}
-      {canExpense && asset && (
-        <AddExpense
-          problem={
-            !asset.owners.length
-              ? i18n.t('Set the owners of this printer first')
-              : blocked
-                ? i18n.t('Finish changing the weights first')
-                : ''
-          }
-          open={() => setExpense(asset.id)}
-        />
-      )}
+        )}
+      </div>
       {expense && (
         <ExpenseDialog
           initial={{ kind: 'printer', id: expense }}
@@ -319,27 +346,6 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
             reload();
           }}
         />
-      )}
-      {id && (
-        <>
-          <h3>{i18n.t('Cost history')}</h3>
-          <ExpenseList
-            key={id}
-            label={i18n.t('Cost history')}
-            empty={i18n.t('No costs recorded.')}
-            entries={costs
-              .filter((c) => c.owner === c.payer)
-              .filter((c, index, all) => all.findIndex((x) => x.id === c.id) === index)
-              .map((c): Entry => ({
-                id: 'expense:' + c.id,
-                kind: c.category,
-                description: [c.name, c.description].filter(Boolean).join(' · '),
-                cents: c.totalCents,
-                createdAt: c.created,
-                detail: c.expenseDetail,
-              }))}
-          />
-        </>
       )}
     </Panel>
   );

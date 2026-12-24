@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import i18n from '../i18n';
+import { Button } from '../components/Button';
 import { DateTime } from '../components/DateTime';
 import { RowActions } from '../components/RowActions';
 import { compareValues, SortHeader } from '../components/SortHeader';
@@ -62,6 +63,8 @@ const sortValue: Record<Column, (s: Session) => string | number> = {
   seen: (s) => s.lastSeen,
 };
 
+const FEW = 5; // the rest wait behind a button
+
 export function SessionsTable({ sessions, signOut }: { sessions: Session[]; signOut: (id: string) => void }) {
   // The last used first.
   const [sort, setSort] = useStored<Sort<Column>>('sessions-sort', { by: 'seen', desc: true }, (saved) =>
@@ -71,6 +74,8 @@ export function SessionsTable({ sessions, signOut }: { sessions: Session[]; sign
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (id: string) => setOpen((now) => (now.includes(id) ? now.filter((o) => o !== id) : [...now, id]));
   const rows = [...sessions].sort((a, b) => compareValues(sortValue[sort.by](a), sortValue[sort.by](b), sort.desc));
+  const [all, setAll] = useState(false);
+  const shownRows = all ? rows : rows.slice(0, FEW);
   const headers = columns.map((column) => ({ ...column, label: i18n.t(column.label) }));
   return (
     <>
@@ -86,7 +91,7 @@ export function SessionsTable({ sessions, signOut }: { sessions: Session[]; sign
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {rows.map((s) => {
+            {shownRows.map((s) => {
               const name = device(s.userAgent),
                 shown = open.includes(s.id);
               return (
@@ -121,6 +126,11 @@ export function SessionsTable({ sessions, signOut }: { sessions: Session[]; sign
           </tbody>
         </table>
       </div>
+      {rows.length > FEW && (
+        <Button size="small" variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? i18n.t('Show fewer') : i18n.t('Show all ({{count}})', { count: rows.length })}
+        </Button>
+      )}
     </>
   );
 }

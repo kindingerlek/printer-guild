@@ -35,7 +35,7 @@ export function FilamentInventory({
     groups.get(id)!.push(spool);
   }
   return (
-    <>
+    <div className="inventory-groups">
       {Array.from(groups, ([id, spools]) => {
         const filament = spools[0].filament;
         const total = spools.every((s) => s.remaining_weight != null)
@@ -84,6 +84,6 @@ export function FilamentInventory({
           </section>
         );
       })}
-    </>
+    </div>
   );
 }

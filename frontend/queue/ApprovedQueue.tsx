@@ -343,6 +343,11 @@ export function ApprovedQueue({
                       name={item.ownerName || item.request?.ownerName}
                       id={item.ownerId || item.request?.ownerId}
                     />
+                    {item.request && (
+                      <span className="queue-extra queue-file">
+                        {[item.request.fileName, item.request.notes].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                   </span>
                   <QueueDetails item={item} />
                 </span>

@@ -75,9 +75,8 @@ export function RequestList({
     .filter((name) => name === 'all' || name === filter || counts.has(name))
     .map((name) => ({ id: name, text: statusName(name), trailing: String(counts.get(name) || 0) }));
   return (
-    <div className="request-list form-width" ref={top}>
+    <div className="request-list" ref={top}>
       <FilterBar
-        count={found.length}
         chips={filter === 'all' ? [] : [{ key: 'status', label: statusName(filter), remove: () => pick('all') }]}
         onClear={() => pick('all')}
       >

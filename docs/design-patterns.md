@@ -26,9 +26,13 @@ part in line; move the rest in a change of its own.
 - Every page uses the same frame: up to 1392 px of content, centered, with 24 px at
   the sides (16 px on a phone).
 - Title, description, tabs and main action always start at the same place.
-- Tables, grids and lists use the full width. Forms and long text stop at about
-  812 px, aligned to the left of the frame, not centered.
-- Don't add page widths such as `narrow`.
+- Tables, grids and lists use the full width. Pages made of forms (Account,
+  Settings, one request) are `page narrow`: a centered column of 812 px, title and
+  tabs included. These are the only two widths; don't stop content short inside a
+  full-width page.
+- Don't stretch what is short. Give a row's facts columns that line up
+  (`PrintFacts`), put small groups two by two, and give a number field `short`.
+- Save is `primary`, at the bottom right of its form, as in the dialogs.
 
 Every page starts with the same header, in this order:
 
@@ -258,6 +262,7 @@ All in `frontend/components/`, unless noted.
 | Confirmation | `askConfirm` |
 | Unsaved changes | Built into `Modal`; `useLeaveGuard` for a form on a page |
 | Select | `Select`; `SearchPicker`, `SpoolSelect`, `PersonSelect`, `PersonPicker` |
+| What a print takes | `PrintFacts`, `shortTime` |
 | Text field with suggestions | `SuggestInput`: any text is fine, earlier ones are offered |
 | Field and its errors | `Field`, `checkFields`; `Checkbox` |
 | Page header, views | `PageHeader`, `SectionTabs`, `SegmentedControl` |

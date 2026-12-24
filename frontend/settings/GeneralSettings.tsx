@@ -3,7 +3,7 @@ import { EnergyTariffSettings } from './EnergyTariffSettings';
 
 export function GeneralSettings() {
   return (
-    <div className="form-width page-sections">
+    <div className="page-sections">
       <CurrencySettings />
       <EnergyTariffSettings />
     </div>
