@@ -39,7 +39,7 @@ export interface ForecastEnergy {
   cents: number | null;
 }
 export interface Forecast {
-  currency: 'BRL';
+  currency: string | null;
   status: 'complete' | 'pending';
   totalCents: number | null;
   knownCents: number;
@@ -51,4 +51,5 @@ export function buildForecast(input: {
   colors: CostColor[];
   choices?: Record<number, { roll?: CostRoll | null; manualPrice?: string | null }>;
   energy?: { kwh: string; tariff: string; source: 'default' | 'manual' } | null;
+  currency?: string | null;
 }): Forecast;

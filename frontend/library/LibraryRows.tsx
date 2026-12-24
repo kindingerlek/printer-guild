@@ -1,9 +1,11 @@
 import i18n from '../i18n';
 import { Fragment, useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
-import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { DateTime } from '../components/DateTime';
+import { Hint, HintButton } from '../components/Tooltip';
 import type { MenuAt } from './ContextMenu';
-import { fileWarnings, fullDate, madeFor, modified, shortDate } from './fileFacts';
+import { fileWarnings, madeFor, modified, shortDate } from './fileFacts';
 import type { folderFacts } from './fileFacts';
 import { useFileActions } from './fileActions';
 import type { FileContext } from './fileActions';
@@ -12,8 +14,8 @@ import type { Match } from './fuzzy';
 import { dragSource, dropTarget } from './dragging';
 import type { Move } from './dragging';
 import { Icon, KindIcon } from './LibrarySidebar';
-import { Popover, RowMenu } from './RowMenu';
-import type { MenuAction } from './RowMenu';
+import { Popover, RowMenu } from '../components/RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 import { bytes, findItem, folderName, thumbUrl } from './types';
 import type { LibraryItem } from './types';
 
@@ -129,15 +131,17 @@ export function FolderRow({
           </span>
           <span className="lib-text">
             <span className="lib-title">
-              <button type="button" className="lib-name" title={name}>
-                <span>
-                  <Highlight text={name} match={match} />
-                </span>
-              </button>
+              <Hint className="lib-name-box" text={name} whenCut>
+                <button type="button" className="lib-name">
+                  <span>
+                    <Highlight text={name} match={match} />
+                  </span>
+                </button>
+              </Hint>
               {shared && (
-                <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
+                <Hint className="lib-mark" role="img" text={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
                   <Icon name="people" />
-                </span>
+                </Hint>
               )}
             </span>
             {owner && <span className="lib-sub">{i18n.t('From {{name}}', { name: owner })}</span>}
@@ -145,7 +149,9 @@ export function FolderRow({
         </div>
       </td>
       <td className="lib-made-for">—</td>
-      <td className="nowrap lib-date">{facts.modified ? shortDate(facts.modified) : '—'}</td>
+      <td className="nowrap lib-date">
+        <DateTime value={facts.modified} />
+      </td>
       <td className="num nowrap lib-size">{facts.count ? bytes(facts.size) : '—'}</td>
       <td className="actions">
         <div className="row-actions">
@@ -233,12 +239,7 @@ export function LibraryRow({
     >
       <td className="lib-check">
         {select && (
-          <input
-            type="checkbox"
-            checked={selected}
-            aria-label={i18n.t('Select {{name}}', { name: item.name })}
-            onChange={select}
-          />
+          <Checkbox checked={selected} aria-label={i18n.t('Select {{name}}', { name: item.name })} onChange={select} />
         )}
       </td>
       <td className="item lib-item">
@@ -247,31 +248,34 @@ export function LibraryRow({
           <span className="lib-text">
             <span className="lib-title">
               <KindIcon kind={item.kind} />
-              <button type="button" className="lib-name" title={item.name}>
-                <span>
-                  <Highlight text={item.name} match={match} show={breakable} />
-                </span>
-              </button>
+              <Hint className="lib-name-box" text={item.name} whenCut>
+                <button type="button" className="lib-name">
+                  <span>
+                    <Highlight text={item.name} match={match} show={breakable} />
+                  </span>
+                </button>
+              </Hint>
               {(item.version || 1) > 1 &&
                 (item.can?.versions && !item.modelId ? (
-                  <button
-                    type="button"
-                    className="lib-mark"
-                    title={versionTitle}
-                    aria-label={versionTitle}
-                    onClick={() => context.versions(item)}
-                  >
-                    {version}
-                  </button>
+                  <Hint className="hint-box" text={versionTitle}>
+                    <button
+                      type="button"
+                      className="lib-mark"
+                      aria-label={versionTitle}
+                      onClick={() => context.versions(item)}
+                    >
+                      {version}
+                    </button>
+                  </Hint>
                 ) : (
-                  <span className="lib-mark" title={versionTitle}>
+                  <Hint className="lib-mark" text={versionTitle}>
                     {version}
-                  </span>
+                  </Hint>
                 ))}
               {(item.shares || item.viaFolder) && (
-                <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
+                <Hint className="lib-mark" role="img" text={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
                   <Icon name="people" />
-                </span>
+                </Hint>
               )}
             </span>
             {sub && (
@@ -288,27 +292,39 @@ export function LibraryRow({
               {(item.tags || []).map((tag) => {
                 const on = tags.has(tag.toLowerCase());
                 return (
-                  <button
+                  <Hint
                     key={tag.toLowerCase()}
-                    type="button"
-                    className={`lib-tag${on ? ' on' : ''}`}
-                    aria-pressed={on}
-                    title={i18n.t(on ? 'Stop filtering by {{tag}}' : 'Show files tagged {{tag}}', { tag })}
-                    onClick={() => toggleTag(tag)}
+                    className="hint-box"
+                    text={i18n.t(on ? 'Stop filtering by {{tag}}' : 'Show files tagged {{tag}}', { tag })}
                   >
-                    <Highlight text={tag} match={match} />
-                  </button>
+                    <button
+                      type="button"
+                      className={`lib-tag${on ? ' on' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => toggleTag(tag)}
+                    >
+                      <Highlight text={tag} match={match} />
+                    </button>
+                  </Hint>
                 );
               })}
             </span>
           </span>
         </div>
       </td>
-      <td className="lib-made-for" title={printer}>
-        {printer ? <Highlight text={printer} match={match} /> : '—'}
+      <td className="lib-made-for">
+        {printer ? (
+          <Hint text={printer} whenCut>
+            <span className="lib-cut">
+              <Highlight text={printer} match={match} />
+            </span>
+          </Hint>
+        ) : (
+          '—'
+        )}
       </td>
-      <td className="nowrap lib-date" title={fullDate(modified(item))}>
-        {shortDate(modified(item))}
+      <td className="nowrap lib-date">
+        <DateTime value={modified(item)} />
       </td>
       <td className="num nowrap lib-size">{bytes(item.size)}</td>
       <td className="actions">
@@ -323,16 +339,9 @@ export function LibraryRow({
             </Popover>
           )}
           {allowed && (
-            <Button
-              className="lib-start"
-              size="small"
-              variant="primary"
-              disabled={!!blocked || busy}
-              title={blocked}
-              onClick={start}
-            >
+            <HintButton className="lib-start" size="small" disabled={!!blocked || busy} hint={blocked} onClick={start}>
               {label}
-            </Button>
+            </HintButton>
           )}
           <RowMenu label={menuLabel} actions={actions} />
         </div>

@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
 import { api } from '../api';
+import { Badge } from '../components/Badge';
+import type { BadgeTone } from '../components/Badge';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { DateTime } from '../components/DateTime';
+import { checkFields, Field } from '../components/Field';
+import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
 import type { Job } from './model';
 
 type Telemetry = {
@@ -20,17 +28,29 @@ type Debit = {
   status: 'prepared' | 'sending' | 'uncertain' | 'applied';
   reason: string;
 };
+const debitTone: Record<Debit['status'], BadgeTone> = {
+  prepared: 'warn',
+  sending: 'info',
+  uncertain: 'warn',
+  applied: 'ok',
+};
 type Slot = { slot: number; spoolmanId: number | null; material: string | null };
 export function SpoolReconciliation({
   job,
   slots,
   suggested,
   suggestedReason = '',
+  busy,
+  setBusy,
+  report,
 }: {
   job: Job;
   slots: Slot[];
   suggested?: Record<number, number>;
   suggestedReason?: string;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  report: (changed: boolean) => void;
 }) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null),
     [debits, setDebits] = useState<Debit[]>([]);
@@ -38,10 +58,13 @@ export function SpoolReconciliation({
     [grams, setGrams] = useState(''),
     [reason, setReason] = useState('');
   const [ack, setAck] = useState(false),
-    [busy, setBusy] = useState(false),
+    [errors, setErrors] = useState<Partial<Record<'spool' | 'grams' | 'reason', string>>>({}),
     [error, setError] = useState('');
   const [resolution, setResolution] = useState<Record<number, string>>({}),
     [evidence, setEvidence] = useState<Record<number, string>>({});
+  const changed =
+    !!(spool || grams || reason || ack) || [resolution, evidence].some((list) => Object.values(list).some(Boolean));
+  useEffect(() => report(changed), [report, changed]);
   const base = `/api/jobs/${encodeURIComponent(job.id)}`;
   const reload = async () => {
     const [t, d] = await Promise.all([
@@ -71,11 +94,12 @@ export function SpoolReconciliation({
       if (timer) clearInterval(timer);
     };
   }, [base, job.outcome]);
-  const act = async (path: string, body: object) => {
+  const act = async (path: string, body: object, done?: () => void) => {
     setBusy(true);
     setError('');
     try {
       await api(path, 'POST', body);
+      done?.();
       await reload();
     } catch (err) {
       setError((err as Error).message);
@@ -86,24 +110,44 @@ export function SpoolReconciliation({
   const eligible = [
     ...new Map(slots.filter((slot) => slot.spoolmanId).map((slot) => [slot.spoolmanId, slot])).values(),
   ];
+  const free = eligible.filter((slot) => !debits.some((entry) => entry.spoolId === slot.spoolmanId));
+  function pick(id: string) {
+    const known = suggested?.[Number(id)];
+    setSpool(id);
+    setGrams(known ? String(known) : '');
+    setReason(known ? suggestedReason : '');
+    setAck(false);
+    setErrors({});
+  }
+  function prepare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const wrong = checkFields(event.currentTarget, ['spool', 'grams', 'reason']);
+    setErrors(wrong);
+    if (Object.keys(wrong).length) return;
+    void act(
+      `${base}/spool-debits`,
+      { spoolId: Number(spool), grams: Number(grams), reason, soleWriter: ack, confirmed: ack },
+      () => pick('')
+    );
+  }
   return (
-    <section className="filament-reconcile">
+    <>
       <h4>{i18n.t('Printer telemetry')}</h4>
       {telemetry?.latest ? (
         <>
           <p>
             {i18n.t(telemetry.source === 'mock.supplies_usage' ? 'Simulated telemetry' : 'Reported total')}:{' '}
-            {telemetry.latest.totalMm.toFixed(1)} mm ·{' '}
-            {new Date(telemetry.latest.observedAt).toLocaleTimeString(i18n.language)}
+            {formatNumber(telemetry.latest.totalMm, 1)} mm · <DateTime value={telemetry.latest.observedAt} focusable />
           </p>
           {telemetry.candidates.map((item) => (
             <p key={item.slot}>
-              {i18n.t('Slot')} {item.slot + 1}: {item.lengthMm.toFixed(1)} mm
-              {item.estimatedGrams != null ? ` · ~${item.estimatedGrams.toFixed(2)} g` : ''} · {i18n.t('unverified')}
+              {i18n.t('Slot')} {item.slot + 1}: {formatNumber(item.lengthMm, 1)} mm
+              {item.estimatedGrams != null ? ` · ~${formatNumber(item.estimatedGrams, 2)} g` : ''} ·{' '}
+              {i18n.t('unverified')}
             </p>
           ))}
           <p>
-            {i18n.t('Unassigned intervals')}: {telemetry.unassignedMm.toFixed(1)} mm ·{' '}
+            {i18n.t('Unassigned intervals')}: {formatNumber(telemetry.unassignedMm, 1)} mm ·{' '}
             {i18n.t('{{count}} interruptions', { count: telemetry.interruptions })}
           </p>
           <p className="dlg-hint">
@@ -119,8 +163,9 @@ export function SpoolReconciliation({
       {debits.map((item) => (
         <div className="filament-debit" key={item.spoolId}>
           <strong>
-            Spoolman #{item.spoolId} · {formatNumber(item.grams)} g · {i18n.t(`Debit status ${item.status}`)}
+            Spoolman #{item.spoolId} · {formatNumber(item.grams)} g
           </strong>
+          <Badge tone={debitTone[item.status]}>{i18n.t(`Debit status ${item.status}`)}</Badge>
           {item.status === 'prepared' && (
             <Button disabled={busy} onClick={() => void act(`${base}/spool-debits/${item.spoolId}/send`, {})}>
               {i18n.t('Send confirmed debit')}
@@ -133,31 +178,34 @@ export function SpoolReconciliation({
                   'The result is uncertain. Inspect the spool in Spoolman before deciding; do not send it again until reviewed.'
                 )}
               </p>
-              <label>
-                {i18n.t('What happened?')}
-                <select
+              <Field label={i18n.t('What happened?')}>
+                <Select
+                  disabled={busy}
                   value={resolution[item.spoolId] || ''}
-                  onChange={(event) => setResolution({ ...resolution, [item.spoolId]: event.target.value })}
-                >
-                  <option value="">{i18n.t('Select an option')}</option>
-                  <option value="applied">{i18n.t('Debit was applied')}</option>
-                  <option value="not_applied">{i18n.t('Debit was not applied')}</option>
-                </select>
-              </label>
-              <label>
-                {i18n.t('Evidence')}
+                  pick={(value) => setResolution({ ...resolution, [item.spoolId]: value })}
+                  options={[
+                    { id: 'applied', text: i18n.t('Debit was applied') },
+                    { id: 'not_applied', text: i18n.t('Debit was not applied') },
+                  ]}
+                />
+              </Field>
+              <Field label={i18n.t('Evidence')} help={i18n.t('Say what you saw in Spoolman.')}>
                 <input
                   value={evidence[item.spoolId] || ''}
                   onChange={(event) => setEvidence({ ...evidence, [item.spoolId]: event.target.value })}
                 />
-              </label>
+              </Field>
               <Button
                 disabled={busy || !resolution[item.spoolId] || (evidence[item.spoolId] || '').trim().length < 3}
                 onClick={() =>
-                  void act(`${base}/spool-debits/${item.spoolId}/resolve`, {
-                    resolution: resolution[item.spoolId],
-                    reason: evidence[item.spoolId],
-                  })
+                  void act(
+                    `${base}/spool-debits/${item.spoolId}/resolve`,
+                    { resolution: resolution[item.spoolId], reason: evidence[item.spoolId] },
+                    () => {
+                      setResolution({ ...resolution, [item.spoolId]: '' });
+                      setEvidence({ ...evidence, [item.spoolId]: '' });
+                    }
+                  )
                 }
               >
                 {i18n.t('Record review')}
@@ -166,46 +214,31 @@ export function SpoolReconciliation({
           )}
         </div>
       ))}
-      {['completed', 'failed', 'cancelled'].includes(job.outcome) && eligible.length > 0 && (
-        <form
-          className="form"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            await act(`${base}/spool-debits`, {
-              spoolId: Number(spool),
-              grams: Number(grams),
-              reason,
-              soleWriter: ack,
-              confirmed: ack,
-            });
-          }}
-        >
-          <label>
-            {i18n.t('Roll')}
-            <select
-              value={spool}
-              onChange={(event) => {
-                const grams = suggested?.[Number(event.target.value)];
-                setSpool(event.target.value);
-                setGrams(grams ? String(grams) : '');
-                setReason(grams ? suggestedReason : '');
-                setAck(false);
-              }}
+      {error && (
+        <p className="err" role="alert">
+          {error}
+        </p>
+      )}
+      {['completed', 'failed', 'cancelled'].includes(job.outcome) && free.length > 0 && (
+        <form className="form" noValidate onSubmit={prepare}>
+          <Field label={i18n.t('Roll')} error={errors.spool}>
+            <Select
+              name="spool"
               required
-            >
-              <option value="">{i18n.t('Select an option')}</option>
-              {eligible
-                .filter((slot) => !debits.some((entry) => entry.spoolId === slot.spoolmanId))
-                .map((slot) => (
-                  <option key={slot.spoolmanId} value={slot.spoolmanId!}>
-                    Spoolman #{slot.spoolmanId} · {i18n.t('Slot')} {slot.slot + 1} · {slot.material}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            {i18n.t('Reviewed consumption (g)')}
+              disabled={busy}
+              value={spool}
+              pick={pick}
+              options={free.map((slot) => ({
+                id: String(slot.spoolmanId),
+                text: `Spoolman #${slot.spoolmanId}`,
+                detail: [`${i18n.t('Slot')} ${slot.slot + 1}`, slot.material].filter(Boolean).join(' · '),
+              }))}
+              detailed
+            />
+          </Field>
+          <Field label={i18n.t('Reviewed consumption (g)')} error={errors.grams}>
             <input
+              name="grams"
               type="number"
               step="any"
               min="0.001"
@@ -214,31 +247,30 @@ export function SpoolReconciliation({
               onChange={(event) => setGrams(event.target.value)}
               required
             />
-          </label>
-          <label>
-            {i18n.t('Weight source and reason')}
+          </Field>
+          <Field label={i18n.t('Weight source and reason')} error={errors.reason}>
             <input
+              name="reason"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               minLength={3}
               maxLength={500}
               required
             />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={ack} onChange={(event) => setAck(event.target.checked)} />
-            {i18n.t('I reviewed the weight and confirm no other integration records this consumption.')}
-          </label>
-          <Button type="submit" disabled={busy || !ack || !spool}>
-            {i18n.t('Prepare debit')}
-          </Button>
+          </Field>
+          <Checkbox
+            checked={ack}
+            onChange={(event) => setAck(event.target.checked)}
+            label={i18n.t('I reviewed the weight and confirm no other integration records this consumption.')}
+          />
+          <Modal.Actions>
+            <Modal.Cancel />
+            <Button type="submit" variant="primary" disabled={busy || !ack || !spool}>
+              {i18n.t('Prepare debit')}
+            </Button>
+          </Modal.Actions>
         </form>
       )}
-      {error && (
-        <p className="err" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    </>
   );
 }

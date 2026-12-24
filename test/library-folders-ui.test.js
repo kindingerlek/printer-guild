@@ -69,11 +69,11 @@ test('folders shared by others are listed under Shared with me and can be search
     canFolder: true,
     share: () => {},
   });
-  assert.match(html, /title="Acme \(Ana\)"[\s\S]*?Acme<\/span><span class="count">1</);
-  assert.match(html, /title="Acme\/Parts \(Ana\)" aria-current="true"/);
+  assert.match(html, /aria-description="Acme \(Ana\)"[\s\S]*?Acme<\/span><span class="count">1</);
+  assert.match(html, /aria-description="Acme\/Parts \(Ana\)" aria-current="true"/);
   assert.doesNotMatch(html, /Actions for folder f1/);
   assert.match(html, /Share folder…/);
-  assert.match(html, /title="Shared"/);
+  assert.match(html, /aria-label="Shared"/);
   assert.equal(selectItems([theirs], 'f1', new Set(), 'acme/parts').length, 1);
   assert.equal(selectItems([theirs], 'f2', new Set(), '').length, 0);
   assert.match(renderLibraryRow({ viaFolder: { users: { bia: 'use' } } }), /aria-label="Shared"/);

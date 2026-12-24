@@ -1,4 +1,7 @@
 import i18n from '../i18n';
+import { compareValues } from '../components/SortHeader';
+import type { Sort, SortValue } from '../components/SortHeader';
+import { formatDate } from '../dates';
 
 export type Status = 'overdue' | 'today' | 'upcoming' | 'ended';
 export interface Plan {
@@ -84,8 +87,6 @@ export interface Overview {
   categories?: { id: string; name: string }[];
 }
 
-export const formatDay = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString(i18n.language, { timeZone: 'UTC' });
 export const formatHours = (hours: number) => `${hours.toLocaleString(i18n.language, { maximumFractionDigits: 1 })} h`;
 export const newRequestId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
@@ -130,11 +131,6 @@ export function describeSchedule(plan: Pick<Plan, 'rrule' | 'mode' | 'hoursEvery
   const [first, second] = parts;
   return second ? `${first} ${i18n.t('or')} ${second[0].toLowerCase()}${second.slice(1)}` : first;
 }
-export function dueText(plan: Pick<Plan, 'dueDate' | 'dueHours'>) {
-  return [plan.dueDate && formatDay(plan.dueDate), plan.dueHours != null && formatHours(plan.dueHours)]
-    .filter(Boolean)
-    .join(` ${i18n.t('or')} `);
-}
 export function leftText(plan: Pick<Plan, 'daysLeft' | 'hoursLeft'>) {
   const parts = [];
   if (plan.daysLeft != null)
@@ -162,6 +158,44 @@ export const statusLabels: Record<string, string> = {
   skipped: 'Skipped',
   voided: 'Undone',
 };
+
+export type PlanColumn = 'title' | 'printer' | 'due' | 'schedule' | 'status';
+export const planColumns: PlanColumn[] = ['title', 'printer', 'due', 'schedule', 'status'];
+// Due goes by the days left, then by the hours left. A plan due only by printer
+// hours has no date, so it goes after the dated ones in both directions; the
+// title settles ties. Ascending is the server's own order, and the default.
+export function sortPlans(plans: Plan[], { by, desc }: Sort<PlanColumn>) {
+  const value: Record<PlanColumn, (plan: Plan) => SortValue> = {
+    title: (p) => p.title,
+    printer: (p) => p.printerName,
+    due: (p) => p.daysLeft,
+    schedule: (p) => describeSchedule(p),
+    status: (p) => i18n.t(statusLabels[p.status]),
+  };
+  const byDue = (a: Plan, b: Plan, reverse = false) =>
+    compareValues(a.daysLeft, b.daysLeft, reverse) ||
+    compareValues(a.hoursLeft, b.hoursLeft, reverse) ||
+    compareValues(a.title, b.title);
+  return [...plans].sort((a, b) =>
+    by === 'due' ? byDue(a, b, desc) : compareValues(value[by](a), value[by](b), desc) || byDue(a, b)
+  );
+}
+
+export type RecordColumn = 'title' | 'printer' | 'date' | 'by' | 'cost' | 'status';
+export const recordColumns: RecordColumn[] = ['title', 'printer', 'date', 'by', 'cost', 'status'];
+export const recordStatus = (r: MaintenanceRecord) => (r.voidedAt ? 'voided' : r.status);
+// Ties keep the order the server sends: newest first.
+export function sortRecords(records: MaintenanceRecord[], { by, desc }: Sort<RecordColumn>) {
+  const value: Record<RecordColumn, (record: MaintenanceRecord) => SortValue> = {
+    title: (r) => r.title,
+    printer: (r) => r.printerName,
+    date: (r) => r.doneOn,
+    by: (r) => r.actor,
+    cost: (r) => r.totalCents || null,
+    status: (r) => i18n.t(statusLabels[recordStatus(r)]),
+  };
+  return [...records].sort((a, b) => compareValues(value[by](a), value[by](b), desc));
+}
 
 // Generic starting points; the printer's manual has the final word.
 export const templates: { title: string; frequency: Frequency; interval: number; hours: number | null }[] = [

@@ -1,15 +1,23 @@
 import { ColorPreview, Person } from '../components/Avatar';
+import { Badge } from '../components/Badge';
+import { Checkbox } from '../components/Checkbox';
+import { DateTime } from '../components/DateTime';
+import { checkFields, Field } from '../components/Field';
+import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
+import { compareValues, SortHeader } from '../components/SortHeader';
+import { SortPicker } from '../components/SortPicker';
+import type { Sort } from '../components/SortHeader';
+import { useStored } from '../components/useStored';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
-import { Panel } from '../components/Panel';
 import { can } from '../permissions';
 import { CLAIMS, allPrinters, effective } from '../../lib/permissions';
 import { roleLabels as labels } from './PermissionsEditor';
 import { UserEditPage, userHref, userSections } from './UserEditPage';
 import type { AccountUser } from './UserEditPage';
-import { day, when } from './SessionsTable';
 import { suggestUsername } from './suggestUsername';
 import type { User } from '../types';
 
@@ -24,16 +32,139 @@ const target = () => {
   }
 };
 
+type Column = 'user' | 'role' | 'partner' | 'created' | 'login';
+const columns: { by: Column; label: string; startsDesc?: boolean }[] = [
+  { by: 'user', label: 'User' },
+  { by: 'role', label: 'Profile' },
+  { by: 'partner', label: 'Partner' },
+  { by: 'created', label: 'Created', startsDesc: true },
+  { by: 'login', label: 'Last sign-in', startsDesc: true },
+];
+const sortValue: Record<Column, (u: AccountUser) => string | number | null> = {
+  user: (u) => u.username,
+  role: (u) => i18n.t(labels[u.role]),
+  partner: (u) => Number(!!u.partner),
+  created: (u) => u.createdAt,
+  login: (u) => u.lastLoginAt,
+};
+
+function AddUser({
+  grants,
+  taken,
+  close,
+  added,
+}: {
+  grants: boolean;
+  taken: string[];
+  close: () => void;
+  added: (username: string) => void;
+}) {
+  const [role, setRole] = useState('operator'),
+    [name, setName] = useState(''),
+    [typed, setTyped] = useState(''),
+    [errors, setErrors] = useState<Partial<Record<'name' | 'password' | 'username', string>>>({}),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  // Used unless another username is typed; clearing the field goes back to it.
+  const suggested = suggestUsername(name, taken);
+  const username = typed.trim() || suggested;
+  return (
+    <Modal size="medium" title={i18n.t('Add a user')} busy={busy} onClose={close}>
+      <Modal.Body>
+        <form
+          className="form"
+          noValidate
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            const found = checkFields(event.currentTarget, ['name', 'password', 'username'] as const);
+            setErrors(found);
+            if (Object.keys(found).length) return;
+            setBusy(true);
+            setError('');
+            try {
+              await api('/api/users', 'POST', {
+                ...Object.fromEntries(data),
+                username,
+                partner: data.has('partner'),
+              });
+              added(username);
+            } catch (e) {
+              setError((e as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          <Field label={i18n.t('Name')} error={errors.name}>
+            <input name="name" required value={name} onChange={(event) => setName(event.target.value)} />
+          </Field>
+          <Field label={i18n.t('Password')} error={errors.password}>
+            <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+          </Field>
+          <Field label={i18n.t('Username')} error={errors.username}>
+            {(control) => (
+              <span className="username-field">
+                <ColorPreview username={username} />
+                <input
+                  {...control}
+                  name="username"
+                  value={typed}
+                  placeholder={suggested}
+                  onChange={(event) => setTyped(event.target.value.toLowerCase())}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required={!suggested}
+                />
+              </span>
+            )}
+          </Field>
+          {grants && (
+            <Field label={i18n.t('Base profile')}>
+              <Select
+                name="role"
+                value={role}
+                pick={setRole}
+                options={(['operator', 'member', 'viewer', 'admin'] as const).map((id) => ({
+                  id,
+                  text: i18n.t(labels[id]),
+                }))}
+              />
+            </Field>
+          )}
+          <Checkbox name="partner" disabled={role === 'viewer'} label={i18n.t('Partner')} />
+          <p className="dlg-hint">
+            {grants
+              ? i18n.t('The profile sets the starting permissions. Adjust them per user in the list below.')
+              : i18n.t('New accounts start without permissions until someone who manages them grants some.')}
+          </p>
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
+          )}
+          <Modal.Actions>
+            <Modal.Cancel />
+            <Button variant="primary" type="submit" disabled={busy}>
+              {i18n.t('Add user')}
+            </Button>
+          </Modal.Actions>
+        </form>
+      </Modal.Body>
+    </Modal>
+  );
+}
+
 export function UsersPage() {
   const [{ id, section }, setTarget] = useState(target);
-  const [newRole, setNewRole] = useState('operator');
-  const [newName, setNewName] = useState('');
-  const [newUsername, setNewUsername] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [sort, setSort] = useStored<Sort<Column>>('users-sort', { by: 'user', desc: false }, (saved) =>
+    columns.some(({ by }) => by === saved.by)
+  );
   const [me, setMe] = useState<User | null>(null),
     [users, setUsers] = useState<AccountUser[]>([]),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
-    [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
   const reload = () => setRevision((n) => n + 1);
   useEffect(() => {
@@ -81,12 +212,6 @@ export function UsersPage() {
       .filter(Boolean)
       .join(' · ');
   };
-  // Used unless another username is typed; clearing the field goes back to it.
-  const suggested = suggestUsername(
-    newName,
-    users.map((u) => u.username)
-  );
-  const username = newUsername.trim() || suggested;
   if (id) {
     const user = users.find((entry) => entry.id === id);
     return (
@@ -113,147 +238,91 @@ export function UsersPage() {
       </>
     );
   }
+  const rows = [...users].sort(
+    (a, b) =>
+      compareValues(sortValue[sort.by](a), sortValue[sort.by](b), sort.desc) || compareValues(a.username, b.username)
+  );
+  const headers = columns.map((column) => ({ ...column, label: i18n.t(column.label) }));
   return (
     <>
+      {manages && (
+        <div className="users-actions">
+          <Button variant="primary" onClick={() => setAdding(true)}>
+            {i18n.t('Add user')}
+          </Button>
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
       {error && (
         <p className="err" role="alert">
           {error}
         </p>
       )}
-      {manages && (
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>{i18n.t('Add a user')}</Panel.Title>
-          </Panel.Header>
-          <form
-            className="form"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const form = event.currentTarget,
-                data = new FormData(form);
-              setBusy(true);
-              try {
-                await api('/api/users', 'POST', {
-                  ...Object.fromEntries(data),
-                  username,
-                  partner: data.has('partner'),
-                });
-                form.reset();
-                setNewRole('operator');
-                setNewName('');
-                setNewUsername('');
-                setNotice(i18n.t('Added {{name}}', { name: username }));
-                setError('');
-                reload();
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <div className="form-row">
-              <label>
-                {i18n.t('Name')}{' '}
-                <input name="name" required value={newName} onChange={(event) => setNewName(event.target.value)} />
-              </label>
-              <label>
-                {i18n.t('Password')}{' '}
-                <input name="password" type="password" autoComplete="new-password" minLength={8} required />
-              </label>
-              <label>
-                {i18n.t('Username')}{' '}
-                <span className="username-field">
-                  <ColorPreview username={username} />
-                  <input
-                    name="username"
-                    value={newUsername}
-                    placeholder={suggested}
-                    onChange={(event) => setNewUsername(event.target.value.toLowerCase())}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    required={!suggested}
-                  />
-                </span>
-              </label>
-              {grants && (
-                <label>
-                  {i18n.t('Base profile')}{' '}
-                  <select name="role" value={newRole} onChange={(e) => setNewRole(e.target.value)}>
-                    {(['operator', 'member', 'viewer', 'admin'] as const).map((role) => (
-                      <option key={role} value={role}>
-                        {i18n.t(labels[role])}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-            <label className="check">
-              <input type="checkbox" name="partner" disabled={newRole === 'viewer'} />
-              {i18n.t('Partner')}
-            </label>
-            <p className="dlg-hint">
-              {grants
-                ? i18n.t('The profile sets the starting permissions. Adjust them per user in the list below.')
-                : i18n.t('New accounts start without permissions until someone who manages them grants some.')}
-            </p>
-            <div>
-              <Button variant="primary" type="submit" disabled={busy}>
-                {i18n.t('Add user')}
-              </Button>
-            </div>
-          </form>
-        </Panel>
+      {adding && (
+        <AddUser
+          grants={grants}
+          taken={users.map((u) => u.username)}
+          close={() => setAdding(false)}
+          added={(username) => {
+            setAdding(false);
+            setNotice(i18n.t('Added {{name}}', { name: username }));
+            setError('');
+            reload();
+          }}
+        />
       )}
+      <SortPicker columns={headers} sort={sort} setSort={setSort} />
       <div className="table-wrap">
-        <table className="table card-table" role="table">
+        <table className="table card-table users-table" role="table">
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader">{i18n.t('User')}</th>
-              <th role="columnheader">{i18n.t('Permissions')}</th>
-              <th role="columnheader">{i18n.t('Partner')}</th>
-              <th role="columnheader">{i18n.t('Created')}</th>
-              <th role="columnheader">{i18n.t('Last sign-in')}</th>
+              {headers.map((column) => (
+                <SortHeader key={column.by} {...column} sort={sort} setSort={setSort} />
+              ))}
               <th role="columnheader"></th>
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {users.map((u) => (
-              <tr role="row" key={u.id}>
-                <td className="strong" role="cell">
-                  <Person name={u.username} id={u.id} src={u.avatarUrl} />
-                  {u.id === me.id && <span className="pill tag">{i18n.t('You')}</span>}
-                </td>
-                <td className="user-role" role="cell">
-                  {i18n.t(labels[u.role])}
-                  {u.customized && <span className="pill tag">{i18n.t('Custom')}</span>}
-                  <span className="perm-hint">{summary(u)}</span>
-                </td>
-                <td role="cell" data-label={i18n.t('Partner')}>
-                  {u.partner ? i18n.t('Yes') : '—'}
-                </td>
-                <td className="nowrap" role="cell" data-label={i18n.t('Created')} title={when(u.createdAt)}>
-                  {day(u.createdAt)}
-                </td>
-                <td className="nowrap" role="cell" data-label={i18n.t('Last sign-in')} title={when(u.lastLoginAt)}>
-                  {day(u.lastLoginAt)}
-                </td>
-                <td className="actions" role="cell">
-                  {!!userSections(me, u).length && (
-                    <a
-                      className="btn small"
-                      href={userHref(u.id)}
-                      aria-label={i18n.t('Edit {{name}}', { name: u.username })}
-                    >
-                      {i18n.t('Edit')}
-                    </a>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {rows.map((u) => {
+              const sections = userSections(me, u);
+              // What a phone leaves out has to be in the editor.
+              const more = sections.includes('general') ? 'phone-more' : '';
+              return (
+                <tr role="row" key={u.id}>
+                  <td className="strong" role="cell">
+                    <Person name={u.username} id={u.id} src={u.avatarUrl} />
+                    {u.id === me.id && <Badge className="account-tag">{i18n.t('You')}</Badge>}
+                  </td>
+                  <td className="user-role" role="cell">
+                    {i18n.t(labels[u.role])}
+                    {u.customized && <Badge className="account-tag">{i18n.t('Custom')}</Badge>}
+                    <span className={`perm-hint ${sections.includes('permissions') ? 'phone-more' : ''}`}>
+                      {summary(u)}
+                    </span>
+                  </td>
+                  <td className={more} role="cell" data-label={i18n.t('Partner')}>
+                    {u.partner ? i18n.t('Yes') : '—'}
+                  </td>
+                  <td className={`nowrap ${more}`} role="cell" data-label={i18n.t('Created')}>
+                    <DateTime value={u.createdAt} />
+                  </td>
+                  <td className="nowrap" role="cell" data-label={i18n.t('Last sign-in')}>
+                    <DateTime value={u.lastLoginAt} />
+                  </td>
+                  <td className="actions" role="cell">
+                    {!!sections.length && (
+                      <a
+                        className="btn small"
+                        href={userHref(u.id)}
+                        aria-label={i18n.t('Edit {{name}}', { name: u.username })}
+                      >
+                        {i18n.t('Edit')}
+                      </a>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

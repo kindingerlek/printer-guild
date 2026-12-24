@@ -8,6 +8,7 @@ import { ClosingView, type Closing } from './jobs/ClosingPanel';
 import { RequestCard } from './components/RequestCard';
 import type { RequestItem, User } from './types';
 import { ActivityTable, Pagination, EntryDetails } from './finance/StatementEntries';
+import type { ActivityOrder } from './finance/StatementEntries';
 import type { Entry } from './finance/types';
 import { SettingsTabs } from './components/SettingsTabs';
 import { OwnershipTable } from './finance/PrinterAssets';
@@ -23,7 +24,8 @@ export { parseAmount };
 import { Panel } from './components/Panel';
 import { Card } from './components/Card';
 import { Button } from './components/Button';
-import { TimelapsesPage } from './timelapses/TimelapsesPage';
+import { TimelapseCard, TimelapsesPage } from './timelapses/TimelapsesPage';
+import type { Timelapse } from './timelapses/TimelapsesPage';
 import { PrinterCard } from './printers/PrintersPage';
 import { SlotRow } from './printing/PrintDialog';
 export { shortageDetails } from './printing/PrintDialog';
@@ -32,7 +34,7 @@ export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
 import { PastPrintDialog } from './jobs/PastPrintDialog';
 export { canMoveTo } from './library/dragging';
 export { fuzzyMatch } from './library/fuzzy';
-export { exactFirst, selectItems, groupItems, sortGroups, sliceSummary } from './library/types';
+export { exactFirst, selectItems, groupItems, sortGroups, sliceSummary, bytes as fileSize } from './library/types';
 import { EditDialog, FolderDialog } from './library/LibraryDialogs';
 import { LibraryRow } from './library/LibraryRows';
 import { MotionPanel } from './control/MotionPanel';
@@ -70,6 +72,8 @@ export function renderRequestList(items: RequestItem[], user: User) {
   return renderToStaticMarkup(<RequestList items={items} user={user} refresh={async () => {}} notify={() => {}} />);
 }
 
+export { drafts as requestDrafts } from './components/RequestCard';
+
 export function renderRequest(item: RequestItem, user: User) {
   return renderToStaticMarkup(<RequestCard item={item} user={user} refresh={async () => {}} notify={() => {}} />);
 }
@@ -78,16 +82,10 @@ export function renderEntryDetails(row: Entry) {
   return renderToStaticMarkup(<EntryDetails row={row} />);
 }
 
-export function renderActivity(
-  entries: Entry[],
-  offset: number,
-  hasNext: boolean,
-  sort?: string,
-  direction?: 'asc' | 'desc'
-) {
+export function renderActivity(entries: Entry[], offset: number, hasNext: boolean, sort?: ActivityOrder) {
   return renderToStaticMarkup(
     <>
-      <ActivityTable entries={entries} sort={sort} direction={direction} />
+      <ActivityTable entries={entries} sort={sort} setSort={() => {}} />
       <Pagination label="Account activity pages" offset={offset} hasNext={hasNext} onChange={() => {}} />
     </>
   );
@@ -128,6 +126,8 @@ export function renderHomeAssistant(info: HomeAssistantInfo) {
 export function renderTimelapses() {
   return renderToStaticMarkup(<TimelapsesPage />);
 }
+export const renderTimelapse = (item: Timelapse) =>
+  renderToStaticMarkup(<TimelapseCard item={item} play={() => {}} remove={() => {}} />);
 
 export function renderPrinter(user: User, state: Partial<Parameters<typeof PrinterCard>[0]['printer']> = {}) {
   return renderToStaticMarkup(
@@ -349,6 +349,10 @@ export function renderSliceDialog() {
 export { userSections } from './account/UserEditPage';
 import { UserNav } from './account/UserEditPage';
 export const renderUserNav = (props: Parameters<typeof UserNav>[0]) => renderToStaticMarkup(<UserNav {...props} />);
+import { SessionsTable } from './account/SessionsTable';
+import type { Session } from './account/SessionsTable';
+export const renderSessions = (sessions: Session[]) =>
+  renderToStaticMarkup(<SessionsTable sessions={sessions} signOut={() => {}} />);
 
 export function renderPermissionGroups(claims: Claims) {
   return renderToStaticMarkup(
@@ -402,6 +406,11 @@ export function renderApp() {
   return renderToStaticMarkup(<App />);
 }
 
+import { PageHeader } from './components/PageHeader';
+export { cutEdges } from './components/SettingsTabs';
+export const renderPageHeader = (props: Parameters<typeof PageHeader>[0]) =>
+  renderToStaticMarkup(<PageHeader {...props} />);
+
 export function renderQueue(items: QueueItem[], canReorder: boolean, pendingId: string | null = null) {
   return renderToStaticMarkup(
     <ApprovedQueue
@@ -414,9 +423,9 @@ export function renderQueue(items: QueueItem[], canReorder: boolean, pendingId: 
   );
 }
 
-import { WithdrawButton } from './queue/WithdrawButton';
+import { QueueActions } from './queue/QueueActions';
 export const renderWithdraw = (item: QueueItem, user: User) =>
-  renderToStaticMarkup(<WithdrawButton item={item} user={user} disabled={false} withdraw={() => {}} />);
+  renderToStaticMarkup(<QueueActions item={item} user={user} disabled={false} withdraw={() => {}} />);
 
 export function renderNewRequestDialog() {
   return renderToStaticMarkup(<NewRequestDialog close={() => {}} created={() => {}} />);
@@ -502,7 +511,7 @@ export function renderInlineContributions(spool: InventorySpool, users: User[]) 
   );
 }
 
-export { buildRule, readRule, describeSchedule } from './maintenance/model';
+export { buildRule, readRule, describeSchedule, sortPlans, sortRecords } from './maintenance/model';
 import { PlanTable } from './maintenance/MaintenancePage';
 import type { Plan } from './maintenance/model';
 export function renderPlanTable(plans: Plan[], selected?: string, details?: string) {
@@ -582,10 +591,49 @@ export function renderFinalCosts(list: FinalCost[]) {
 }
 export { suggestUsername } from './account/suggestUsername';
 import { SpoolUsage } from './spools/SpoolUsage';
-export { describeCharges, everyCharge, findCharges, groupCharges } from './spools/charges';
+export {
+  describeCharges,
+  everyCharge,
+  findCharges,
+  groupCharges,
+  sortGroups as sortConsumption,
+} from './spools/charges';
+export { everySpool, findSpools } from './spools/inventory';
 export const renderSpoolUsage = (props: Parameters<typeof SpoolUsage>[0]) =>
   renderToStaticMarkup(<SpoolUsage {...props} />);
-export { typeAhead } from './components/Select';
+import { Select, type SelectProps } from './components/Select';
+import { PersonSelect } from './components/PersonSelect';
+export { sections, step, typeAhead } from './components/Select';
+export const renderSelect = (props: SelectProps<string>) => renderToStaticMarkup(<Select {...props} />);
+export const renderSelectField = (props: SelectProps<string>, error?: string) =>
+  renderToStaticMarkup(
+    <Field label="Paid to" error={error}>
+      <Select {...props} />
+    </Field>
+  );
+export const renderPersonSelects = (people: { id: string; username: string }[], defaultValue?: string) => {
+  const options = people.map((p) => (
+    <option data-person-name={p.username} data-person-id={p.id} value={p.id} key={p.id}>
+      {p.username}
+    </option>
+  ));
+  return {
+    people: renderToStaticMarkup(<PersonSelect name="who" people={people} defaultValue={defaultValue} />),
+    options: renderToStaticMarkup(
+      <PersonSelect name="who" required defaultValue={defaultValue}>
+        {options}
+      </PersonSelect>
+    ),
+    placeholder: renderToStaticMarkup(
+      <PersonSelect name="who" required defaultValue="">
+        <option value="" disabled>
+          Someone
+        </option>
+        {options}
+      </PersonSelect>
+    ),
+  };
+};
 
 export function renderFilamentWeight(remainingGrams: number | null, percent: number | null) {
   return renderToStaticMarkup(
@@ -647,3 +695,17 @@ export function renderRollAdjustment() {
 }
 
 export { browseLibrary, browsePrinter, crumbsOf, libraryFolders, sorted } from './printing/browse';
+
+import { RowActions, type RowActionsProps } from './components/RowActions';
+import { Field, type FieldProps } from './components/Field';
+export { compareValues, nextSort } from './components/SortHeader';
+export { checkFields } from './components/Field';
+export const renderRowActions = (props: RowActionsProps) => renderToStaticMarkup(<RowActions {...props} />);
+export const renderField = (props: Omit<FieldProps, 'children'>) =>
+  renderToStaticMarkup(
+    <Field {...props}>
+      <input name="sample" />
+    </Field>
+  );
+
+export { shortTime } from './components/PrintFacts';

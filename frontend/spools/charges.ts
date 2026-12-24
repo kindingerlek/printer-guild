@@ -1,10 +1,12 @@
 import { search } from '../components/SearchPicker';
+import { compareValues, type Sort } from '../components/SortHeader';
 import i18n from '../i18n';
 import { filamentName, type InventorySpool } from './SpoolDialog';
 import type { Report } from './SpoolsPage';
 
 export type Usage = Report['usage'][number];
 export type Column = 'date' | 'spool' | 'print' | 'consumer' | 'owner' | 'grams' | 'cost' | 'charge';
+export type SumColumn = 'name' | 'prints' | 'grams' | 'cost' | 'charge';
 export type Grouping = 'consumer' | 'spool';
 export type Period = 'all' | '7' | '30' | 'month' | 'year';
 export type ChargeView = {
@@ -17,6 +19,7 @@ export type ChargeView = {
   desc: boolean;
   offset: number;
   by: Grouping;
+  sum: Sort<SumColumn>; // the order of what is added up
 };
 export type Charge = Usage & { roll: string; title: string; charge: number };
 
@@ -31,6 +34,8 @@ export const columns: [Column, string][] = [
   ['charge', 'Original charge'],
 ];
 export const numeric: Column[] = ['grams', 'cost', 'charge'];
+// Dates and amounts start with the newest or largest.
+export const startsDesc = (id: Column) => id === 'date' || numeric.includes(id);
 export const periods: Record<Period, string> = {
   all: 'All time',
   7: 'Last 7 days',
@@ -48,6 +53,7 @@ export const everyCharge: ChargeView = {
   desc: true,
   offset: 0,
   by: 'consumer',
+  sum: { by: 'grams', desc: true },
 };
 function since(period: Period, now: number) {
   const day = new Date(now);
@@ -136,6 +142,18 @@ export function groupCharges(rows: Charge[], by: Grouping): Group[] {
     };
   }).sort((a, b) => b.mg - a.mg);
 }
+
+export const sortGroups = (groups: Group[], by: Grouping, sort: Sort<SumColumn>): Group[] => {
+  const value = (g: Group) =>
+    ({
+      name: by === 'spool' ? g.first.roll || `#${g.key}` : g.first.consumerName,
+      prints: g.prints,
+      grams: g.mg,
+      cost: g.cents,
+      charge: g.charge,
+    })[sort.by];
+  return [...groups].sort((a, b) => compareValues(value(a), value(b), sort.desc));
+};
 
 // What the amounts of a row add up.
 export type Sum = 'person' | 'spool' | 'both' | 'list';

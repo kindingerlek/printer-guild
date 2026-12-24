@@ -1,65 +1,68 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { Field } from '../components/Field';
 import { Panel } from '../components/Panel';
+import { RowActions } from '../components/RowActions';
+import { Select } from '../components/Select';
+import { isChanged, problems, toDraft } from './homeActions';
+import type { Automation, Draft, HomeActionsInfo, Plug, Source, Target, Via } from './homeActions';
+import { useLeaveGuard } from '../components/useLeaveGuard';
 
-type Via = 'webhook' | 'mqtt';
-// `saved` is the server of a webhook that is already set; its address stays in the hub.
-type Target = { via: Via; target: string; saved?: string };
-// Where the plug's state comes from. The token is made by the hub when saved.
-type Source = { via: 'webhook'; token?: string } | { via: 'mqtt'; topic: string };
-type Plug = Target & { state?: Source | null };
-type Automation = Target & { id?: string; key: string; name: string; printer: string };
-export type HomeActionsInfo = {
-  power: Record<string, Plug>;
-  automations: (Target & { id: string; name: string; printer: string })[];
-};
+export type { HomeActionsInfo } from './homeActions';
 type PrinterName = { id: string; name: string };
 
+const plain = { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false } as const;
+const vias = [
+  { id: 'webhook' as const, text: 'Webhook' },
+  { id: 'mqtt' as const, text: 'MQTT' },
+];
+
 function TargetFields({
+  name,
   value,
-  disabled,
+  stored,
   onChange,
   topic,
+  explanation,
+  error,
 }: {
+  name: string;
   value: Target;
-  disabled: boolean;
+  stored?: Target;
   onChange: (next: Target) => void;
   topic: string;
+  explanation: string;
+  error?: string;
 }) {
+  const webhook = value.via === 'webhook';
   return (
     <>
-      <label>
-        {i18n.t('Send with')}{' '}
-        <select
+      <Field label={i18n.t('Send with')} explanation={explanation}>
+        <Select<Via>
           value={value.via}
-          disabled={disabled}
-          onChange={(event) => onChange({ via: event.target.value as Via, target: '' })}
-        >
-          <option value="webhook">Webhook</option>
-          <option value="mqtt">MQTT</option>
-        </select>
-      </label>
-      <label>
-        {value.via === 'webhook' ? i18n.t('Webhook address') : i18n.t('MQTT topic')}{' '}
-        <input
-          value={value.target}
-          required={!value.saved}
-          disabled={disabled}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder={
-            value.via === 'mqtt'
-              ? topic
-              : value.saved
-                ? i18n.t('Saved for {{host}}. Leave blank to keep it', { host: value.saved })
-                : 'http://homeassistant.local:8123/api/webhook/…'
+          options={vias}
+          pick={(via) =>
+            onChange(stored?.via === via ? { via, target: stored.target, saved: stored.saved } : { via, target: '' })
           }
+        />
+      </Field>
+      <Field
+        label={webhook ? i18n.t('Webhook address') : i18n.t('MQTT topic')}
+        help={webhook && value.saved && i18n.t('Saved for {{host}}. Leave blank to keep it', { host: value.saved })}
+        error={error}
+      >
+        <input
+          {...plain}
+          name={name}
+          value={value.target}
+          placeholder={webhook ? 'http://homeassistant.local:8123/api/webhook/…' : topic}
           onChange={(event) => onChange({ ...value, target: event.target.value })}
         />
-      </label>
+      </Field>
     </>
   );
 }
@@ -67,11 +70,15 @@ function TargetFields({
 function SourceFields({
   id,
   value,
+  stored,
   onChange,
+  error,
 }: {
   id: string;
   value?: Source | null;
+  stored?: Source | null;
   onChange: (next: Source | null) => void;
+  error?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const address =
@@ -80,102 +87,125 @@ function SourceFields({
       : '';
   return (
     <>
-      <div className="form-row">
-        <label>
-          {i18n.t('Power state')}{' '}
-          <select
-            value={value?.via || ''}
-            onChange={(event) => {
-              const via = event.target.value;
-              setCopied(false);
-              onChange(via === 'webhook' ? { via } : via === 'mqtt' ? { via, topic: '' } : null);
-            }}
-          >
-            <option value="">{i18n.t('Not reported')}</option>
-            <option value="webhook">Webhook</option>
-            <option value="mqtt">MQTT</option>
-          </select>
-        </label>
-        {value?.via === 'mqtt' && (
-          <label>
-            {i18n.t('MQTT topic')}{' '}
-            <input
-              value={value.topic}
-              required
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder={`printer-hub/${id}/power/state`}
-              onChange={(event) => onChange({ via: 'mqtt', topic: event.target.value })}
-            />
-          </label>
-        )}
-        {address && (
-          <label>
-            {i18n.t('Address for Home Assistant to call')}{' '}
-            <input value={address} readOnly spellCheck={false} onFocus={(event) => event.target.select()} />
-          </label>
-        )}
-      </div>
-      {address && typeof navigator !== 'undefined' && navigator.clipboard && (
-        <Button
-          size="small"
-          onClick={() =>
-            void navigator.clipboard.writeText(address).then(
-              () => setCopied(true),
-              () => setCopied(false)
-            )
-          }
-        >
-          {copied ? i18n.t('Copied') : i18n.t('Copy address')}
-        </Button>
+      <Field
+        label={i18n.t('Reported by')}
+        help={
+          !value
+            ? i18n.t('The hub takes the printer as on while it answers.')
+            : value.via === 'webhook' && !address
+              ? i18n.t('Save to get the address that Home Assistant should call.')
+              : undefined
+        }
+      >
+        <Select<Via | ''>
+          value={value?.via || ''}
+          options={[{ id: '', text: i18n.t('Not reported') }, ...vias]}
+          pick={(via) => {
+            setCopied(false);
+            if (stored && stored.via === via) onChange(stored);
+            else onChange(via === 'webhook' ? { via } : via === 'mqtt' ? { via, topic: '' } : null);
+          }}
+        />
+      </Field>
+      {value?.via === 'mqtt' && (
+        <Field label={i18n.t('MQTT topic')} help={i18n.t('The topic should carry ON or OFF.')} error={error}>
+          <input
+            {...plain}
+            name="state-topic"
+            value={value.topic}
+            placeholder={`printer-hub/${id}/power/state`}
+            onChange={(event) => onChange({ via: 'mqtt', topic: event.target.value })}
+          />
+        </Field>
       )}
-      <p className="dlg-hint">
-        {!value
-          ? i18n.t('The hub takes the printer as on while it answers.')
-          : value.via === 'mqtt'
-            ? i18n.t('The topic should carry ON or OFF.')
-            : address
-              ? i18n.t(
-                  'Home Assistant should POST {"state":"on"} or {"state":"off"} here when the plug changes. Keep this address private.'
-                )
-              : i18n.t('Save to get the address that Home Assistant should call.')}
-      </p>
+      {address && (
+        <Field
+          label={i18n.t('Address for Home Assistant to call')}
+          help={i18n.t('Keep this address private.')}
+          explanation={i18n.t(
+            'Home Assistant should POST {"state":"on"} or {"state":"off"} here when the plug changes.'
+          )}
+        >
+          {(control) => (
+            <div className="ps-copy">
+              <input
+                {...control}
+                value={address}
+                readOnly
+                spellCheck={false}
+                onFocus={(event) => event.target.select()}
+              />
+              {typeof navigator !== 'undefined' && navigator.clipboard && (
+                <Button
+                  onClick={() =>
+                    void navigator.clipboard.writeText(address).then(
+                      () => setCopied(true),
+                      () => setCopied(false)
+                    )
+                  }
+                >
+                  {copied ? i18n.t('Copied') : i18n.t('Copy address')}
+                </Button>
+              )}
+            </div>
+          )}
+        </Field>
+      )}
     </>
   );
 }
 
-const withKeys = (list: HomeActionsInfo['automations']): Automation[] =>
-  list.map((entry) => ({ ...entry, key: entry.id }));
-
+// Shows one printer at a time. Changing printer keeps what was typed, as one save covers them all.
 export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; printers: PrinterName[] }) {
-  const [stored, setStored] = useState(info.power),
-    [power, setPower] = useState(info.power),
-    [automations, setAutomations] = useState(() => withKeys(info.automations)),
+  const form = useRef<HTMLFormElement>(null);
+  const [stored, setStored] = useState(() => toDraft(info)),
+    [draft, setDraft] = useState(stored),
+    [printerId, setPrinterId] = useState(''),
+    [checked, setChecked] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
-  const change = (key: string, next: Partial<Automation>) => {
-    setAutomations((old) => old.map((entry) => (entry.key === key ? { ...entry, ...next } : entry)));
+  const changed = printers.filter((printer) => isChanged(stored, draft, printer.id));
+  useLeaveGuard(changed.length > 0, busy);
+  const printer = printers.find((entry) => entry.id === printerId) || printers[0];
+  const change = (next: (old: Draft) => Draft) => {
+    setDraft(next);
     setMessage(null);
   };
-  const setPlug = (id: string, next: Plug | null) => {
-    setPower((old) => {
-      const { [id]: _old, ...rest } = old;
-      return next ? { ...rest, [id]: next } : rest;
-    });
-    setMessage(null);
-  };
+  const setPlug = (id: string, next: Plug | null) =>
+    change(({ power: { [id]: _old, ...rest }, automations }) => ({
+      power: next ? { ...rest, [id]: next } : rest,
+      automations,
+    }));
+  const setAutomation = (key: string, next: Partial<Automation>) =>
+    change((old) => ({
+      ...old,
+      automations: old.automations.map((entry) => (entry.key === key ? { ...entry, ...next } : entry)),
+    }));
   const save = async () => {
+    // The printer on screen first; one that isn't has to be shown to be corrected.
+    const wrong = [printer, ...printers].find((entry) => Object.keys(problems(draft, entry.id)).length);
+    if (wrong) {
+      flushSync(() => {
+        setPrinterId(wrong.id);
+        setChecked(true);
+        setMessage(null);
+      });
+      const [first] = Object.keys(problems(draft, wrong.id));
+      (form.current?.elements.namedItem(first) as HTMLElement | null)?.focus();
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
-      const next = await api<HomeActionsInfo>('/api/home-assistant/actions', 'PUT', {
-        power,
-        automations: automations.map(({ key, saved, ...entry }) => entry),
-      });
-      setStored(next.power);
-      setPower(next.power);
-      setAutomations(withKeys(next.automations));
+      const next = toDraft(
+        await api<HomeActionsInfo>('/api/home-assistant/actions', 'PUT', {
+          power: draft.power,
+          automations: draft.automations.map(({ key, saved, ...entry }) => entry),
+        })
+      );
+      setStored(next);
+      setDraft(next);
+      setChecked(false);
       setMessage({ text: i18n.t('Saved'), bad: false });
     } catch (err) {
       setMessage({ text: (err as Error).message, bad: true });
@@ -183,118 +213,172 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
       setBusy(false);
     }
   };
+  const id = printer?.id,
+    plug = printer && draft.power[id],
+    automations = draft.automations.filter((entry) => entry.printer === id),
+    errors = checked && printer ? problems(draft, id) : {};
   return (
     <Panel>
-      <Panel.Header>
-        <Panel.Title>{i18n.t('Power and automations')}</Panel.Title>
-      </Panel.Header>
-      <form
-        className="form home-actions"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <p className="dlg-hint">
-          {i18n.t(
-            'Adds buttons to the printers that call Home Assistant, where an automation switches a smart plug or does anything else. Webhooks work without the MQTT broker above.'
-          )}
-        </p>
-        <p className="dlg-hint">
-          {i18n.t(
-            'Power sends ON or OFF to the topic, or a webhook with "action": "power_on" or "power_off". Who can use each button is set in Users → Permissions.'
-          )}
-        </p>
-        {printers.map(({ id, name }) => (
-          <fieldset key={id} disabled={busy}>
-            <legend>{name}</legend>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!!power[id]}
-                onChange={(event) =>
-                  setPlug(id, event.target.checked ? stored[id] || { via: 'webhook', target: '' } : null)
-                }
-              />{' '}
-              {i18n.t('Turn on and off through Home Assistant')}
-            </label>
-            {power[id] && (
-              <div className="form-row">
-                <TargetFields
-                  value={power[id]}
-                  disabled={busy}
-                  topic={`printer-hub/${id}/power`}
-                  onChange={(next) => setPlug(id, { ...next, state: power[id].state })}
-                />
-              </div>
-            )}
-            {power[id] && (
-              <SourceFields
-                id={id}
-                value={power[id].state}
-                onChange={(state) => setPlug(id, { ...power[id], state })}
-              />
-            )}
-            {automations
-              .filter((entry) => entry.printer === id)
-              .map((entry) => (
-                <div className="home-automation" key={entry.key}>
-                  <label>
-                    {i18n.t('Button name')}{' '}
-                    <input
-                      value={entry.name}
-                      required
-                      maxLength={40}
-                      onChange={(event) => change(entry.key, { name: event.target.value })}
-                    />
-                  </label>
-                  <div className="form-row">
-                    <TargetFields
-                      value={entry}
-                      disabled={busy}
-                      topic={`printer-hub/${id}/automation`}
-                      onChange={({ via, target, saved }) => change(entry.key, { via, target, saved })}
-                    />
-                  </div>
-                  <Button
-                    size="small"
-                    aria-label={i18n.t('Remove {{name}}', { name: entry.name || i18n.t('Automation') })}
-                    onClick={() => {
-                      setAutomations((old) => old.filter((other) => other.key !== entry.key));
-                      setMessage(null);
-                    }}
-                  >
-                    {i18n.t('Remove')}
-                  </Button>
-                </div>
-              ))}
-            <Button
-              size="small"
-              onClick={() =>
-                setAutomations((old) => [
-                  ...old,
-                  { key: `new-${Date.now()}-${old.length}`, name: '', printer: id, via: 'webhook', target: '' },
-                ])
+      <Panel.Title>{i18n.t('Power and automations')}</Panel.Title>
+      <Panel.Description>
+        {i18n.t(
+          'Adds buttons to the printers that call Home Assistant, where an automation switches a smart plug or does anything else. Webhooks work without the MQTT broker above.'
+        )}{' '}
+        {i18n.t('Who can use each button is set in Users → Permissions.')}
+      </Panel.Description>
+      {!printer ? (
+        <p className="ps-empty">{i18n.t('No printers yet')}</p>
+      ) : (
+        <form
+          ref={form}
+          className="form ps-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <div>
+            <Field
+              label={i18n.t('Printer')}
+              help={
+                changed.length > 0 &&
+                i18n.t('Not saved yet: {{names}}', { names: changed.map((entry) => entry.name).join(', ') })
               }
             >
-              {i18n.t('Add automation button')}
-            </Button>
+              <Select
+                value={id}
+                disabled={busy}
+                pick={(next) => {
+                  setPrinterId(next);
+                  setChecked(false);
+                }}
+                options={printers.map((entry) => ({
+                  id: entry.id,
+                  text: entry.name,
+                  trailing: changed.includes(entry) ? i18n.t('Not saved') : undefined,
+                }))}
+              />
+            </Field>
+          </div>
+          <fieldset key={id} className="ps-form" disabled={busy} aria-label={printer.name}>
+            <section className="form ps-section" aria-labelledby="ha-power">
+              <h4 id="ha-power">{i18n.t('Power')}</h4>
+              <Checkbox
+                label={i18n.t('Turn on and off through Home Assistant')}
+                checked={!!plug}
+                onChange={(event) =>
+                  setPlug(id, event.target.checked ? stored.power[id] || { via: 'webhook', target: '' } : null)
+                }
+              />
+              {plug && (
+                <TargetFields
+                  name="power-target"
+                  value={plug}
+                  stored={stored.power[id]}
+                  topic={`printer-hub/${id}/power`}
+                  explanation={i18n.t(
+                    'MQTT sends ON or OFF to the topic. A webhook is called with "action": "power_on" or "power_off".'
+                  )}
+                  error={errors['power-target']}
+                  onChange={(next) => setPlug(id, { ...next, state: plug.state })}
+                />
+              )}
+            </section>
+            {plug && (
+              <section className="form ps-section" aria-labelledby="ha-power-state">
+                <h4 id="ha-power-state">{i18n.t('Power state')}</h4>
+                <SourceFields
+                  id={id}
+                  value={plug.state}
+                  stored={stored.power[id]?.state}
+                  error={errors['state-topic']}
+                  onChange={(state) => setPlug(id, { ...plug, state })}
+                />
+              </section>
+            )}
+            <section className="form ps-section" aria-labelledby="ha-automations">
+              <h4 id="ha-automations">{i18n.t('Automation buttons')}</h4>
+              {automations.map((entry, index) => {
+                const name = entry.name.trim() || i18n.t('Button {{number}}', { number: index + 1 });
+                return (
+                  <div key={entry.key} className="form home-automation" role="group" aria-label={name}>
+                    <div className="home-automation-head">
+                      <strong>{name}</strong>
+                      <RowActions
+                        label={i18n.t('More actions for {{name}}', { name })}
+                        more={[
+                          {
+                            label: i18n.t('Remove'),
+                            danger: true,
+                            disabled: busy,
+                            run: () =>
+                              change((old) => ({
+                                ...old,
+                                automations: old.automations.filter((other) => other.key !== entry.key),
+                              })),
+                          },
+                        ]}
+                      />
+                    </div>
+                    <Field label={i18n.t('Button name')} error={errors[`${entry.key}-name`]}>
+                      <input
+                        name={`${entry.key}-name`}
+                        value={entry.name}
+                        maxLength={40}
+                        autoComplete="off"
+                        onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
+                      />
+                    </Field>
+                    <TargetFields
+                      name={`${entry.key}-target`}
+                      value={entry}
+                      stored={stored.automations.find((other) => other.key === entry.key)}
+                      topic={`printer-hub/${id}/automation`}
+                      explanation={i18n.t(
+                        'MQTT sends PRESS to the topic. A webhook is called with "action": "automation" and the name of the button.'
+                      )}
+                      error={errors[`${entry.key}-target`]}
+                      onChange={({ via, target, saved }) => setAutomation(entry.key, { via, target, saved })}
+                    />
+                  </div>
+                );
+              })}
+              <Button
+                className="ps-add"
+                onClick={() => {
+                  setChecked(false);
+                  change((old) => ({
+                    ...old,
+                    automations: [
+                      ...old.automations,
+                      {
+                        key: `new-${Date.now()}-${old.automations.length}`,
+                        name: '',
+                        printer: id,
+                        via: 'webhook',
+                        target: '',
+                      },
+                    ],
+                  }));
+                }}
+              >
+                {i18n.t('Add automation button')}
+              </Button>
+            </section>
           </fieldset>
-        ))}
-        {!printers.length && <p className="dlg-hint">{i18n.t('No printers yet')}</p>}
-        {message && (
-          <p className={message.bad ? 'err' : 'dlg-hint'} role={message.bad ? 'alert' : 'status'}>
-            {message.text}
-          </p>
-        )}
-        {!!printers.length && (
-          <div className="actions">
+          <div className="ps-save">
+            {message && (
+              <p className={message.bad ? 'err' : undefined} role={message.bad ? 'alert' : 'status'}>
+                {message.text}
+              </p>
+            )}
             <Button variant="primary" type="submit" disabled={busy}>
-              {i18n.t('Save')}
+              {changed.length > 1 ? i18n.t('Save all printers') : i18n.t('Save')}
             </Button>
           </div>
-        )}
-      </form>
+        </form>
+      )}
     </Panel>
   );
 }

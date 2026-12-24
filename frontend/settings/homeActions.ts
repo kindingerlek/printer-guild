@@ -1,0 +1,70 @@
+import i18n from '../i18n';
+
+export type Via = 'webhook' | 'mqtt';
+// `saved` is the server of a webhook that is already set; its address stays in the hub.
+export type Target = { via: Via; target: string; saved?: string };
+// Where the plug's state comes from. The token is made by the hub when saved.
+export type Source = { via: 'webhook'; token?: string } | { via: 'mqtt'; topic: string };
+export type Plug = Target & { state?: Source | null };
+export type Automation = Target & { id?: string; key: string; name: string; printer: string };
+export type HomeActionsInfo = {
+  power: Record<string, Plug>;
+  automations: (Target & { id: string; name: string; printer: string })[];
+};
+// Everything on the form, for all printers: they are saved together.
+export type Draft = { power: Record<string, Plug>; automations: Automation[] };
+
+export const toDraft = ({ power, automations }: HomeActionsInfo): Draft => ({
+  power,
+  automations: automations.map((entry) => ({ ...entry, key: entry.id })),
+});
+
+const summary = ({ power, automations }: Draft, printer: string) => {
+  const plug = power[printer],
+    state = plug?.state;
+  return JSON.stringify([
+    plug && [plug.via, plug.target.trim(), state?.via, state?.via === 'mqtt' && state.topic.trim()],
+    automations
+      .filter((entry) => entry.printer === printer)
+      .map((entry) => [entry.key, entry.name.trim(), entry.via, entry.target.trim()]),
+  ]);
+};
+export const isChanged = (stored: Draft, draft: Draft, printer: string) =>
+  summary(stored, printer) !== summary(draft, printer);
+
+function webhookOk(text: string) {
+  try {
+    const url = new URL(text);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password && url.pathname !== '/';
+  } catch {
+    return false;
+  }
+}
+const topicProblem = (text: string) =>
+  !text.trim()
+    ? i18n.t('Fill in this field')
+    : /[+#\0]|^[/$]|\/$/.test(text.trim())
+      ? i18n.t('Enter an MQTT topic without wildcards, such as printer-hub/my-printer/power')
+      : '';
+function targetProblem({ via, target, saved }: Target) {
+  if (via === 'mqtt') return topicProblem(target);
+  if (!target.trim()) return saved ? '' : i18n.t('Fill in this field');
+  return webhookOk(target.trim())
+    ? ''
+    : i18n.t('The webhook should look like http://homeassistant.local:8123/api/webhook/your-id');
+}
+
+// What is wrong with a printer's fields, by name and in the order of the form. The
+// server checks again, but can't say which printer it is about.
+export function problems({ power, automations }: Draft, printer: string): Record<string, string> {
+  const plug = power[printer];
+  const list: [string, string][] = [];
+  if (plug) list.push(['power-target', targetProblem(plug)]);
+  if (plug?.state?.via === 'mqtt') list.push(['state-topic', topicProblem(plug.state.topic)]);
+  for (const entry of automations.filter((other) => other.printer === printer))
+    list.push(
+      [`${entry.key}-name`, entry.name.trim() ? '' : i18n.t('Fill in this field')],
+      [`${entry.key}-target`, targetProblem(entry)]
+    );
+  return Object.fromEntries(list.filter(([, problem]) => problem));
+}

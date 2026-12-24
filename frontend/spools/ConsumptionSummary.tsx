@@ -2,22 +2,26 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { Person } from '../components/Avatar';
 import { Panel } from '../components/Panel';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { useTooltip } from '../components/Tooltip';
+import { SortHeader } from '../components/SortHeader';
+import { SortPicker } from '../components/SortPicker';
+import { Hint, useTooltip } from '../components/Tooltip';
 import { formatMoney as money } from '../currency';
 import i18n from '../i18n';
 import { may } from '../permissions';
 import { FilamentColor } from './FilamentInventory';
-import { Hint, ItemLink, SpoolName, type Spools } from './ChargeParts';
+import { ItemLink, SpoolName, type Spools } from './ChargeParts';
 import {
   chargeHint,
   costHint,
   grams,
   groupCharges,
+  sortGroups,
   type Sum,
   type Charge,
   type ChargeView,
   type Group,
   type Grouping,
+  type SumColumn,
 } from './charges';
 
 // The name filters the charges below by this person or spool, or stops doing it.
@@ -137,9 +141,21 @@ export function ConsumptionSummary({
   const { by } = view;
   const [open, setOpen] = useState<string[]>([]);
   if (!rows.length) return null;
-  const groups = groupCharges(rows, by);
+  const groups = sortGroups(groupCharges(rows, by), by, view.sum);
   const inside: Grouping = by === 'spool' ? 'consumer' : 'spool';
-  const most = groups[0].mg;
+  const most = Math.max(...groups.map((g) => g.mg));
+  const setSort = (next: ChargeView['sum']) => change({ sum: next, offset: view.offset });
+  const heading = (id: SumColumn, label: string) => (
+    <SortHeader
+      by={id}
+      label={i18n.t(label)}
+      sort={view.sum}
+      setSort={setSort}
+      startsDesc={id !== 'name'}
+      numeric={id !== 'name'}
+    />
+  );
+  const named = by === 'spool' ? 'Spool' : 'Person';
   const seesAll = may('costs:view', 'all');
   const sum = (value: (g: Group) => number) => groups.reduce((total, g) => total + value(g), 0);
   const statement = (r: Charge) =>
@@ -161,24 +177,27 @@ export function ConsumptionSummary({
           ]}
         />
       </div>
+      <SortPicker<SumColumn>
+        columns={[
+          { by: 'name', label: i18n.t(named) },
+          { by: 'prints', label: i18n.t('Prints'), startsDesc: true },
+          { by: 'grams', label: i18n.t('Weight'), startsDesc: true },
+          { by: 'cost', label: i18n.t('Material cost'), startsDesc: true },
+          { by: 'charge', label: i18n.t('Original charge'), startsDesc: true },
+        ]}
+        sort={view.sum}
+        setSort={setSort}
+      />
       <div className="table-wrap">
         <table className={`table finance-table summary-table by-${by}`} role="table">
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader">{i18n.t(by === 'spool' ? 'Spool' : 'Person')}</th>
-              <th role="columnheader" className="num">
-                {i18n.t('Prints')}
-              </th>
-              <th role="columnheader" className="num">
-                {i18n.t('Weight')}
-              </th>
+              {heading('name', named)}
+              {heading('prints', 'Prints')}
+              {heading('grams', 'Weight')}
               <th role="columnheader">{i18n.t('Filament source')}</th>
-              <th role="columnheader" className="num">
-                {i18n.t('Material cost')}
-              </th>
-              <th role="columnheader" className="num">
-                {i18n.t('Original charge')}
-              </th>
+              {heading('cost', 'Material cost')}
+              {heading('charge', 'Original charge')}
               {by === 'consumer' && (
                 <th role="columnheader">
                   <span className="visually-hidden">{i18n.t('View statement')}</span>
@@ -247,9 +266,13 @@ export function ConsumptionSummary({
                     )}
                   </tr>
                   {expanded &&
-                    groupCharges(
-                      rows.filter((r) => String(r[by]) === key),
-                      inside
+                    sortGroups(
+                      groupCharges(
+                        rows.filter((r) => String(r[by]) === key),
+                        inside
+                      ),
+                      inside,
+                      view.sum
                     ).map((part) => (
                       <tr role="row" className="summary-part" key={part.key}>
                         <td role="cell" className="summary-name">

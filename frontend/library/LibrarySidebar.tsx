@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { dragSource, dropTarget } from './dragging';
 import type { Move } from './dragging';
-import { RowMenu } from './RowMenu';
+import { RowMenu } from '../components/RowMenu';
+import { Hint } from '../components/Tooltip';
 import { noInfo } from './folders';
 import type { LibraryInfo } from './folders';
 import { inScope, within } from './types';
@@ -49,9 +50,9 @@ export const KindIcon = ({ kind }: { kind?: string }) => {
   const model = kind === 'model',
     label = i18n.t(model ? 'Model' : 'Print file');
   return (
-    <span className={`lib-kind${model ? ' model' : ''}`} role="img" title={label} aria-label={label}>
+    <Hint className={`lib-kind${model ? ' model' : ''}`} role="img" text={label} aria-label={label}>
       <Icon name={model ? 'model' : 'print'} />
-    </span>
+    </Hint>
   );
 };
 export const scopeLabels: Record<LibraryScope, string> = {
@@ -167,18 +168,20 @@ export function LibrarySidebar({
         <button
           type="button"
           className="lib-folder"
-          title={isFolder ? name : label}
+          aria-description={isFolder && name !== label ? name : undefined}
           aria-current={scope === to && folder === value ? 'true' : undefined}
           onClick={() => go(to, value)}
           data-drop-folder={to === 'mine' && canUpload ? value : undefined}
           {...dropTarget(target ? value : undefined, move)}
         >
           {icon}
-          <span className="lib-folder-name">{label}</span>
+          <Hint className="lib-folder-name" text={isFolder ? name : label} whenCut={!isFolder || name === label}>
+            {label}
+          </Hint>
           {to === 'mine' && info.mine.some((entry) => entry.folder === value) && (
-            <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
+            <Hint className="lib-mark" role="img" text={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
               <Icon name="people" />
-            </span>
+            </Hint>
           )}
           <span className="count">{count || ''}</span>
         </button>

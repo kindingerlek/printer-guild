@@ -1,11 +1,11 @@
-import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import type { QueueItem } from '../types';
-import { Thumbnail } from '../components/RequestCard';
-import { QueueDetails } from './QueueDetails';
+import { CardHead, CardText } from '../components/PrintCard';
+import { EmptyThumb, Thumbnail } from '../components/RequestCard';
+import { useTooltip } from '../components/Tooltip';
 
 type Drag = {
   id: string;
@@ -14,8 +14,6 @@ type Drag = {
   pointerId: number | null;
   x: number;
   y: number;
-  width: number;
-  height: number;
   label: string;
   started: boolean;
 };
@@ -43,6 +41,29 @@ export function moveQueueItem(items: QueueItem[], id: string, target: number): Q
 export function dropIndex(midpoints: number[], y: number): number {
   const index = midpoints.findIndex((midpoint) => y < midpoint);
   return index === -1 ? midpoints.length : index;
+}
+
+function MoveButton({
+  hint,
+  onClick,
+  ...props
+}: ComponentPropsWithoutRef<'button'> & { hint: string; onClick: () => void }) {
+  const tip = useTooltip(hint);
+  return (
+    <>
+      <button
+        {...props}
+        {...tip.props}
+        type="button"
+        className="queue-move"
+        onClick={() => {
+          tip.hide();
+          onClick();
+        }}
+      />
+      {tip.tooltip}
+    </>
+  );
 }
 
 export function ApprovedQueue({
@@ -129,8 +150,6 @@ export function ApprovedQueue({
       pointerId,
       x,
       y,
-      width: bounds.width,
-      height: bounds.height,
       label: item.title || 'Request',
       started: pointerId === null,
     });
@@ -238,10 +257,28 @@ export function ApprovedQueue({
     if (!rect) return null;
     return (drag.target < remaining.length ? rect.top : rect.bottom) - parent.top;
   })();
+  // One above the handle and one below it.
+  const move = (item: QueueItem, index: number, by: -1 | 1) =>
+    items.length > 1 && (
+      <MoveButton
+        hint={i18n.t(by < 0 ? 'Move up' : 'Move down')}
+        data-step={by}
+        disabled={!item.id || !items[index + by]}
+        aria-disabled={disabled || undefined}
+        aria-label={i18n.t(by < 0 ? 'Move {{name}} up' : 'Move {{name}} down', {
+          name: item.title || i18n.t('request'),
+        })}
+        onClick={() => step(item, index, by)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={by < 0 ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+        </svg>
+      </MoveButton>
+    );
   return (
     <>
       {items.length ? (
-        <ol className="approved-queue" ref={list} aria-label={i18n.t('Approved requests queue')}>
+        <ol className="approved-queue" ref={list} aria-label={i18n.t('Print queue')}>
           {items.map((item, index) => {
             const key = item.id || `private-${item.position}`,
               isPending = !!item.id && pendingId === item.id;
@@ -252,101 +289,99 @@ export function ApprovedQueue({
                   if (element && item.id) rows.current.set(item.id, element);
                   else if (item.id) rows.current.delete(item.id);
                 }}
-                className={`approved-queue-item${drag?.started && drag.id === item.id ? ' is-dragging' : ''}${isPending ? ' is-pending' : ''}`}
+                className={`request-card approved-queue-item${drag?.started && drag.id === item.id ? ' is-dragging' : ''}${isPending ? ' is-pending' : ''}`}
                 aria-busy={isPending || undefined}
               >
-                {canReorder && (
-                  <button
-                    type="button"
-                    className="queue-handle"
-                    disabled={disabled || !item.id || items.length < 2}
-                    aria-label={i18n.t('Reorder {{name}}, position {{position}} of {{total}}', {
-                      name: item.title || i18n.t('request'),
-                      position: index + 1,
-                      total: items.length,
-                    })}
-                    aria-describedby={items.length > 1 ? 'queue-reorder-instructions' : undefined}
-                    aria-pressed={drag?.id === item.id || false}
-                    onKeyDown={(event) => handleKey(event, item, index)}
-                    onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
-                      if (event.button !== 0) return;
-                      if (start(item, index, event.pointerId, event.clientX, event.clientY))
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                      else event.preventDefault();
-                    }}
-                    onPointerMove={(event) => {
-                      const value = active.current;
-                      if (!value || value.pointerId !== event.pointerId) return;
-                      if (
-                        !value.started &&
-                        Math.hypot(event.clientX - pointerStart.current.x, event.clientY - pointerStart.current.y) < 5
-                      )
-                        return;
-                      event.preventDefault();
-                      updateDrag(locate(value, event.clientX, event.clientY));
-                      scrollNearEdge();
-                    }}
-                    onPointerUp={(event) => {
-                      const value = active.current;
-                      if (value?.pointerId === event.pointerId)
-                        finish(value.started ? locate(value, event.clientX, event.clientY) : value);
-                    }}
-                    onPointerCancel={() => {
-                      updateDrag(null);
-                      onDragStateChange?.(false, false);
-                      setAnnouncement(i18n.t('Reordering cancelled.'));
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="9" cy="5" r="1.5" />
-                      <circle cx="15" cy="5" r="1.5" />
-                      <circle cx="9" cy="12" r="1.5" />
-                      <circle cx="15" cy="12" r="1.5" />
-                      <circle cx="9" cy="19" r="1.5" />
-                      <circle cx="15" cy="19" r="1.5" />
-                    </svg>
-                  </button>
-                )}
-                <span className="queue-position">{index + 1}</span>
-                {item.request && <Thumbnail item={item.request} notify={notify || (() => {})} />}
-                <span className="queue-title">
-                  <span className="queue-heading">
-                    <span>
+                <CardHead
+                  title={
+                    <span className="request-title">
                       {item.title || i18n.t('Another member’s request')}
                       {item.mine && ` ${i18n.t('(yours)')}`}
                     </span>
-                    <Person
-                      name={item.ownerName || item.request?.ownerName}
-                      id={item.ownerId || item.request?.ownerId}
-                    />
-                  </span>
-                  <QueueDetails item={item} />
-                </span>
-                {canReorder && items.length > 1 && (
-                  <span className="queue-moves">
-                    {([-1, 1] as const).map((by) => (
+                  }
+                  owner={item.ownerName || item.request?.ownerName}
+                  ownerId={item.ownerId || item.request?.ownerId}
+                  actions={actions?.(item)}
+                />
+                <div className="card-body">
+                  {canReorder && (
+                    <span className="queue-reorder">
+                      {move(item, index, -1)}
                       <button
-                        key={by}
                         type="button"
-                        className="queue-move"
-                        data-step={by}
-                        disabled={!item.id || !items[index + by]}
-                        aria-disabled={disabled || undefined}
-                        aria-label={i18n.t(by < 0 ? 'Move {{name}} up' : 'Move {{name}} down', {
+                        className="queue-handle"
+                        disabled={disabled || !item.id || items.length < 2}
+                        aria-label={i18n.t('Reorder {{name}}, position {{position}} of {{total}}', {
                           name: item.title || i18n.t('request'),
+                          position: index + 1,
+                          total: items.length,
                         })}
-                        title={i18n.t(by < 0 ? 'Move up' : 'Move down')}
-                        onClick={() => step(item, index, by)}
+                        aria-describedby={items.length > 1 ? 'queue-reorder-instructions' : undefined}
+                        aria-pressed={drag?.id === item.id || false}
+                        onKeyDown={(event) => handleKey(event, item, index)}
+                        onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
+                          if (event.button !== 0) return;
+                          if (start(item, index, event.pointerId, event.clientX, event.clientY))
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                          else event.preventDefault();
+                        }}
+                        onPointerMove={(event) => {
+                          const value = active.current;
+                          if (!value || value.pointerId !== event.pointerId) return;
+                          if (
+                            !value.started &&
+                            Math.hypot(event.clientX - pointerStart.current.x, event.clientY - pointerStart.current.y) <
+                              5
+                          )
+                            return;
+                          event.preventDefault();
+                          updateDrag(locate(value, event.clientX, event.clientY));
+                          scrollNearEdge();
+                        }}
+                        onPointerUp={(event) => {
+                          const value = active.current;
+                          if (value?.pointerId === event.pointerId)
+                            finish(value.started ? locate(value, event.clientX, event.clientY) : value);
+                        }}
+                        onPointerCancel={() => {
+                          updateDrag(null);
+                          onDragStateChange?.(false, false);
+                          setAnnouncement(i18n.t('Reordering cancelled.'));
+                        }}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path d={by < 0 ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+                          <circle cx="9" cy="5" r="1.5" />
+                          <circle cx="15" cy="5" r="1.5" />
+                          <circle cx="9" cy="12" r="1.5" />
+                          <circle cx="15" cy="12" r="1.5" />
+                          <circle cx="9" cy="19" r="1.5" />
+                          <circle cx="15" cy="19" r="1.5" />
                         </svg>
                       </button>
-                    ))}
+                      {move(item, index, 1)}
+                    </span>
+                  )}
+                  <span className="queue-picture">
+                    <span className="queue-position">{index + 1}</span>
+                    {item.request ? (
+                      <Thumbnail item={item.request} notify={notify || (() => {})} />
+                    ) : (
+                      <span className="request-thumb" aria-hidden="true">
+                        <EmptyThumb />
+                      </span>
+                    )}
                   </span>
-                )}
-                {actions && <span className="queue-actions">{actions(item)}</span>}
-                {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
+                  <CardText
+                    file={item.request?.fileName}
+                    version={item.request?.version}
+                    date={item.request?.createdAt}
+                    estimate={item.estimate}
+                    material={[item.material, item.filament].filter(Boolean).join(' · ')}
+                    grams={item.grams}
+                    notes={item.request?.notes}
+                  />
+                  {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
+                </div>
               </li>
             );
           })}
@@ -371,11 +406,7 @@ export function ApprovedQueue({
       {drag?.started &&
         drag.pointerId !== null &&
         createPortal(
-          <div
-            className="queue-ghost"
-            aria-hidden="true"
-            style={{ left: drag.x + 12, top: drag.y + 12, width: drag.width, minHeight: drag.height }}
-          >
+          <div className="queue-ghost" aria-hidden="true" style={{ left: drag.x + 12, top: drag.y + 12 }}>
             <span className="queue-ghost-icon">⠿</span>
             <span>{drag.label}</span>
           </div>,

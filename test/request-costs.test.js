@@ -68,8 +68,8 @@ test('a price that changed since the page was read is not approved unseen', () =
   }));
 
 test('price per gram: the roll, then the catalog, zero kept and nothing invented', () => {
-  const of = (more, filament, currency = 'BRL') => {
-    const { price, netGrams, source, missing } = rollPrice(spool(1, more, filament), currency);
+  const of = (more, filament, currency = 'BRL', hub = 'BRL') => {
+    const { price, netGrams, source, missing } = rollPrice(spool(1, more, filament), currency, hub);
     return [price, netGrams, source, missing];
   };
   assert.deepEqual(of({ price: 90, initial_weight: 750 }), ['90', '750', 'spool', null]);
@@ -83,9 +83,12 @@ test('price per gram: the roll, then the catalog, zero kept and nothing invented
   assert.deepEqual(of({ price: -1 }, { price: NaN }), [null, null, null, 'no-price']);
   assert.deepEqual(of({}, {}, 'EUR'), [null, null, null, 'currency']);
   assert.deepEqual(of({}, {}, null), [null, null, null, 'currency']);
+  assert.deepEqual(of({}, {}, 'EUR', 'EUR'), ['90', '1000', 'spool', null]);
+  assert.deepEqual(of({}, {}, 'BRL', 'EUR'), [null, null, null, 'currency']);
+  assert.deepEqual(of({}, {}, null, null), [null, null, null, 'currency']);
 });
 
-test('without a usable price: a price in BRL, or an explicit pending approval', () =>
+test('without a usable price: one typed by hand, or an explicit pending approval', () =>
   local(async (t) => {
     t.spoolman.money = 'EUR';
     const cases = [
@@ -113,6 +116,27 @@ test('without a usable price: a price in BRL, or an explicit pending approval', 
     t.loaded = [{ id: 'r', spoolmanId: 1, material: 'PLA', color: [255, 0, 0], printerName: 'X', remainingGrams: 5 }];
     const options = await t.costs.options(t.ask(), t.loaded);
     assert.deepEqual([options.unavailable, options.rolls.length, options.rolls[0].pricing.missing], [true, 1, 'unavailable']);
+  }));
+
+test('a Spoolman price counts only in the hub’s currency, and changing it converts nothing', () =>
+  local(async (t) => {
+    const hub = (currency) => t.db.prepare('UPDATE display_settings SET currency = ?').run(currency);
+    const pricing = async (item) => (await t.costs.options(item, [])).rolls[0].pricing;
+    const first = t.ask(), second = t.ask();
+    await t.approve(first, { colors: [pick()], expectedCents: 90 });
+    const before = t.costs.approved(first.id, 1);
+    assert.equal(before.currency, 'BRL');
+    hub('USD');
+    assert.deepEqual(t.costs.approved(first.id, 1), before);
+    assert.equal(composeFinal({ approved: before, consumption: [{ spoolmanId: 1, colorIndex: 0, grams: 20 }] }).totalCents, 180);
+    // Spoolman is still in BRL: its price isn't taken for dollars, not even on a page opened before.
+    assert.deepEqual([(await pricing(second)).price, (await pricing(second)).missing], [null, 'currency']);
+    await assert.rejects(t.approve(second, { colors: [pick()], expectedCents: 90 }), { status: 409 });
+    t.spoolman.money = 'USD';
+    assert.equal((await pricing(second)).price, '90');
+    await t.approve(second, { colors: [pick()], expectedCents: 90 });
+    const after = t.costs.approved(second.id, 1);
+    assert.deepEqual([after.currency, after.lines[0].evidence.currency, after.totalCents], ['USD', 'USD', 90]);
   }));
 
 test('colors on several rolls, on the same roll, and with unknown weights', () =>

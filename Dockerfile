@@ -5,7 +5,7 @@ RUN npm ci
 COPY frontend ./frontend
 COPY locales ./locales
 COPY lib/permissions.js lib/permissions.d.ts lib/notification-text.js lib/notification-text.d.ts lib/notification-catalog.js lib/notification-catalog.d.ts ./lib/
-COPY lib/cost-forecast.js lib/cost-forecast.d.ts ./lib/
+COPY lib/cost-forecast.js lib/cost-forecast.d.ts lib/statement-text.js lib/statement-text.d.ts ./lib/
 COPY lib/virtual-printer.js ./lib/
 COPY scripts/licenses.js ./scripts/
 COPY tsconfig.json ./

@@ -1,7 +1,17 @@
 import { useId, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { useTooltip } from './Tooltip';
 
-export type MenuAction = { label: string; run?: () => void; href?: string; danger?: boolean };
+export type MenuAction = {
+  label: string;
+  run?: () => void;
+  href?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  // Why it's disabled, shown under the name.
+  hint?: string;
+  className?: string;
+};
 
 // A button that opens a panel. A popover, so the scrolling table can't cut it off.
 export function Popover({
@@ -18,11 +28,21 @@ export function Popover({
   const id = useId(),
     button = useRef<HTMLButtonElement>(null),
     menu = useRef<HTMLDivElement>(null);
+  const { props, tooltip, hide } = useTooltip(label);
   return (
     <>
-      <button ref={button} type="button" className={className} title={label} aria-label={label} popoverTarget={id}>
+      <button
+        {...props}
+        ref={button}
+        type="button"
+        className={className}
+        aria-label={label}
+        popoverTarget={id}
+        onClick={hide}
+      >
         {content}
       </button>
+      {tooltip}
       <div
         ref={menu}
         id={id}
@@ -49,26 +69,32 @@ export function MenuItems({ actions, close }: { actions: MenuAction[]; close: ()
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!by) return;
     event.preventDefault();
-    const all = [...event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('button, a')];
+    // Some entries only show where space is short.
+    const all = [...event.currentTarget.parentElement!.querySelectorAll<HTMLElement>('button, a')].filter(
+      (element) => element.getClientRects().length
+    );
     all[(all.indexOf(event.currentTarget) + by + all.length) % all.length]?.focus();
   };
   return actions.map((action) =>
-    action.href ? (
-      <a key={action.label} href={action.href} onClick={close} onKeyDown={step}>
+    action.href && !action.disabled ? (
+      <a key={action.label} href={action.href} className={action.className} onClick={close} onKeyDown={step}>
         {action.label}
       </a>
     ) : (
       <button
         key={action.label}
         type="button"
-        className={action.danger ? 'danger' : undefined}
+        className={[action.danger && 'danger', action.className].filter(Boolean).join(' ') || undefined}
+        aria-disabled={action.disabled || undefined}
         onKeyDown={step}
         onClick={() => {
+          if (action.disabled) return;
           close();
           action.run?.();
         }}
       >
         {action.label}
+        {action.disabled && action.hint && <small>{action.hint}</small>}
       </button>
     )
   );

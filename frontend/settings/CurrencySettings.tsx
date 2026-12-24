@@ -1,50 +1,65 @@
 import { useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
+import { Field } from '../components/Field';
+import { Panel } from '../components/Panel';
+import { Select } from '../components/Select';
 import { setCurrency, useCurrency } from '../currency';
 import type { Currency } from '../currency';
 
 export function CurrencySettings() {
   const currency = useCurrency();
   const [busy, setBusy] = useState(false),
+    [saved, setSaved] = useState(false),
     [error, setError] = useState('');
+  const save = async (next: Currency) => {
+    setBusy(true);
+    setSaved(false);
+    setError('');
+    try {
+      const result = await api<{ currency: Currency }>('/api/display-settings', 'PATCH', { currency: next });
+      setCurrency(result.currency);
+      setSaved(true);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <section className="panel form">
-      <h3>{i18n.t('Currency')}</h3>
-      <p className="dlg-hint">
-        {i18n.t('The currency changes how values are displayed. Existing amounts are not converted.')}
-      </p>
-      <label>
-        {i18n.t('Display currency')}
-        <select
-          value={currency}
-          disabled={busy}
-          onChange={async (event) => {
-            setBusy(true);
-            setError('');
-            try {
-              const result = await api<{ currency: Currency }>('/api/display-settings', 'PATCH', {
-                currency: event.target.value,
-              });
-              setCurrency(result.currency);
-            } catch (err) {
-              setError((err as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
+    <Panel>
+      <Panel.Title>{i18n.t('Currency')}</Panel.Title>
+      <div className="form">
+        <Field
+          label={i18n.t('Display currency')}
+          help={i18n.t('Changes only the symbol. Nothing is converted, including forecasts already approved.')}
+          explanation={i18n.t(
+            'Existing amounts keep their numbers. Roll prices from Spoolman are used only while Spoolman is set to the same currency.'
+          )}
         >
-          <option value="BRL">BRL · {i18n.t('Brazilian real')}</option>
-          <option value="USD">USD · {i18n.t('US dollar')}</option>
-          <option value="EUR">EUR · {i18n.t('Euro')}</option>
-          <option value="GBP">GBP · {i18n.t('Pound sterling')}</option>
-        </select>
-      </label>
-      {error && (
-        <p className="err" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+          <Select<Currency>
+            value={currency}
+            disabled={busy}
+            pick={(next) => void save(next)}
+            options={[
+              { id: 'BRL', text: `BRL · ${i18n.t('Brazilian real')}` },
+              { id: 'USD', text: `USD · ${i18n.t('US dollar')}` },
+              { id: 'EUR', text: `EUR · ${i18n.t('Euro')}` },
+              { id: 'GBP', text: `GBP · ${i18n.t('Pound sterling')}` },
+            ]}
+          />
+        </Field>
+        {saved && (
+          <p className="dlg-hint" role="status">
+            {i18n.t('Saved')}
+          </p>
+        )}
+        {error && (
+          <p className="err" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </Panel>
   );
 }

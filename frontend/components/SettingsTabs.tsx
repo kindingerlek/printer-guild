@@ -1,8 +1,11 @@
+import { useLayoutEffect, useRef } from 'react';
 import i18n from '../i18n';
 import { SlidingThumb } from './SlidingThumb';
-import { canOpen, currentUser } from '../permissions';
+import { can, canOpen, currentUser } from '../permissions';
+import type { User } from '../types';
 
 const settings = [
+  ['general', 'General'],
   ['settings', 'Printers'],
   ['users', 'Users'],
   ['storage', 'Storage'],
@@ -10,6 +13,20 @@ const settings = [
   ['home-assistant', 'Home Assistant'],
 ] as const;
 export type SettingsView = (typeof settings)[number][0];
+export const settingsViews: string[] = settings.map(([id]) => id);
+
+// Whether a page can be opened. In the menu, Settings is one entry for both of its first tabs.
+export function canOpenPage(user: User | null, view: string) {
+  if (view === 'general') return can(user, 'settings:manage');
+  if (view === 'settings') return can(user, 'printers:manage');
+  return canOpen(user, view);
+}
+
+// Which sides of a strip that scrolls sideways have more to show.
+export const cutEdges = (strip: { scrollLeft: number; clientWidth: number; scrollWidth: number }) =>
+  [strip.scrollLeft > 1 && 'start', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1 && 'end']
+    .filter(Boolean)
+    .join(' ');
 
 export function SectionTabs<T extends string>({
   current,
@@ -24,8 +41,20 @@ export function SectionTabs<T extends string>({
   onSelect?: (id: T) => void;
   hrefFor?: (id: T) => string;
 }) {
+  const strip = useRef<HTMLElement>(null);
+  const fade = () => {
+    if (strip.current) strip.current.dataset.cut = cutEdges(strip.current);
+  };
+  useLayoutEffect(fade); // the tabs or their language may have changed
+  useLayoutEffect(() => {
+    if (!strip.current) return;
+    const observer = new ResizeObserver(fade);
+    observer.observe(strip.current);
+    return () => observer.disconnect();
+  }, []);
+  // SlidingThumb scrolls the current tab into view.
   return (
-    <nav className="seg settings-tabs" aria-label={i18n.t(label)}>
+    <nav ref={strip} className="seg settings-tabs" onScroll={fade} aria-label={i18n.t(label)}>
       <SlidingThumb />
       {tabs.map(([id, title]) => {
         const text = i18n.t(title);
@@ -53,7 +82,7 @@ export function SettingsTabs({ current }: { current: SettingsView }) {
   return (
     <SectionTabs
       current={current}
-      tabs={settings.filter(([id]) => canOpen(currentUser(), id))}
+      tabs={settings.filter(([id]) => canOpenPage(currentUser(), id))}
       label="Settings sections"
       hrefFor={(id) => `#settings/${id === 'settings' ? 'printers' : id}`}
     />

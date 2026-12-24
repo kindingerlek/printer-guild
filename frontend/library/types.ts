@@ -1,3 +1,4 @@
+import { formatNumber } from '../number';
 import { fuzzyMatch } from './fuzzy';
 import type { UploadProgressState } from '../components/UploadProgress';
 import type { Grants, LibraryInfo } from './folders';
@@ -112,9 +113,9 @@ export const within = (item: LibraryItem, folder: string) =>
   folderOf(item) === folder || folderOf(item).startsWith(`${folder}/`);
 export const bytes = (value = 0) =>
   value >= 1073741824
-    ? `${(value / 1073741824).toFixed(1)} GB`
+    ? `${formatNumber(value / 1073741824, 1)} GB`
     : value >= 1048576
-      ? `${(value / 1048576).toFixed(value < 10485760 ? 1 : 0)} MB`
+      ? `${formatNumber(value / 1048576, value < 10485760 ? 1 : 0)} MB`
       : `${Math.max(1, Math.round(value / 1024))} KB`;
 export function sliceSummary(item: LibraryItem) {
   const settings = item.sliceSettings;

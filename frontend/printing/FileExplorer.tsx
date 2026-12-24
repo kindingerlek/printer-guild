@@ -1,7 +1,8 @@
 import i18n from '../i18n';
 import type { MouseEvent } from 'react';
-import { fullDate, shortDate } from '../library/fileFacts';
+import { shortDate } from '../library/fileFacts';
 import { compact, Thumbnail } from '../library/LibraryRows';
+import { DateTime } from '../components/DateTime';
 import { Hint } from '../components/Tooltip';
 import { Icon } from '../library/LibrarySidebar';
 import { SortHeader } from '../library/SortHeader';
@@ -99,7 +100,7 @@ export function FileExplorer({
     about(entry) ||
     [entry.size && bytes(entry.size), entry.modified && shortDate(entry.modified)].filter(Boolean).join(' · ');
   const folderAbout = ({ count, owner }: FolderEntry) => [owner, countOf(count)].filter(Boolean).join(' · ');
-  const date = (time: number | null) => time && <Hint text={fullDate(time)}>{shortDate(time)}</Hint>;
+  const date = (time: number | null) => time && <DateTime value={time} />;
 
   if (layout === 'grid')
     return (

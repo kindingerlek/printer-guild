@@ -24,6 +24,7 @@ const {
   renderExpenseDialog,
   renderAtoms,
   renderTimelapses,
+  renderTimelapse,
   renderPrinter,
   renderSlot,
   renderPrinterFiles,
@@ -79,7 +80,7 @@ test('request components expose actions according to role and ownership', () => 
   assert.match(owner, /class="request-replace-actions"[\s\S]*Cancel request[\s\S]*Submit new version/);
   assert.doesNotMatch(owner, /aria-label="Approve request"/);
   assert.match(owner, /&lt;unsafe&gt;/);
-  const operator = renderRequest(item, { id: 'operator', role: 'operator', username: 'operator' });
+  const operator = renderRequest({ ...item, ownerName: 'Ana Lima' }, { id: 'operator', role: 'operator', username: 'operator' });
   assert.match(operator, /aria-label="Approve request"/);
   assert.match(operator, /aria-label="Reject request"/);
   assert.match(operator, /aria-expanded="false" aria-controls="request-details-request"/);
@@ -87,6 +88,8 @@ test('request components expose actions according to role and ownership', () => 
   assert.match(operator, /aria-label="Open 3D preview of part\.stl"/);
   assert.ok(operator.indexOf('A short description') < operator.indexOf('id="request-details-request" hidden'));
   assert.match(operator, /class="request-model-name">part\.stl/);
+  // The first line, as in the print queue but for the status: title, who asked, then the actions.
+  assert.match(operator, /card-head.*hub-badge.*In review.*request-title.*by .*Ana Lima.*Approve request.*Reject request.*card-body/s);
   assert.doesNotMatch(operator, /request-expand-icon/);
   assert.doesNotMatch(operator, /Request details/);
   assert.doesNotMatch(operator, /Cancel request/);
@@ -143,8 +146,13 @@ test('the request list counts each status and shows ten per page', () => {
   const items = Array.from({ length: 12 }, (_, n) => request(n, n < 9 ? {} : { status: 'approved', queued: n < 11, printOutcome: n === 11 ? 'completed' : null }));
   const html = componentModule.exports.renderRequestList(items, user);
   assert.equal(html.match(/class="card request-card"|request-card"/g).length, 10);
-  assert.match(html, /All requests <span>12<.*In review <span>9<.*In the queue <span>2<.*Printed <span>1</);
-  assert.doesNotMatch(html, /Rejected <span>/);
+  const count = (name, number) => `>${name}</span></span><span class="select-trailing">${number}<`;
+  const listed = html.slice(html.indexOf('role="listbox"'), html.indexOf('id="request-list"'));
+  assert.match(listed, new RegExp([['All requests', 12], ['In review', 9], ['In the queue', 2], ['Printed', 1]]
+    .map(([name, number]) => count(name, number)).join('.*')));
+  assert.doesNotMatch(listed, /Rejected/);
+  assert.doesNotMatch(html, /12 results/); // the filter already says it
+  assert.doesNotMatch(html, /filter-toggle|filter-chip/); // the one select is always in sight
   assert.match(html, /aria-label="Request pages"/);
   assert.doesNotMatch(componentModule.exports.renderRequestList(items.slice(0, 10), user), /aria-label="Request pages"/);
   assert.match(componentModule.exports.renderRequestList([], user), /No requests yet/);
@@ -157,40 +165,28 @@ test('statement components render escaped entries and pagination controls', () =
     false
   );
   assert.match(html, /&lt;unsafe&gt;/);
-  assert.match(html, /entry-1/);
+  assert.doesNotMatch(html, /entry-1/); // IDs are only in the details
   assert.match(html, /Payment/);
   assert.match(html, /Page 1/);
   assert.match(html, /disabled/);
-  const sourceHeader = html.match(
-    /<th[^>]*><span class="finance-th-tools"><button type="button">Source<\/button>[\s\S]*?<\/span><\/th>/
-  )[0];
-  assert.match(sourceHeader, /finance-filter-icon/);
-  const descriptionHeader = html.match(
-    /<th[^>]*><span class="finance-th-tools"><button type="button">Description<\/button><\/span><\/th>/
-  )[0];
-  assert.doesNotMatch(descriptionHeader, /finance-filter-icon/);
-  const dateFirst = html.match(/<thead[^>]*>[\s\S]*?<\/thead>/)[0];
-  assert.match(dateFirst, /<th[^>]*><span class="finance-th-tools"><button type="button">Date<\/button>/);
+  const header = html.match(/<thead[^>]*>[\s\S]*?<\/thead>/)[0];
+  assert.match(header, /<th[^>]*>Date<\/th><th[^>]*>Source<\/th><th[^>]*>Description<\/th><th[^>]*>Amount<\/th>/);
   assert.match(html, /<colgroup><col style="width:190px"\/><col style="width:140px"\/>/);
   assert.match(html, /<tr class="finance-entry-row"/);
   const ascending = renderActivity(
     [{ id: 'entry-1', kind: 'payment', description: 'Paid', cents: -100, createdAt: 0 }],
     0,
     false,
-    'createdAt',
-    'asc'
+    { by: 'createdAt', desc: false }
   );
   const descending = renderActivity(
     [{ id: 'entry-1', kind: 'payment', description: 'Paid', cents: -100, createdAt: 0 }],
     0,
     false,
-    'createdAt',
-    'desc'
+    { by: 'createdAt', desc: true }
   );
-  assert.match(ascending, /<button type="button" data-sort="asc">/);
-  assert.match(descending, /<button type="button" data-sort="desc">/);
-  assert.match(ascending, /ascending/);
-  assert.match(descending, /descending/);
+  assert.match(ascending, /<th aria-sort="ascending"><button[^>]*>Date<span aria-hidden="true">↓</);
+  assert.match(descending, /<th aria-sort="descending"><button[^>]*>Date<span aria-hidden="true">↑</);
   const expense = renderActivity(
     [{ id: 'expense:test', kind: 'expense', description: 'Repair', createdAt: 0, cents: 200, detail: {} }],
     0,
@@ -198,20 +194,20 @@ test('statement components render escaped entries and pagination controls', () =
   );
   assert.match(expense, /aria-expanded="false"/);
   assert.match(expense, /Repair/);
-  assert.match(expense, /class="finance-debit">-.*2,00/);
-  assert.match(html, /class="finance-credit">\+.*1,00/);
+  assert.match(expense, /class="finance-debit">-.*2\.00/);
+  assert.match(html, /class="finance-credit">\+.*1\.00/);
   const reversed = (cents) =>
     renderActivity([{ id: 'r', kind: 'reversal', description: 'Refund', createdAt: 0, cents }], 0, false);
-  assert.match(reversed(-100), /class="finance-credit">\+.*1,00/);
-  assert.match(reversed(100), /class="finance-debit">-.*1,00/);
+  assert.match(reversed(-100), /class="finance-credit">\+.*1\.00/);
+  assert.match(reversed(100), /class="finance-debit">-.*1\.00/);
   assert.doesNotMatch(reversed(0), /finance-credit|finance-debit|-R\$/);
   assert.match(renderActivity([], 10, true), /Page 2/);
 });
 
 test('finance rows reserve two text lines before expanding', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
-  assert.match(css, /\.finance-table tbody \.finance-entry-row \{ min-height: calc\(2\.9em \+ 24px\); \}/);
-  assert.match(css, /\.finance-table tbody \.finance-entry-row \{ height: calc\(2\.9em \+ 24px\); \}/);
+  assert.match(css, /\.finance-table tbody \.finance-entry-row \{ min-height: calc\(2\.9em \+ 2 \* var\(--row-pad\)\); \}/);
+  assert.match(css, /\.finance-table tbody \.finance-entry-row \{ height: calc\(2\.9em \+ 2 \* var\(--row-pad\)\); \}/);
 });
 
 test('expense form renders its member table and payer selector', () => {
@@ -231,10 +227,26 @@ test('atomic components compose semantic elements and preserve attributes', () =
   assert.match(html, /type="button" class="btn primary small"/);
 });
 
-test('timelapses page renders its empty state', () => {
+test('timelapses are not said to be missing before the list arrives', () => {
   const html = renderTimelapses();
-  assert.match(html, /Timelapses/);
-  assert.match(html, /No timelapses yet/);
+  assert.match(html, /<h2[^>]*>Timelapses/);
+  assert.match(html, /Loading…/);
+  assert.doesNotMatch(html, /No timelapses yet/);
+});
+
+test('a timelapse says how its print ended only when it matters', () => {
+  const card = (change) => renderTimelapse({ id: 'a b', file: 'vase.gcode', status: 'ready', printerName: 'Ada', startedAt: 1, seconds: 8.8, size: 2048, ...change });
+  const done = card({ outcome: 'completed' });
+  assert.match(done, /aria-label="Play vase\.gcode"/);
+  assert.match(done, /href="\/api\/timelapses\/a%20b\/video\?download"/);
+  assert.match(done, /Ada · 9 s · 2 KB/);
+  assert.doesNotMatch(done, /hub-badge|title=/);
+  assert.match(card({ outcome: 'stopped' }), /data-tone="neutral">Print: Stopped/);
+  assert.match(card({ outcome: 'failed' }), /data-tone="danger">Print: Failed/);
+  const recording = card({ status: 'recording', frames: 1, outcome: null });
+  assert.match(recording, /data-tone="info">Recording/);
+  assert.match(recording, /1 frame</);
+  assert.doesNotMatch(recording, /Play vase|download/);
 });
 
 test('printer card renders simulated job status and actions', () => {
@@ -375,7 +387,7 @@ test('library does not enable sending a file to an incompatible simulated printe
     />Print…<|Delete/
   );
   const html = signedIn('operator', () => componentModule.exports.renderLibraryRow());
-  assert.match(html, /disabled=""[^>]*>Print/);
+  assert.match(html, /aria-disabled="true"[^>]*>Print/);
   const dialog = componentModule.exports.renderSend({
     item: { id: 'one', name: 'part.gcode', addedAt: 0, fits: { sim: { ok: false, reason: 'no' } } },
     printers: [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
@@ -459,7 +471,7 @@ test('slicing dialog offers the other models of the library for the same plate',
   try {
     const html = componentModule.exports.renderSliceDialog();
     assert.match(html, /Also on this plate/);
-    assert.match(html, /<option value="c">clip.stl · ana<\/option>/);
+    assert.match(html, /role="option"[^>]*><span class="select-text"><span>clip.stl<\/span><small>ana<\/small>/);
     assert.doesNotMatch(html, /clip.gcode/);
   } finally {
     delete global.window;
@@ -537,11 +549,11 @@ test('React application owns navigation and renders the active view', () => {
     assert.match(spools, /data-view="statement" hidden=""/);
     global.location.hash = '#settings/users';
     const users = componentModule.exports.renderApp();
-    assert.match(users, /<section class="view page narrow" data-view="settings"><h2[^>]*>Settings<.*aria-current="page">Users</);
+    assert.match(users, /<section class="view page narrow" data-view="settings"><header class="page-header">.*?<h2[^>]*>Settings<.*aria-current="page">Users</);
     assert.match(users, /href="#settings" aria-current="true"/);
     global.location.hash = '#statement/assets';
     const assets = componentModule.exports.renderApp();
-    assert.match(assets, /<section class="view page finance-page" data-view="statement"><div id="fork-statement">/);
+    assert.match(assets, /<section class="view page" data-view="statement"><div id="fork-statement">/);
     assert.match(assets, /href="#statement\/assets" aria-current="page"/);
     global.location.hash = '#spools';
     global.window.HubChrome.snapshot = () => ({ user: { id: 'b', username: 'bee', role: 'member' }, live: false });
@@ -621,13 +633,33 @@ test('queue rows say what a print takes, and offer removal only to those allowed
     [{ position: 1, mine: false, ownerName: 'Ana Lima', estimate: '1h', material: 'PLA', grams: 12.345, filament: 'Acme PLA' }],
     false
   );
-  assert.match(row, /Another member’s request.*Ana Lima.*1h.*PLA.*12\.35 g.*Acme PLA/);
+  assert.doesNotMatch(row, /hub-badge/); // everything here is in the queue
+  assert.match(row, /Another member’s request.*by .*Ana Lima.*1h.*PLA · Acme PLA.*12\.35 g/);
   const item = { id: 'a', title: 'First', position: 1, ownerId: 'ana', version: 1 };
   const user = (id, role) => ({ id, username: id, role });
-  assert.match(renderWithdraw(item, user('ana', 'member')), /aria-label="Remove from queue: First"/);
+  assert.match(renderWithdraw(item, user('ana', 'member')), /aria-label="More actions for First"/);
+  assert.match(renderWithdraw(item, user('ana', 'member')), /class="danger"[^>]*>Remove from queue</);
   assert.match(renderWithdraw(item, user('root', 'admin')), /Remove from queue/);
-  assert.equal(renderWithdraw(item, user('op', 'operator')), '');
-  assert.equal(renderWithdraw({ position: 1, mine: false }, user('ana', 'member')), '');
+  assert.doesNotMatch(renderWithdraw(item, user('op', 'operator')), /<button/);
+  assert.doesNotMatch(renderWithdraw({ position: 1, mine: false }, user('ana', 'member')), /<button/);
+  // The request's page is under ⋯ for whoever may see the request.
+  assert.match(renderWithdraw({ ...item, request: { id: 'a' } }, user('op', 'operator')), /href="#request\/a"/);
+});
+
+test('a reason typed on a request is still there when its card comes back', () => {
+  const { requestDrafts, renderRequest } = componentModule.exports;
+  const item = { id: 'draft', ownerId: 'owner', title: 'Part', notes: '', status: 'pending', fileName: 'a.stl', version: 1, createdAt: 0 };
+  const operator = { id: 'op', role: 'operator', username: 'op' };
+  assert.doesNotMatch(renderRequest(item, operator), /<textarea/);
+  requestDrafts.set('op:draft', { reason: 'Walls too thin', message: '' });
+  try {
+    const html = renderRequest(item, operator);
+    assert.match(html, /<textarea[^>]*>Walls too thin<\/textarea>/);
+    assert.doesNotMatch(html, /id="request-details-draft" hidden/);
+    assert.doesNotMatch(renderRequest(item, { ...operator, id: 'other' }), /Walls too thin/);
+  } finally {
+    requestDrafts.clear();
+  }
 });
 
 test('local request previews support model files and release the temporary source URL', async () => {
@@ -726,8 +758,8 @@ test('statement shares settings navigation and uses a labelled spool dialog', ()
   assert.equal((statement.match(/aria-current="page"/g) || []).length, 1);
   assert.doesNotMatch(statement, /aria-pressed/);
   assert.doesNotMatch(statement, /name="grams"/);
-  assert.match(spool, /<dialog[^>]*aria-labelledby="spool-dialog-title"/);
-  assert.match(spool, /id="spool-dialog-title">Register spool/);
+  assert.match(spool, /<dialog[^>]*class="modal[^"]*modal-medium[^"]*spool-dialog"/);
+  assert.match(spool, /<h3 id="[^"]+">Register spool/);
   assert.match(spool, /name="filamentId"/);
   assert.match(spool, /New filament/);
   assert.match(spool, /aria-current="step"/);
@@ -791,7 +823,7 @@ test('spool details show filament data, distinguish empty stock and omit missing
   assert.doesNotMatch(empty, /<progress/); // the stock is on the line with the spool's name
   assert.match(renderSpoolStock({ ...spool, remaining_weight: 0 }), /<progress[^>]+value="0" max="750".*0 \/ 750 g/);
   assert.match(empty, /Edit · Location/);
-  assert.equal((empty.match(/<form hidden="" class="filament-editor"/g) || []).length, 9);
+  assert.equal((empty.match(/<form hidden="" noValidate="" class="filament-editor"/g) || []).length, 9);
   assert.match(empty, /<input[^>]+aria-label="Location"[^>]+disabled/);
   assert.match(empty, /filament-costs-heading.*Add contributions/);
   assert.match(empty, /No contributions or spending yet/);
@@ -812,8 +844,8 @@ test('spool details separate contributions from material and shared costs for th
       ],
     }
   );
-  assert.match(html, /Alice.*50,00.*1,25.*2,50.*3,75.*Bob.*2,00/);
-  assert.doesNotMatch(html, /Carol|53,75/);
+  assert.match(html, /Alice.*50\.00.*1\.25.*2\.50.*3\.75.*Bob.*2\.00/);
+  assert.doesNotMatch(html, /Carol|53\.75/);
   assert.match(html, /Add contributions/);
 });
 
@@ -869,7 +901,7 @@ test('purchase summary keeps recorded buyers, purchase price and contributions d
   const spool = { id: 8, filament: { id: 2 }, price: 45, buyers: [{ id: 'a', username: 'Alice' }, { id: 'b', username: 'Bruno' }] };
   const report = { reserves: [{ spool: 8, owner: 'c', ownerName: 'Carol', paid: 1500, initial: 9000, remaining: 9000 }], totals: [] };
   const summary = renderSpoolDetails(spool, report).split('spool-reserves')[0];
-  assert.match(summary, /Who bought it.*class="person-label".*Alice.*class="person-label".*Bruno.*Amount paid.*45,00.*Total contributions.*15,00/);
+  assert.match(summary, /Who bought it.*class="person-label".*Alice.*class="person-label".*Bruno.*Amount paid.*45\.00.*Total contributions.*15\.00/);
   assert.doesNotMatch(summary, /Carol/);
   assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
 });
@@ -930,9 +962,11 @@ test('permission editor groups every claim and reports changes in words', () => 
   const html = renderPermissionGroups({ 'requests:view': 'own', 'print:submit': 'all' });
   assert.equal((html.match(/<details/g) || []).length, GROUPS.length);
   assert.doesNotMatch(html, /<details[^>]* open/);
-  assert.equal((html.match(/type="checkbox"/g) || []).length, CLAIMS.length);
+  // One for each claim, and one for each group.
+  assert.equal((html.match(/type="checkbox"/g) || []).length, CLAIMS.length + GROUPS.length);
   assert.equal((html.match(/checked=""/g) || []).length, 2);
-  assert.match(html, /<option value="own" selected="">Own only/);
+  assert.doesNotMatch(html, /<select/);
+  assert.match(html, /aria-label="Reach of View requests".*?>Own only<.*?value="own"/);
   const lines = describeChange(
     {
       before: { role: 'member', claims: { 'requests:view': 'own' }, printers: 'all' },
@@ -989,8 +1023,20 @@ test('user editor offers only the sections the signed-in user may change', () =>
     unsaved: { general: true },
   });
   assert.match(nav, /href="#settings\/users\/b\/security" aria-current="page"/);
-  assert.equal((nav.match(/Unsaved changes" title/g) || []).length, 1);
+  assert.equal((nav.match(/aria-label="Unsaved changes"/g) || []).length, 1);
   assert.doesNotMatch(nav, /Permissions/);
+});
+
+test('signed-in devices start with the last one used', () => {
+  const session = (id, userAgent, lastSeen) => ({ id, userAgent, lastSeen, createdAt: 0, ip: '', current: id === 'a' });
+  const html = componentModule.exports.renderSessions([
+    session('a', 'curl/8', 1000),
+    session('b', 'Mozilla/5.0 (X11; Linux) Firefox/1', 2000),
+  ]);
+  assert.ok(html.indexOf('Firefox on Linux') < html.indexOf('curl'));
+  assert.match(html, /aria-sort="descending"><button[^>]*>Last active<span aria-hidden="true">↑/);
+  assert.equal((html.match(/>Sign out</g) || []).length, 1); // not on this device
+  assert.doesNotMatch(html, / title=/);
 });
 
 test('library row offers only what the user may do with that file', () => {
@@ -1002,11 +1048,11 @@ test('library row offers only what the user may do with that file', () => {
   for (const label of ['Versions…', 'Share…', 'Rename, move or tag…', 'Delete…', 'Download'])
     assert.ok(mine.includes(`>${label}<`), label);
   assert.match(mine, /aria-label="Shared"/);
-  assert.match(mine, /<button[^>]*title="Version 3"[^>]*>v3</);
+  assert.match(mine, /<button[^>]*aria-label="Version 3"[^>]*>v3</);
   assert.doesNotMatch(mine, /From me/);
   const theirs = row({ access: 'use', can: none, ownerName: 'ana' });
   assert.match(theirs, /From ana/);
-  assert.match(theirs, /<span class="lib-mark" title="Version 3">v3</);
+  assert.match(theirs, /<span class="lib-mark">v3</);
   assert.match(theirs, /Request print…/);
   assert.doesNotMatch(theirs, /Versions…|Share…|Rename|Delete…/);
   assert.deepEqual(
@@ -1128,8 +1174,9 @@ test('share dialog lists everyone and each person with their level', () => {
     everyone: '',
     users: { a: 'edit' },
   });
-  assert.equal((html.match(/<select/g) || []).length, 3);
-  assert.match(html, /aria-label="Access of ana"[^>]*>.*?<option value="edit" selected="">Collaborate/);
+  assert.doesNotMatch(html, /<select| title=/);
+  assert.equal((html.match(/data-select/g) || []).length, 3);
+  assert.match(html, /aria-label="Access of ana[^>]*>(?:(?!Access of).)*?Collaborate/s);
   assert.equal((html.match(/Has no library access yet/g) || []).length, 1);
 });
 
@@ -1148,19 +1195,39 @@ test('maintenance rules are written, read back and described', () => {
   assert.equal(describeSchedule({ rrule: null, hoursEvery: null }), 'Once');
 });
 
+test('maintenance sorts by date and hours, with no value last', () => {
+  const { sortPlans, sortRecords } = componentModule.exports;
+  const plan = (id, daysLeft, hoursLeft = null, title = id) => ({ id, daysLeft, hoursLeft, title, printerName: 'K', status: 'upcoming', rrule: null, hoursEvery: null });
+  const plans = [plan('hours-far', null, 50), plan('late', -2), plan('hours-near', null, 5), plan('soon', 3), plan('b', 9, null, 'B'), plan('a', 9, null, 'A')];
+  const ids = (sort) => sortPlans(plans, sort).map((p) => p.id);
+  assert.deepEqual(ids({ by: 'due', desc: false }), ['late', 'soon', 'a', 'b', 'hours-near', 'hours-far']);
+  assert.deepEqual(ids({ by: 'due', desc: true }), ['a', 'b', 'soon', 'late', 'hours-far', 'hours-near']);
+  assert.deepEqual(ids({ by: 'title', desc: false }).slice(0, 2), ['a', 'b']);
+  const record = (id, doneOn, totalCents) => ({ id, doneOn, totalCents, title: id, printerName: 'K', actor: 'x', status: 'done' });
+  const records = [record('new', '2026-12-02', 0), record('twin', '2026-12-02', 900), record('old', '2026-01-05', 100)];
+  const order = (sort) => sortRecords(records, sort).map((r) => r.id);
+  assert.deepEqual(order({ by: 'date', desc: true }), ['new', 'twin', 'old']);
+  assert.deepEqual(order({ by: 'date', desc: false }), ['old', 'new', 'twin']);
+  assert.deepEqual(order({ by: 'cost', desc: true }), ['twin', 'old', 'new']);
+});
+
 test('maintenance table and notifications show their state', async () => {
   const { renderPlanTable, renderNotice, renderHeader, testI18n } = componentModule.exports;
   const plan = { id: 'p', title: 'Belts', printerName: 'Kobra', rrule: 'FREQ=MONTHLY', hoursEvery: null, dueDate: '2026-12-01', dueHours: null, daysLeft: -20, hoursLeft: null, missed: 2, status: 'overdue' };
   const table = renderPlanTable([plan]);
-  for (const text of [/Belts/, /20 days late/, /2 cycles missed/, /Every month/, /data-m="overdue"/]) assert.match(table, text);
+  for (const text of [/Belts/, /20 days late/, /2 cycles missed/, /Every month/, /data-tone="danger">Late</]) assert.match(table, text);
   assert.match(table, /aria-expanded="false"/);
-  assert.doesNotMatch(table, /type="checkbox"|row-actions/); // only for those who manage it
+  assert.doesNotMatch(table, /type="checkbox"|action-set/); // only for those who manage it
+  for (const label of ['Maintenance', 'Printer', 'Due', 'Schedule', 'Status']) assert.match(table, new RegExp(`class="sort-by">${label}<`));
+  assert.match(table, /aria-sort="ascending"><button type="button" class="sort-by">Due</);
   const { renderPlanActions } = componentModule.exports;
   const managed = renderPlanActions([plan]);
-  assert.match(managed, /<tr id="maintenance-p"[^>]*><td class="maintenance-check"[^>]*>.*?type="checkbox"/);
-  for (const label of ['Complete', 'Skip', 'Edit', 'End plan']) assert.match(managed, new RegExp(`aria-label="${label} · Belts"`));
-  assert.match(renderPlanActions([plan], { p: 'checked' }), /type="checkbox"[^>]*disabled=""[^>]*checked=""/);
-  assert.doesNotMatch(renderPlanActions([{ ...plan, status: 'ended' }]), /type="checkbox"|<svg/);
+  assert.match(managed, />Mark done today<\/button>/);
+  for (const label of ['Skip', 'Edit']) assert.match(managed, new RegExp(`aria-label="${label}"`));
+  assert.match(managed, /aria-label="More actions for Belts"/);
+  assert.match(managed, /class="danger">End plan<\/button><\/div>/); // last in the menu
+  assert.match(renderPlanActions([plan], { p: 'checked' }), /aria-disabled="true"[^>]*>Mark done today</);
+  assert.doesNotMatch(renderPlanActions([{ ...plan, status: 'ended' }]), /action-set|<svg/);
   assert.doesNotMatch(table, /finance-detail/);
   assert.match(renderPlanTable([plan, { ...plan, id: 'q' }], 'p', 'Plan details'), /aria-expanded="true".*?<\/tr><tr role="row"><td class="finance-detail" role="cell" colSpan="5">Plan details<\/td><\/tr><tr id="maintenance-q"/);
   const notice = { id: 1, type: 'maintenance.due', params: { title: 'Belts', printer: 'Kobra', dueDate: '2026-12-01' }, link: '#maintenance/plan/p', at: 0, read: true, pending: true, resolved: false, archived: false, snoozedUntil: null };
@@ -1170,6 +1237,8 @@ test('maintenance table and notifications show their state', async () => {
   assert.match(renderNotice({ ...notice, read: false }, '2026-12-21'), /class="notice unread".*visually-hidden">Not seen</);
   assert.doesNotMatch(html, /Mark as/);
   assert.match(renderNotice({ ...notice, pending: false, resolved: true }, '2026-12-21'), />Resolved</);
+  // The date goes where the words put it, as a date element of its own.
+  assert.match(renderNotice({ ...notice, snoozedUntil: Date.now() + 3 * 864e5 }, '2026-12-21'), /Comes back <time [^>]*>in 3 days<\/time>/);
   assert.match(renderHeader('member', 'maintenance'), /Management/);
   await testI18n.changeLanguage('pt-BR');
   try {
@@ -1222,7 +1291,7 @@ test('reminders light up the printer owners, or the chosen people', () => {
   assert.deepEqual(['#ffffff', '#ffff00', '#000000', '#0000ff'].map(textOn), ['black', 'black', 'white', 'white']);
   assert.deepEqual(['Ana Lima', 'bruno', 'ana.maria-souza', 'élio', ''].map(initials), ['AL', 'BR', 'AS', 'ÉL', '']);
   const owners = renderRecipients(['0'], null);
-  assert.match(owners, /checked=""\/><span class="avatar" aria-hidden="true"[^>]*>AL<.*bruno/);
+  assert.match(owners, /checked=""\/><span><span class="avatar" aria-hidden="true"[^>]*>AL<.*bruno/);
   assert.equal(owners.match(/checked=""/g).length, 1);
   assert.match(renderRecipients([], null), /no owners set/);
   const chosen = renderRecipients(['0'], ['1']);
@@ -1242,7 +1311,7 @@ test('power buttons follow permissions and never offer to end a print without on
   });
   assert.doesNotMatch(renderPower(printer(), user()), /<button/);
   const off = user('printers:power-off');
-  assert.match(renderPower(printer(), off), /aria-checked="true"[^>]*Click to turn it off/);
+  assert.match(renderPower(printer(), off), /act-power" role="switch" aria-checked="true"/);
   assert.doesNotMatch(renderPower(printer(), off), /Exhaust fan|disabled/);
   assert.match(renderPower(printer(), user('printers:power-on')), /disabled/);
   assert.match(renderPower(printer(), user('printers:automations')), /Exhaust fan/);
@@ -1390,7 +1459,8 @@ test('closing a print asks for a decision only when it can be closed', () => {
   assert.match(blocked, /Not taken from stock/);
   assert.doesNotMatch(blocked, /<form/);
   const ready = renderClosing({ ...data, blocks: [] });
-  assert.match(ready, /value="0,90"/);
+  assert.match(ready, /value="0\.90"/);
+  assert.match(ready, /Energy and other material, in R\$/);
   assert.match(ready, /name="creditor"/);
   assert.doesNotMatch(ready, /name="reason"/);
   assert.match(renderClosing({ ...data, blocks: [], decide: true }), /name="reason"/);
@@ -1476,11 +1546,11 @@ test('usage awaiting assignment names the filament and the print instead of thei
   };
   const open = renderPendingUsage({ usage, ...props });
   assert.match(open, /src="\/api\/library\/lib\/versions\/2\/thumb"/);
-  assert.match(open, /62\.4 g.*PLA · Ocean.*Spool #4.*Who was it for\?.*Spiral vase.*Start: 12\/\d+\/26.*End: 12\/\d+\/26.*Kobra X/);
+  assert.match(open, /62\.4 g.*PLA · Ocean.*Spool #4.*Spiral vase.*Kobra X · <time dateTime="2026-12-\d+T.*3h 34m.*Who was it for\?/);
   assert.match(open, /Search partners or requests.*disabled=""[^>]*>Confirm usage/);
   assert.doesNotMatch(open, /f09181ed|Completed/);
   const known = renderPendingUsage({ usage: { ...usage, consumer: 'c', consumerName: 'Carla' }, ...props });
-  assert.match(known, /62\.4 g.*Spool #4.*Carla.*Spiral vase/);
+  assert.match(known, /62\.4 g.*Spool #4.*Spiral vase.*Carla/);
   assert.doesNotMatch(known, /Search partners|disabled=""/);
   const gone = renderPendingUsage({ usage: { ...usage, print: null }, ...props, spool: undefined });
   assert.match(gone, /Spool #4.*Print removed from the log/);
@@ -1488,7 +1558,6 @@ test('usage awaiting assignment names the filament and the print instead of thei
   assert.match(failed, /Spiral vase.*Failed/);
   const loose = renderPendingUsage({ usage: { ...usage, matches: [] }, ...props });
   assert.match(loose, /Search partners"/);
-  assert.match(loose, /Printed without a linked request/);
   assert.deepEqual(search(['Vaso Espiral bia', 'Suporte bia'], 'BIA espirál', (t) => t), ['Vaso Espiral bia']);
 });
 
@@ -1520,9 +1589,29 @@ test('charges name and link the spool and the print, and can be filtered and sor
   assert.doesNotMatch(html, /filaments\/3|print\/job-[23]|>job-/);
   assert.match(html, /aria-sort="descending"/);
   assert.doesNotMatch(html, /<select/);
-  assert.match(html, />Consumer<\/button><span aria-hidden="true">\/<.*>Reserve owner<\/button><\/span><\/th>.*>Material cost<\/button><span aria-hidden="true">\/<.*>Original charge<\/button><\/span><\/th>/);
+  assert.match(html, />Consumer<span aria-hidden="true">↓<\/span><\/button><button[^>]*aria-pressed="false"[^>]*>Reserve owner</);
+  assert.match(html, />Material cost<span aria-hidden="true">↑<\/span><\/button><button[^>]*>Original charge</);
+  assert.doesNotMatch(html, / title=/);
   assert.match(html, /role="combobox"[^>]*aria-label="Consumer"[^>]*>.*?All consumers.*role="option" aria-selected="true".*?All consumers/);
   assert.match(html, /<tfoot.*93\.15 g/);
+});
+
+test('spools are searched, filtered and kept together by filament', () => {
+  const { everySpool, findSpools } = componentModule.exports;
+  const spool = (id, filament, name, material, remaining_weight, location) => ({
+    id, filament: { id: filament, name, material }, remaining_weight, location, archived: false,
+  });
+  const list = [
+    spool(1, 7, 'Red', 'PLA', 100, 'Shelf'), spool(2, 5, 'Black', 'PETG', 700, 'Dry box'), spool(3, 7, 'Red', 'PLA', 900, 'Dry box'),
+  ];
+  const ids = (view, order = 'name') => findSpools(list, { ...everySpool, ...view }, order).map((s) => s.id);
+  assert.deepEqual(ids({}), [2, 1, 3]);
+  assert.deepEqual(ids({}, 'name-desc'), [1, 3, 2]);
+  assert.deepEqual(ids({}, 'left'), [2, 1, 3]); // 700 g before the 1,000 g of both red ones
+  assert.deepEqual(ids({}, 'left-desc'), [1, 3, 2]);
+  assert.deepEqual(ids({ location: 'Dry box' }), [2, 3]);
+  assert.deepEqual(ids({ material: 'PLA', query: '#3' }), [3]);
+  assert.deepEqual(ids({ query: 'shelf red' }), [1]);
 });
 
 test('typing in a list goes to the next option that starts with it', () => {
@@ -1532,10 +1621,106 @@ test('typing in a list goes to the next option that starts with it', () => {
   assert.equal(typeAhead(options, 'a', 4), 1); // around the end
   assert.equal(typeAhead(options, 'AN', 1), 3);
   assert.equal(typeAhead(options, 'z', 0), -1);
+  assert.equal(typeAhead([{ ...options[1], disabled: true }, options[2]], 'a', 0), 1);
+});
+
+test('arrows in a list pass over what cannot be chosen, and groups keep their positions', () => {
+  const { sections, step } = componentModule.exports;
+  const options = ['a', 'b', 'c', 'd'].map((id) => ({ id, text: id, disabled: id === 'a' || id === 'c', group: id < 'c' ? 'x' : 'y' }));
+  assert.equal(step(options, -1, 'ArrowDown'), 1);
+  assert.equal(step(options, 1, 'ArrowDown'), 3);
+  assert.equal(step(options, 3, 'ArrowDown'), 3);
+  assert.equal(step(options, 1, 'ArrowUp'), 1);
+  assert.equal(step(options, 3, 'Home'), 1);
+  assert.equal(step(options, 1, 'End'), 3);
+  assert.equal(step([], -1, 'ArrowDown'), -1);
+  assert.deepEqual(sections(options).map((s) => [s.group, s.start, s.options.length]), [['x', 0, 2], ['y', 2, 2]]);
+});
+
+// The input that holds the value of a Select for its form.
+const carrierOf = (html) => {
+  const [tag] = html.match(/<input[^>]*class="select-value"[^>]*>/);
+  const attr = (name) => tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1];
+  return { tag, attr };
+};
+
+test('a select gives its form a named value and shows the same option', async () => {
+  const { renderSelect, testI18n } = componentModule.exports;
+  await testI18n.changeLanguage('en');
+  const options = ['a', 'b'].map((id) => ({ id, text: 'Option ' + id, detail: 'More ' + id }));
+  const chosen = renderSelect({ label: 'Kind', name: 'kind', options, defaultValue: 'b' });
+  assert.equal(carrierOf(chosen).attr('name'), 'kind');
+  assert.equal(carrierOf(chosen).attr('value'), 'b');
+  assert.match(chosen, /<button[^>]*role="combobox"[^>]*>.*?Option b.*?<\/button>/);
+  assert.match(chosen, /role="option" aria-selected="true"[^>]*>.*?Option b.*More b/);
+  // What isn't in the list is neither shown nor sent.
+  const unknown = renderSelect({ label: 'Kind', name: 'kind', options, value: 'gone', placeholder: 'Pick one' });
+  assert.equal(carrierOf(unknown).attr('value'), '');
+  assert.match(unknown, /select-placeholder">Pick one/);
+  const off = renderSelect({ label: 'Kind', name: 'kind', options, value: 'a', disabled: true });
+  assert.match(off, /<button[^>]*disabled=""/);
+  assert.match(carrierOf(off).tag, /disabled=""/);
+  assert.doesNotMatch(chosen + unknown + off, /<select|title=/);
+});
+
+test('a select has a search field from 8 options, outside the form', () => {
+  const { renderSelect } = componentModule.exports;
+  const options = Array.from({ length: 8 }, (_, n) => ({ id: String(n), text: 'Option ' + n }));
+  const search = /<input[^>]*form=""[^>]*type="search"/;
+  assert.match(renderSelect({ label: 'Kind', options }), search);
+  assert.doesNotMatch(renderSelect({ label: 'Kind', options: options.slice(1) }), search);
+  assert.doesNotMatch(renderSelect({ label: 'Kind', options, searchable: false }), search);
+  assert.match(renderSelect({ label: 'Kind', options: options.slice(6), searchable: true }), search);
+});
+
+test('an empty required select in a Field is reported and focused', async () => {
+  const { renderSelectField, checkFields, testI18n } = componentModule.exports;
+  await testI18n.changeLanguage('en');
+  const options = [{ id: 'a', text: 'Ana' }];
+  const html = renderSelectField({ name: 'owner', required: true, options }, 'Choose one');
+  const [button] = html.match(/<button[^>]*role="combobox"[^>]*>/);
+  const id = button.match(/ id="([^"]+)"/)[1];
+  assert.ok(html.includes(`<label for="${id}">Paid to</label>`));
+  assert.ok(button.includes(`aria-describedby="${id}-error"`));
+  assert.match(button, /aria-invalid="true"/);
+  // No tab stop and nothing to announce, but still an input the browser validates.
+  const { tag, attr } = carrierOf(html);
+  assert.match(tag, /aria-hidden="true"/);
+  assert.equal(attr('tabindex'), '-1');
+  assert.doesNotMatch(tag, /type="hidden"|disabled|readonly/i);
+  // Stands in for the browser's own validation of that input.
+  const formOf = (markup) => {
+    const input = carrierOf(markup);
+    const valueMissing = input.tag.includes('required=""') && !input.attr('value');
+    const control = { willValidate: true, validity: { valid: !valueMissing, valueMissing }, focus: () => focused++ };
+    return { elements: { namedItem: (name) => (name === input.attr('name') ? control : null) } };
+  };
+  let focused = 0;
+  assert.deepEqual(checkFields(formOf(html), ['owner']), { owner: 'Fill in this field' });
+  assert.equal(focused, 1);
+  const filled = renderSelectField({ name: 'owner', required: true, options, defaultValue: 'a' });
+  assert.deepEqual(checkFields(formOf(filled), ['owner']), {});
+});
+
+test('a select of people takes a list or option elements', () => {
+  const { renderPersonSelects } = componentModule.exports;
+  const people = [{ id: 'a', username: 'ana' }, { id: 'b', username: 'bia' }];
+  const first = renderPersonSelects(people);
+  assert.equal(carrierOf(first.people).attr('value'), ''); // nobody is chosen for the person
+  assert.equal(carrierOf(first.options).attr('value'), 'a'); // as in a native select
+  assert.equal(carrierOf(first.placeholder).attr('value'), '');
+  assert.match(first.placeholder, /select-placeholder">Someone/);
+  assert.equal((first.placeholder.match(/role="option"/g) || []).length, 2);
+  const chosen = renderPersonSelects(people, 'b');
+  for (const html of [chosen.people, chosen.options]) {
+    assert.equal(carrierOf(html).attr('value'), 'b');
+    assert.match(html, /<button[^>]*>.*?class="avatar".*?bia.*?<\/button>/);
+    assert.doesNotMatch(html, /<select|<option/);
+  }
 });
 
 test('consumption adds up by person or spool, apart from what was not charged', () => {
-  const { describeCharges, groupCharges, renderSpoolUsage } = componentModule.exports;
+  const { describeCharges, groupCharges, renderSpoolUsage, sortConsumption } = componentModule.exports;
   const row = (job, spool, consumer, owner, mg, cents, more) => ({
     job, spool, consumer, consumerName: consumer, owner, ownerName: owner, mg, cents, created: 1, partner: true, print: { title: job, own: consumer === 'ana', listed: true }, ...more,
   });
@@ -1547,6 +1732,10 @@ test('consumption adds up by person or spool, apart from what was not charged', 
   const brief = (by) => groupCharges(describeCharges(usage, []), by).map((g) => [g.key, g.prints, g.mg, g.own, g.cents, g.charge, g.free, g.allFree]);
   assert.deepEqual(brief('consumer'), [['ana', 2, 45000, 10000, 400, 300, 1, false], ['diego', 1, 40000, 0, 0, 0, 1, true]]);
   assert.deepEqual(brief('spool'), [['3', 2, 80000, 10000, 400, 300, 1, false], ['4', 1, 5000, 0, 0, 0, 1, true]]);
+  const ordered = (by, desc) =>
+    sortConsumption(groupCharges(describeCharges(usage, []), 'consumer'), 'consumer', { by, desc }).map((g) => g.key);
+  assert.deepEqual(ordered('name', true), ['diego', 'ana']);
+  assert.deepEqual(ordered('cost', false), ['diego', 'ana']);
   const all = signedIn('admin', () => renderSpoolUsage({ usage, rolls: [], listed: () => true }));
   const summary = all.slice(all.indexOf('summary-table'), all.indexOf('charges-table'));
   assert.match(summary, /aria-expanded="false" aria-label="Spools used by ana\. 10 g came from people’s own filament and 35 g from filament other people paid for\.".*1 not charged.*#statement\/general\/ana">View statement<.*diego.*No charge.*Total.*>3<.*85 g/);
@@ -1677,9 +1866,9 @@ test('an icon tells models from print files, in the list and the details', () =>
   const { renderLibraryRow, renderFileDetails } = componentModule.exports;
   for (const [kind, label, other] of [['model', 'Model', 'Print file'], ['print', 'Print file', 'Model']]) {
     const row = signedIn('operator', () => renderLibraryRow({ kind }));
-    assert.match(row, new RegExp(`role="img" title="${label}"[\\s\\S]*class="lib-name"`));
-    assert.ok(!row.includes(`title="${other}"`));
-    assert.ok(signedIn('operator', () => renderFileDetails({ id: 'a', name: 'a', addedAt: 1, kind })).includes(`title="${label}"`));
+    assert.match(row, new RegExp(`role="img" aria-label="${label}"[\\s\\S]*class="lib-name"`));
+    assert.ok(!row.includes(`aria-label="${other}"`));
+    assert.ok(signedIn('operator', () => renderFileDetails({ id: 'a', name: 'a', addedAt: 1, kind })).includes(`aria-label="${label}"`));
   }
 });
 
@@ -1738,7 +1927,7 @@ test('the status bar shows the checkout, running prints and the slicer', () => {
     uploads: [{ id: 1, name: 'big.stl', percent: 40 }],
   });
   for (const text of [/href="#queue">.*?3 in the queue/, /href="#requests\/pending">.*?2 to review/, /href="#maintenance" class="warn">.*?1 maintenance overdue/,
-    /href="#settings\/storage" class="warn">.*?Disk: 5\.0 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
+    /href="#settings\/storage" class="warn">.*?Disk: 5 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
     assert.match(full, text);
 });
 
@@ -1770,4 +1959,98 @@ test('the file browser lists the open folder and searches those inside', () => {
   assert.deepEqual(names(sorted(undated, { by: 'date', desc: true })), ['c', 'b', 'a']);
   assert.deepEqual(names(sorted(undated, { by: 'name', desc: false })), ['a', 'b', 'c']);
   assert.deepEqual(crumbsOf('a/b', 'Top').map((crumb) => crumb.path), ['', 'a', 'a/b']);
+});
+
+test('table columns sort text, numbers and dates, with no value always last', () => {
+  const { compareValues, nextSort } = componentModule.exports;
+  const sort = (values, desc) => [...values].sort((a, b) => compareValues(a, b, desc, 'en'));
+  assert.deepEqual(sort(['b10', '', 'B9', null, 'a'], false), ['a', 'B9', 'b10', '', null]);
+  assert.deepEqual(sort(['b10', '', 'B9', null, 'a'], true), ['b10', 'B9', 'a', '', null]);
+  assert.deepEqual(sort([3, NaN, 0, 12], false), [0, 3, 12, NaN]);
+  assert.deepEqual(sort([3, undefined, 0, 12], true), [12, 3, 0, undefined]);
+  const old = new Date(2025, 0, 1), recent = new Date(2026, 0, 1), broken = new Date('x');
+  assert.deepEqual(sort([recent, broken, old], false), [old, recent, broken]);
+  assert.deepEqual(sort([old, broken, recent], true), [recent, old, broken]);
+  assert.deepEqual(nextSort({ by: 'name', desc: false }, 'name'), { by: 'name', desc: true });
+  assert.deepEqual(nextSort({ by: 'name', desc: true }, 'size'), { by: 'size', desc: false });
+  assert.deepEqual(nextSort({ by: 'name', desc: true }, 'date', true), { by: 'date', desc: true });
+});
+
+test('row actions keep delete last in the menu and offer each action once per width', () => {
+  const { renderRowActions } = componentModule.exports;
+  const icon = 'path';
+  const html = renderRowActions({
+    label: 'More actions',
+    main: { label: 'Print' },
+    secondary: [{ label: 'Delete', icon, danger: true }, { label: 'Share', icon }, { label: 'Copy', icon }, { label: 'Pin', icon }],
+    more: [{ label: 'Rename' }, false],
+  });
+  const [visible, menu] = html.split('class="row-menu"');
+  assert.match(visible, />Print</);
+  assert.match(visible, /aria-label="Share"[\s\S]*aria-label="Copy"/);
+  assert.doesNotMatch(visible, /Delete|Pin|Rename/);
+  assert.deepEqual([...menu.matchAll(/>([A-Za-z]+)<\/button>/g)].map((match) => match[1]), ['Share', 'Copy', 'Pin', 'Rename', 'Delete']);
+  assert.equal((menu.match(/class="action-collapsed"/g) || []).length, 2);
+  assert.match(menu, /class="danger">Delete</);
+  const tight = renderRowActions({ label: 'More actions', tight: true, secondary: [{ label: 'Share', icon }] });
+  assert.doesNotMatch(tight, /action-secondary|action-collapsed/);
+  assert.match(renderRowActions({ label: 'More actions', main: { label: 'Print' } }), /class="action-more narrow-only"><\/span>/);
+});
+
+test('a field ties its control to the help and the error', () => {
+  const { renderField } = componentModule.exports;
+  const html = renderField({ label: 'Name', help: 'Shown in lists', error: 'Fill in this field', explanation: 'Long' });
+  const described = html.match(/<input id="([^"]+)" aria-describedby="([^"]+)" aria-invalid="true" name="sample"/);
+  assert.ok(described);
+  assert.ok(html.includes(`<label for="${described[1]}">Name</label>`));
+  for (const id of described[2].split(' ')) assert.ok(html.includes(`<p id="${id}"`));
+  assert.ok(html.indexOf('<input') < html.indexOf('hub-field-help') && html.indexOf('hub-field-help') < html.indexOf('hub-field-error'));
+  assert.match(html, /aria-label="More about Name"/);
+});
+
+test('a form without browser bubbles says what is wrong and focuses the first field', async () => {
+  const { checkFields, testI18n } = componentModule.exports;
+  await testI18n.changeLanguage('en');
+  const focused = [];
+  const control = (name, validity) => ({ willValidate: true, validity: { valid: !Object.keys(validity).length, ...validity }, minLength: 8, focus: () => focused.push(name) });
+  const controls = { name: control('name', {}), password: control('password', { tooShort: true }), owner: control('owner', { valueMissing: true }) };
+  const form = { elements: { namedItem: (name) => controls[name] || null } };
+  assert.deepEqual(checkFields(form, ['name', 'password', 'owner', 'gone'], { owner: 'Choose who was paid' }), {
+    password: 'Use at least 8 characters',
+    owner: 'Choose who was paid',
+  });
+  assert.deepEqual(focused, ['password']);
+});
+
+test('file sizes use the decimal separator of the language', async () => {
+  const { fileSize, testI18n } = componentModule.exports;
+  assert.equal(fileSize(3040870), '2.9 MB');
+  await testI18n.changeLanguage('pt-BR');
+  try {
+    assert.equal(fileSize(3040870), '2,9 MB');
+    assert.equal(fileSize(450637070336), '419,7 GB');
+    assert.equal(fileSize(119537664), '114 MB');
+  } finally {
+    await testI18n.changeLanguage('en');
+  }
+});
+
+test('a print time leaves out seconds that say nothing', () => {
+  const { shortTime } = componentModule.exports;
+  assert.equal(shortTime('2h 5m 0s'), '2h 5m');
+  assert.equal(shortTime('45m 12s'), '45m 12s');
+  assert.equal(shortTime('10m 10s'), '10m 10s');
+  assert.equal(shortTime('0s'), '0s');
+  assert.equal(shortTime(null), undefined);
+});
+
+test('a long list of devices shows the last five used until asked for the rest', () => {
+  const { renderSessions } = componentModule.exports;
+  const session = (n) => ({ id: `s${n}`, userAgent: `Agent${n}`, ip: `10.0.0.${n}`, createdAt: n, lastSeen: n, current: n === 7 });
+  const html = renderSessions([1, 2, 3, 4, 5, 6, 7].map(session));
+  assert.match(html, /10\.0\.0\.7/);
+  assert.match(html, /10\.0\.0\.3/);
+  assert.doesNotMatch(html, /10\.0\.0\.2/);
+  assert.match(html, /aria-expanded="false"[^>]*>Show all \(7\)/);
+  assert.doesNotMatch(renderSessions([1, 2].map(session)), /Show all/);
 });

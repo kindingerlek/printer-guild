@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { DateTime } from '../components/DateTime';
 
 export type ActivityEvent = {
   at: number;
@@ -86,10 +87,10 @@ export function ActivityList({ events }: { events: ActivityEvent[] }) {
             {[
               event.by || (event.action === 'printed' ? '' : i18n.t('Former member')),
               event.outcome && i18n.t(outcomes[event.outcome] || event.outcome),
-              new Date(event.at).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),
             ]
               .filter(Boolean)
-              .join(' · ')}
+              .map((text) => `${text} · `)}
+            <DateTime value={event.at} focusable />
           </p>
         </li>
       ))}

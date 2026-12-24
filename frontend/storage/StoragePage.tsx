@@ -4,6 +4,11 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { SpaceLine, spaceText } from '../library/Space';
 import type { Space } from '../library/Space';
+import { bytes } from '../library/types';
+import { formatNumber } from '../number';
+import { SortHeader, compareValues } from '../components/SortHeader';
+import type { Sort } from '../components/SortHeader';
+import { useStored } from '../components/useStored';
 
 interface Storage {
   printFiles: { count: number; bytes: number };
@@ -17,12 +22,85 @@ interface Storage {
   library?: Space;
   users?: ({ id: string; username: string | null; count: number; bytes: number } & Space)[];
 }
-const bytes = (n: number) =>
-  n >= 1073741824
-    ? `${(n / 1073741824).toFixed(1)} GB`
-    : n >= 1048576
-      ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`
-      : `${Math.max(1, Math.round(n / 1024))} KB`;
+type StorageRow = { name: string; href?: string; count: number | null; size: number };
+type KindColumn = 'name' | 'count' | 'size';
+type UserColumn = KindColumn | 'quota';
+type StorageUser = NonNullable<Storage['users']>[number];
+
+const isSort =
+  <K extends string>(columns: readonly K[]) =>
+  (value: Sort<K>) =>
+    columns.includes(value.by) && typeof value.desc === 'boolean';
+const kindColumns = ['name', 'count', 'size'] as const;
+const kindSort = isSort<KindColumn>(kindColumns),
+  userSort = isSort<UserColumn>([...kindColumns, 'quota']);
+
+function KindsTable({ rows, total }: { rows: StorageRow[]; total: number }) {
+  const [sort, setSort] = useStored<Sort<KindColumn>>('storage-sort', { by: 'size', desc: true }, kindSort);
+  const value = (row: StorageRow) => (sort.by === 'name' ? i18n.t(row.name) : row[sort.by]);
+  const sorted = [...rows].sort((a, b) => compareValues(value(a), value(b), sort.desc));
+  return (
+    <div className="table-wrap">
+      <table className="table storage-table">
+        <thead>
+          <tr>
+            <SortHeader by="name" label={i18n.t('What')} sort={sort} setSort={setSort} />
+            <SortHeader by="count" label={i18n.t('Items')} sort={sort} setSort={setSort} numeric startsDesc />
+            <SortHeader by="size" label={i18n.t('Size on disk')} sort={sort} setSort={setSort} numeric startsDesc />
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((row) => (
+            <tr key={row.name}>
+              <td>{row.href ? <a href={row.href}>{i18n.t(row.name)}</a> : i18n.t(row.name)}</td>
+              <td className="num">{formatNumber(row.count)}</td>
+              <td className="num nowrap">{bytes(row.size)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={2}>{i18n.t('Total')}</td>
+            <td className="num nowrap strong">{bytes(total)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function UsersTable({ users }: { users: StorageUser[] }) {
+  const [sort, setSort] = useStored<Sort<UserColumn>>('storage-users-sort', { by: 'size', desc: true }, userSort);
+  const value = (user: StorageUser) =>
+    ({ name: user.username, count: user.count, size: user.bytes, quota: user.quota })[sort.by];
+  const sorted = [...users].sort((a, b) => compareValues(value(a), value(b), sort.desc));
+  return (
+    <div className="table-wrap">
+      <table className="table storage-table storage-users">
+        <thead>
+          <tr>
+            <SortHeader by="name" label={i18n.t('Library by user')} sort={sort} setSort={setSort} />
+            <SortHeader by="count" label={i18n.t('Items')} sort={sort} setSort={setSort} numeric startsDesc />
+            <SortHeader by="size" label={i18n.t('Size on disk')} sort={sort} setSort={setSort} numeric startsDesc />
+            <SortHeader by="quota" label={i18n.t('Library limit')} sort={sort} setSort={setSort} startsDesc />
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((user) => (
+            <tr key={user.id}>
+              <td>{user.username ? <Person name={user.username} id={user.id} /> : i18n.t('No owner')}</td>
+              <td className="num" data-label={i18n.t('Items')}>
+                {formatNumber(user.count)}
+              </td>
+              <td className="num nowrap">{bytes(user.bytes)}</td>
+              <td>{user.quota === null ? '—' : spaceText(user)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function StoragePage() {
   const [storage, setStorage] = useState<Storage | null>(null),
@@ -43,7 +121,7 @@ export function StoragePage() {
   const disk = storage?.disk,
     used = disk ? Math.max(0, disk.size - disk.free) : 0,
     other = storage ? Math.max(0, used - storage.total) : 0;
-  const rows = storage
+  const rows: StorageRow[] = storage
     ? [
         { name: 'Print files', href: '#library', count: storage.printFiles.count, size: storage.printFiles.bytes },
         { name: 'Models', href: '#library', count: storage.models.count, size: storage.models.bytes },
@@ -55,18 +133,17 @@ export function StoragePage() {
           size: storage.maintenance?.bytes ?? 0,
         },
         { name: 'Everything else (settings, job log)', count: null, size: storage.other.bytes },
-        { name: 'Total', count: null, size: storage.total },
       ]
     : [];
   return (
-    <>
+    <div className="page-sections">
       {error && (
         <p className="err" role="alert">
           {error}
         </p>
       )}
       {disk && storage && (
-        <div>
+        <div className="disk-summary">
           <div className="tiles tiles-strip disk-tiles">
             {[
               [i18n.t('In use'), used],
@@ -89,16 +166,8 @@ export function StoragePage() {
               free: bytes(disk.free),
             })}
           >
-            <span
-              className="disk-hub"
-              style={{ width: `${(storage.total / disk.size) * 100}%` }}
-              title={`Printer Hub: ${bytes(storage.total)}`}
-            />
-            <span
-              className="disk-other"
-              style={{ width: `${(other / disk.size) * 100}%` }}
-              title={i18n.t('Everything else on this disk: {{size}}', { size: bytes(other) })}
-            />
+            <span className="disk-hub" style={{ width: `${(storage.total / disk.size) * 100}%` }} />
+            <span className="disk-other" style={{ width: `${(other / disk.size) * 100}%` }} />
           </div>
           <ul className="disk-legend">
             <li>
@@ -116,54 +185,13 @@ export function StoragePage() {
           </ul>
         </div>
       )}
-      <div className="table-wrap">
-        <table className="table storage-table">
-          <thead>
-            <tr>
-              <th>{i18n.t('What')}</th>
-              <th className="num">{i18n.t('Items')}</th>
-              <th className="num">{i18n.t('Size on disk')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.name}>
-                <td>{row.href ? <a href={row.href}>{i18n.t(row.name)}</a> : i18n.t(row.name)}</td>
-                <td className="num">{row.count?.toLocaleString()}</td>
-                <td className={`num nowrap${row.name === 'Total' ? ' strong' : ''}`}>{bytes(row.size)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {!storage && !error && <p role="status">{i18n.t('Loading…')}</p>}
+      {storage && <KindsTable rows={rows} total={storage.total} />}
       {storage?.library && <SpaceLine space={storage.library} />}
-      {!!storage?.users?.length && (
-        <div className="table-wrap">
-          <table className="table storage-table">
-            <thead>
-              <tr>
-                <th>{i18n.t('Library by user')}</th>
-                <th className="num">{i18n.t('Items')}</th>
-                <th className="num">{i18n.t('Size on disk')}</th>
-                <th>{i18n.t('Library limit')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {storage.users.map((user) => (
-                <tr key={user.id}>
-                  <td>{user.username ? <Person name={user.username} id={user.id} /> : i18n.t('No owner')}</td>
-                  <td className="num">{user.count.toLocaleString()}</td>
-                  <td className="num nowrap">{bytes(user.bytes)}</td>
-                  <td>{user.quota === null ? '—' : spaceText(user)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {!!storage?.users?.length && <UsersTable users={storage.users} />}
       <p className="dlg-hint">
         {i18n.t("Measured on the disk that holds the hub's data. In Docker, that's the disk behind its volume.")}
       </p>
-    </>
+    </div>
   );
 }

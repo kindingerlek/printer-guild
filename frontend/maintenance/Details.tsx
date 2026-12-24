@@ -4,24 +4,57 @@ import type { ReactNode } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { formatMoney } from '../currency';
+import { Badge } from '../components/Badge';
+import type { BadgeTone } from '../components/Badge';
+import { DateTime } from '../components/DateTime';
+import { checkFields } from '../components/Field';
+import { IconButton } from '../components/Tooltip';
+import { formatDate } from '../dates';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
+import { askDiscard } from '../components/leaveGuard';
+import { useEditGuard } from './editGuard';
 import { useInlineFields } from '../spools/useInlineFields';
-import { CostFields, costsBody, costsOf, wrongCosts } from './CostFields';
+import { CostFields, costNames, costsBody, costsOf } from './CostFields';
 import type { Costs } from './CostFields';
 import { ACCEPT, uploadFile } from './RecordDialog';
 import { reminderLabel } from './PlanDialog';
-import { describeSchedule, dueText, formatDay, formatHours, parseHours, statusLabels } from './model';
+import { describeSchedule, formatHours, leftText, parseHours, recordStatus, statusLabels } from './model';
 import type { MaintenanceRecord, Plan } from './model';
 
-export function StatusPill({ status }: { status: string }) {
+const tones: Record<string, BadgeTone> = {
+  overdue: 'danger',
+  today: 'warn',
+  upcoming: 'info',
+  done: 'ok',
+};
+export function StatusBadge({ status }: { status: string }) {
+  return <Badge tone={tones[status]}>{i18n.t(statusLabels[status])}</Badge>;
+}
+
+export function Due({
+  dueDate,
+  dueHours,
+  focusable,
+}: {
+  dueDate: string | null;
+  dueHours: number | null;
+  focusable?: boolean;
+}) {
   return (
-    <span className="pill maintenance-status" data-m={status}>
-      {i18n.t(statusLabels[status])}
-    </span>
+    <>
+      {dueDate && <DateTime value={dueDate} focusable={focusable} />}
+      {dueDate && dueHours != null && ` ${i18n.t('or')} `}
+      {dueHours != null && formatHours(dueHours)}
+    </>
   );
 }
-export const recordStatus = (r: MaintenanceRecord) => (r.voidedAt ? 'voided' : r.status);
+// A date within a week already reads as "in 3 days", so only further ones say how long.
+export const timeLeft = (plan: Pick<Plan, 'daysLeft' | 'hoursLeft'>) =>
+  leftText({
+    daysLeft: plan.daysLeft != null && Math.abs(plan.daysLeft) > 7 ? plan.daysLeft : null,
+    hoursLeft: plan.hoursLeft,
+  });
 
 function Fields({ rows }: { rows: [string, ReactNode][] }) {
   return (
@@ -74,7 +107,13 @@ export function PlanDetails({
       )}
       <Fields
         rows={[
-          ['Due', dueText(plan)],
+          [
+            'Due',
+            <>
+              <Due dueDate={plan.dueDate} dueHours={plan.dueHours} focusable />
+              {timeLeft(plan) && ` · ${timeLeft(plan)}`}
+            </>,
+          ],
           ['Missed cycles', plan.missed || null],
           ['Schedule', describeSchedule(plan)],
           [
@@ -101,7 +140,10 @@ export function PlanDetails({
       <ul className="maintenance-history">
         {history.map((r) => (
           <li key={r.id}>
-            <a href={`#maintenance/record/${r.id}`}>{formatDay(r.doneOn)}</a> <StatusPill status={recordStatus(r)} />
+            <a href={`#maintenance/record/${r.id}`}>
+              <DateTime value={r.doneOn} />
+            </a>{' '}
+            <StatusBadge status={recordStatus(r)} />
             <span>{r.actor}</span>
             {!!r.totalCents && <strong>{formatMoney(r.totalCents)}</strong>}
           </li>
@@ -125,6 +167,7 @@ export function RecordDetails({
   // The author's time to correct it can run out with the page open; the server decides.
   const canChange = record.canChange;
   const [costs, setCosts] = useState<Costs>();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (work: () => Promise<void>) => {
@@ -140,6 +183,16 @@ export function RecordDetails({
   };
   const patch = async (body: object) =>
     changed(await api<MaintenanceRecord>(`/api/maintenance/records/${record.id}`, 'PATCH', body));
+  // What is typed, without the row keys, which differ each time the editor opens.
+  const answers = (value: Costs) =>
+    JSON.stringify([value.extra, value.rows.map(({ name, quantity, price }) => [name, quantity, price])]);
+  const costsChanged = () => !!costs && answers(costs) !== answers(costsOf(record));
+  const closeCosts = () => setCosts(undefined);
+  async function cancelCosts() {
+    if (busy || (costsChanged() && !(await askDiscard()))) return;
+    closeCosts();
+  }
+  useEditGuard(!!costs, { busy: () => busy, changed: costsChanged, discard: closeCosts });
   const { editable } = useInlineFields(
     { title: record.title, doneOn: record.doneOn, hours: String(record.hours ?? ''), notes: record.notes },
     (key, value) => patch({ [key]: key === 'hours' ? parseHours(value) : value })
@@ -151,7 +204,10 @@ export function RecordDetails({
         type="button"
         className="filament-value"
         aria-label={`${i18n.t('Edit')} · ${i18n.t('Costs')} · ${label}`}
-        onClick={() => setCosts(costsOf(record))}
+        onClick={() => {
+          setFieldErrors({});
+          setCosts(costsOf(record));
+        }}
       >
         {label}
       </button>
@@ -159,7 +215,10 @@ export function RecordDetails({
       <span>{label}</span>
     );
   const doneLabel = record.status === 'done' ? 'Done on' : 'Skipped on';
-  const planned = record.dueDate || record.dueHours != null ? dueText(record) : null;
+  const planned =
+    record.dueDate || record.dueHours != null ? (
+      <Due dueDate={record.dueDate} dueHours={record.dueHours} focusable />
+    ) : null;
   return (
     <div className="finance-receipt">
       {error && (
@@ -173,7 +232,7 @@ export function RecordDetails({
             'Title',
             field('title', 'Title', record.title, 'text', { required: true, maxLength: 120, pattern: '.*\\S.*' }),
           ],
-          [doneLabel, field('doneOn', doneLabel, formatDay(record.doneOn), 'date', { required: true, max: today })],
+          [doneLabel, field('doneOn', doneLabel, formatDate(record.doneOn), 'date', { required: true, max: today })],
           ['Was due', planned],
           ['Missed cycles', record.missed || null],
           [
@@ -187,14 +246,14 @@ export function RecordDetails({
           [
             'Recorded by',
             <>
-              {record.actor} · {new Date(record.createdAt).toLocaleString(i18n.language)}
+              {record.actor} · <DateTime value={record.createdAt} focusable />
             </>,
           ],
           [
             'Undone by',
             record.voidedAt && (
               <>
-                {record.voidedBy} · {new Date(record.voidedAt).toLocaleString(i18n.language)} · {record.voidReason}
+                {record.voidedBy} · <DateTime value={record.voidedAt} focusable /> · {record.voidReason}
               </>
             ),
           ],
@@ -207,22 +266,28 @@ export function RecordDetails({
         <>
           <h4>{i18n.t('Costs')}</h4>
           <form
-            className="form maintenance-costs"
+            className="form maintenance-form maintenance-costs"
+            noValidate
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !busy) setCosts(undefined);
+              if (e.key !== 'Escape' || e.defaultPrevented) return;
+              // Or the same key press would dismiss the question it opens.
+              e.preventDefault();
+              if (!e.repeat) void cancelCosts();
             }}
             onSubmit={(e) => {
               e.preventDefault();
-              if (wrongCosts(costs)) return setError(i18n.t('Check the amounts'));
+              const errors = checkFields(e.currentTarget, costNames(costs));
+              setFieldErrors(errors);
+              if (Object.keys(errors).length) return;
               void run(async () => {
                 await patch(costsBody(costs));
                 setCosts(undefined);
               });
             }}
           >
-            <CostFields costs={costs} change={setCosts} />
+            <CostFields costs={costs} change={setCosts} errors={fieldErrors} />
             <div className="maintenance-actions">
-              <Button size="small" disabled={busy} onClick={() => setCosts(undefined)}>
+              <Button size="small" disabled={busy} onClick={() => void cancelCosts()}>
                 {i18n.t('Cancel')}
               </Button>
               <Button variant="primary" size="small" type="submit" disabled={busy}>
@@ -280,15 +345,14 @@ export function RecordDetails({
                   <span>{f.name}</span>
                 </a>
                 {canChange && (
-                  <Button
-                    size="small"
-                    variant="ghost"
+                  <IconButton
+                    label={i18n.t('Remove {{name}}', { name: f.name })}
                     disabled={busy}
-                    aria-label={i18n.t('Remove {{name}}', { name: f.name })}
                     onClick={async () => {
                       if (
                         !(await askConfirm({
-                          message: i18n.t('Remove {{name}}', { name: f.name }) + '?',
+                          title: i18n.t('Remove {{name}}', { name: f.name }) + '?',
+                          message: i18n.t('The file is deleted for good.'),
                           action: i18n.t('Remove'),
                           danger: true,
                         }))
@@ -300,8 +364,8 @@ export function RecordDetails({
                       });
                     }}
                   >
-                    ✕
-                  </Button>
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </IconButton>
                 )}
               </li>
             ))}

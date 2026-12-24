@@ -1,16 +1,22 @@
-import { PersonSelect } from '../components/PersonSelect';
-import { Person } from '../components/Avatar';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { Person } from '../components/Avatar';
+import { Badge } from '../components/Badge';
+import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
+import { Panel } from '../components/Panel';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
-import { Panel } from '../components/Panel';
 import type { User } from '../types';
+import { noNames, useNames } from './names';
+import type { Names } from './names';
+import { OwnershipTransferDialog } from './OwnershipTransferDialog';
+import type { Asset } from './OwnershipTransferDialog';
+import { FullDate } from './StatementEntries';
 import { money } from './types';
 
-type Party = { id: string; username: string; weight?: string; mg?: number; percent?: number };
-type Asset = { kind: 'printer' | 'spool'; asset: string; label: string; revision: number; owners: Party[] };
-type Mode = 'paid' | 'pending' | 'installments' | 'gift' | 'transfer';
+export type Party = { id: string; username: string; weight?: string; mg?: number; percent?: number };
+export type Mode = 'paid' | 'pending' | 'installments' | 'gift' | 'transfer';
 export type Movement = Omit<Asset, 'owners'> & {
   id: string;
   effective: string;
@@ -32,17 +38,26 @@ type Report = {
   events: Movement[];
   history: { printer: string; revision: number; actor?: string; actorName: string; created: number; owners: Party[] }[];
 };
-type Props = { admin: boolean; canPay: boolean; users: User[]; revision: number; reload: () => void };
-const modeNames: Record<Mode, string> = {
+type Printer = { id: string; name: string; owners: Party[]; revision: number };
+type Props = {
+  admin: boolean;
+  canPay: boolean;
+  users: User[];
+  revision: number;
+  reload: () => void;
+  // The page's main action opens the form.
+  creating: boolean;
+  close: () => void;
+};
+export const modeNames: Record<Mode, string> = {
   pending: 'Sale · unpaid',
   paid: 'Sale · paid in full',
   installments: 'Sale · monthly installments',
   gift: 'Donation',
   transfer: 'Free transfer',
 };
-const keyOf = (a: Asset) => a.kind + ':' + a.asset;
-const percent = (value: number) => Number(value.toFixed(5)) + '%';
-function shares(owners: Party[]) {
+export const percent = (value: number) => formatNumber(value, 5) + '%';
+export function shares(owners: Party[]) {
   const sum = owners.reduce((acc, p) => acc + Number(p.weight || 0), 0);
   return owners.map((p, i) => (
     <span key={p.id}>
@@ -52,234 +67,10 @@ function shares(owners: Party[]) {
     </span>
   ));
 }
-function TransferForm({
-  assets,
-  users,
-  today,
-  onSave,
-  busy,
-  canPay,
-}: {
-  assets: Asset[];
-  users: User[];
-  today: string;
-  onSave: (data: object) => void;
-  busy: boolean;
-  canPay: boolean;
-}) {
-  const [selection, setSelection] = useState('');
-  const [seller, setSeller] = useState('');
-  const [buyer, setBuyer] = useState('');
-  const [quantity, setQuantity] = useState('');
-  const [mode, setMode] = useState<Mode>('pending');
-  const [date, setDate] = useState(today);
-  const [price, setPrice] = useState('');
-  const [count, setCount] = useState('2');
-  const [due, setDue] = useState('');
-  const chosen = assets.find((a) => keyOf(a) === selection);
-  const source = chosen?.owners.find((o) => o.id === seller);
-  const spool = chosen?.kind === 'spool';
-  const free = mode === 'gift' || mode === 'transfer';
-  const total = chosen?.owners.reduce((sum, o) => sum + Number(o.weight), 0) || 0;
-  const moved = (Number(quantity) * Number(source?.weight)) / total;
-  const dest = chosen?.owners.find((o) => o.id === buyer);
-  const amount = free ? 0 : Math.round(Number(price) * 100);
-  const n = mode === 'installments' ? Number(count) : 1;
-  const request = useRef<{ key: string; id: string } | null>(null);
-  return (
-    <details className="asset-transfer-form">
-      <summary className="btn primary">{i18n.t('New ownership transfer')}</summary>
-      <form
-        className="form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!chosen || !source || busy) return;
-          const data = {
-            action: 'transfer',
-            kind: chosen.kind,
-            asset: chosen.asset,
-            revision: chosen.revision,
-            seller,
-            buyer,
-            quantity: Math.round(Number(quantity) * (spool ? 1000 : 100)),
-            effective: date,
-            mode,
-            cents: amount,
-            count: n,
-            firstDue: mode === 'installments' ? due : date,
-          };
-          const key = JSON.stringify(data);
-          if (request.current?.key !== key)
-            request.current = {
-              key,
-              id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join(
-                ''
-              ),
-            };
-          onSave({ ...data, id: request.current.id });
-        }}
-      >
-        <label className="asset-field-wide">
-          {i18n.t('Asset')}
-          <select
-            required
-            value={selection}
-            onChange={(e) => {
-              setSelection(e.target.value);
-              setSeller('');
-              setBuyer('');
-              setQuantity('');
-            }}
-          >
-            <option value="">—</option>
-            {assets.map((a) => (
-              <option key={keyOf(a)} value={keyOf(a)}>
-                {a.kind === 'printer' ? i18n.t('Printer') : i18n.t('Spool')} · {a.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {chosen && (
-          <>
-            <p className="finance-caption asset-owners asset-field-wide">{shares(chosen.owners)}</p>
-            <div className="form-row">
-              <label>
-                {i18n.t('Current owner')}
-                <PersonSelect
-                  required
-                  value={seller}
-                  onChange={(e) => {
-                    setSeller(e.target.value);
-                    setBuyer('');
-                    setQuantity(spool ? '' : '100');
-                  }}
-                >
-                  <option value="">—</option>
-                  {chosen.owners.map((o) => (
-                    <option data-person-name={o.username} data-person-id={o.id} key={o.id} value={o.id}>
-                      {o.username}
-                    </option>
-                  ))}
-                </PersonSelect>
-              </label>
-              <label>
-                {i18n.t('New owner')}
-                <PersonSelect required value={buyer} onChange={(e) => setBuyer(e.target.value)}>
-                  <option value="">—</option>
-                  {users
-                    .filter((u) => u.id !== seller)
-                    .map((u) => (
-                      <option data-person-name={u.username} data-person-id={u.id} key={u.id} value={u.id}>
-                        {u.username}
-                      </option>
-                    ))}
-                </PersonSelect>
-              </label>
-            </div>
-            {source && (
-              <>
-                <label className="asset-field-wide">
-                  {spool
-                    ? i18n.t('Reserve to transfer (g)')
-                    : i18n.t('Percentage of the current owner’s stake (100 = entire stake)')}
-                  <input
-                    type="number"
-                    required
-                    min={spool ? 0.001 : 0.01}
-                    max={spool ? Number(source.mg) / 1000 : 100}
-                    step={spool ? 0.001 : 0.01}
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                  />
-                </label>
-                {buyer && Number(quantity) > 0 && (
-                  <p className="asset-preview asset-field-wide">
-                    {i18n.t('After transfer')} · <strong>{source.username}</strong>{' '}
-                    {spool
-                      ? (Number(source.mg) - Math.round(Number(quantity) * 1000)) / 1000 + ' g'
-                      : percent((100 * Number(source.weight)) / total - moved)}{' '}
-                    → <strong>{users.find((u) => u.id === buyer)?.username}</strong>{' '}
-                    {spool
-                      ? ((dest?.mg || 0) + Math.round(Number(quantity) * 1000)) / 1000 + ' g'
-                      : percent((100 * Number(dest?.weight || 0)) / total + moved)}
-                  </p>
-                )}
-              </>
-            )}
-            <div className="form-row">
-              <label>
-                {i18n.t('Effective date')}
-                <input type="date" required max={today} value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
-              <label>
-                {i18n.t('Transfer terms')}
-                <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                  {(Object.keys(modeNames) as Mode[])
-                    .filter((m) => canPay || m !== 'paid')
-                    .map((m) => (
-                      <option key={m} value={m}>
-                        {i18n.t(modeNames[m])}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-            {!free && (
-              <label className="asset-field-wide">
-                {i18n.t('Agreed price')} ({money(0)})
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  required
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </label>
-            )}
-            {mode === 'installments' && (
-              <>
-                <div className="form-row">
-                  <label>
-                    {i18n.t('Installments')}
-                    <input
-                      type="number"
-                      min="2"
-                      max={Math.min(120, amount || 120)}
-                      required
-                      value={count}
-                      onChange={(e) => setCount(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {i18n.t('First due date')}
-                    <input type="date" min={date} required value={due} onChange={(e) => setDue(e.target.value)} />
-                  </label>
-                </div>
-                {n >= 2 && amount >= n && (
-                  <p className="finance-caption asset-preview asset-field-wide">
-                    {n - (amount % n)} × {money(Math.floor(amount / n))}
-                    {amount % n > 0 ? ' + ' + (amount % n) + ' × ' + money(Math.floor(amount / n) + 1) : ''}
-                  </p>
-                )}
-              </>
-            )}
-            <div className="asset-transfer-actions asset-field-wide">
-              <p className="finance-caption">{i18n.t('Ownership changes when saved. Prior entries stay unchanged.')}</p>
-              <button className="btn primary" disabled={busy || !source || !buyer}>
-                {i18n.t('Confirm ownership transfer')}
-              </button>
-            </div>
-          </>
-        )}
-      </form>
-    </details>
-  );
-}
-
-export function AssetTransfers({ admin, canPay, users, revision, reload }: Props) {
+export function AssetTransfers({ admin, canPay, users, revision, reload, creating, close }: Props) {
   const [report, setReport] = useState<Report>();
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [printerNames, setPrinterNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -287,19 +78,18 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
     async function load() {
       const data = await api<Report>('/api/asset-transfers');
       const list: Asset[] = [];
+      const printers =
+        admin || data.history.length ? (await api<{ assets: Printer[] }>('/api/printer-assets')).assets : [];
       if (admin) {
-        const [printers, spools] = await Promise.all([
-          api<{ assets: { id: string; name: string; owners: Party[]; revision: number }[] }>('/api/printer-assets'),
-          api<{ reserves: { spool: number; owner: string; ownerName: string; remaining: number }[] }>(
-            '/api/spool-accounts'
-          ),
-        ]);
-        for (const p of printers.assets)
+        const spools = await api<{
+          reserves: { spool: number; owner: string; ownerName: string; remaining: number }[];
+        }>('/api/spool-accounts');
+        for (const p of printers)
           if (p.owners.length)
             list.push({
               kind: 'printer',
               asset: p.id,
-              label: p.name + ' · ' + p.id,
+              label: p.name,
               revision: p.revision,
               owners: p.owners,
             });
@@ -321,6 +111,7 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
       }
       if (active) {
         setReport(data);
+        setPrinterNames(Object.fromEntries(printers.map((p) => [p.id, p.name])));
         setAssets(list.filter((a) => a.owners.length));
         setBusy(false);
       }
@@ -335,14 +126,20 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
       active = false;
     };
   }, [admin, revision]);
+  const names = useNames({
+    spools: [...(report?.events || []), ...assets].some((item) => item.kind === 'spool'),
+  });
   async function save(data: object) {
+    await api('/api/asset-transfers', 'POST', data);
+    setMessage(i18n.t('Entry recorded'));
+    reload();
+  }
+  async function pay(id: string, number: number) {
     if (busy) return;
     setBusy(true);
     setMessage('');
     try {
-      await api('/api/asset-transfers', 'POST', data);
-      setMessage(i18n.t('Entry recorded'));
-      reload();
+      await save({ action: 'pay', id, number });
     } catch (e) {
       setBusy(false);
       setMessage((e as Error).message);
@@ -357,33 +154,34 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
         )}
       </p>
       {message && <p role="status">{message}</p>}
-      {report &&
-        admin &&
-        (assets.length ? (
-          <TransferForm
-            key={report.events.length}
-            assets={assets}
-            canPay={canPay}
-            users={users}
-            today={report.today}
-            busy={busy}
-            onSave={save}
-          />
-        ) : (
-          <p>{i18n.t('Set printer owners or register a spool first.')}</p>
-        ))}
-      {report && !report.events.length && <p>{i18n.t('No transfers recorded.')}</p>}
-      {report?.events.map((e) => (
-        <TransferDetails key={e.id} movement={e} busy={busy} save={canPay ? save : undefined} />
-      ))}
+      {report && creating && (
+        <OwnershipTransferDialog
+          assets={assets.map((a) => (a.kind === 'spool' ? { ...a, label: names.spool(a.asset) } : a))}
+          canPay={canPay}
+          users={users}
+          today={report.today}
+          close={close}
+          save={save}
+        />
+      )}
+      {report && !report.events.length && <p className="finance-empty">{i18n.t('No transfers recorded.')}</p>}
+      {!!report?.events.length && (
+        <div className="asset-movements">
+          {report.events.map((e) => (
+            <TransferDetails key={e.id} movement={e} names={names} busy={busy} pay={canPay ? pay : undefined} />
+          ))}
+        </div>
+      )}
       {!!report?.history.length && (
         <details className="asset-history">
           <summary>{i18n.t('Printer ownership history')}</summary>
           {report.history.map((h) => (
             <div className="finance-review-row asset-history-row" key={h.printer + ':' + h.revision}>
               <div>
-                {h.printer} · v{h.revision} · {new Date(h.created).toLocaleString(i18n.language)} · {h.actorName}
+                {printerNames[h.printer] || i18n.t('Removed printer')} · v{h.revision} · <FullDate value={h.created} />{' '}
+                · {h.actorName}
                 <p>{shares(h.owners)}</p>
+                {!printerNames[h.printer] && <small className="finance-entry-id">{h.printer}</small>}
               </div>
             </div>
           ))}
@@ -395,13 +193,15 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
 
 export function TransferDetails({
   movement: e,
+  names = noNames,
   busy = false,
-  save,
+  pay,
   embedded = false,
 }: {
   movement: Movement;
+  names?: Names;
   busy?: boolean;
-  save?: (data: object) => void;
+  pay?: (id: string, number: number) => void;
   embedded?: boolean;
 }) {
   return (
@@ -410,7 +210,8 @@ export function TransferDetails({
         <div>
           <h4>{i18n.t(modeNames[e.mode])}</h4>
           <p className="asset-movement-asset">
-            {e.kind === 'printer' ? i18n.t('Printer') : i18n.t('Spool')} {e.label} · {e.effective}
+            {e.kind === 'printer' ? `${i18n.t('Printer')} ${e.label}` : names.spool(e.asset)} ·{' '}
+            <DateTime value={e.effective} />
           </p>
         </div>
         <strong className="asset-movement-amount">{money(e.cents)}</strong>
@@ -426,14 +227,14 @@ export function TransferDetails({
         <span>
           {e.kind === 'printer'
             ? percent(e.quantity / 100) + ' ' + i18n.t('of the previous owner’s stake')
-            : e.quantity / 1000 + ' g'}
+            : formatNumber(e.quantity / 1000) + ' g'}
         </span>
       </p>
       <p className="asset-movement-after">
         {i18n.t('After transfer')} · {shares(e.snapshot)}
       </p>
       <small>
-        {e.actorName} · {new Date(e.created).toLocaleString(i18n.language)}
+        {e.actorName} · <FullDate value={e.created} />
       </small>
       {!!e.installments.length && (
         <details open={embedded}>
@@ -457,29 +258,27 @@ export function TransferDetails({
                 {e.installments.map((i) => (
                   <tr key={i.number} className={i.paidAt ? 'paid' : undefined}>
                     <td>#{i.number}</td>
-                    <td>{i.due}</td>
+                    <td>
+                      <DateTime value={i.due} />
+                    </td>
                     <td className="num">{money(i.cents)}</td>
                     <td>
                       {i.paidAt ? (
                         <>
-                          <span className="asset-status paid">{i18n.t('Paid')}</span>
+                          <Badge tone="ok">{i18n.t('Paid')}</Badge>
                           <small className="finance-entry-id">
-                            {new Date(i.paidAt).toLocaleDateString(i18n.language)} · {i.entry}
+                            <DateTime value={i.paidAt} /> · {i.entry}
                           </small>
                         </>
                       ) : (
-                        <span className="asset-status">{i18n.t('Pending')}</span>
+                        <Badge tone="warn">{i18n.t('Pending')}</Badge>
                       )}
                     </td>
                     <td className="num">
-                      {!i.paidAt && save && (
-                        <button
-                          className="btn small"
-                          disabled={busy}
-                          onClick={() => save({ action: 'pay', id: e.id, number: i.number })}
-                        >
+                      {!i.paidAt && pay && (
+                        <Button size="small" disabled={busy} onClick={() => pay(e.id, i.number)}>
                           {i18n.t('Record payment')}
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>

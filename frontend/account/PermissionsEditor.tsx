@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
 import { askConfirm } from '../components/ConfirmDialog';
+import { DateTime } from '../components/DateTime';
+import { Field } from '../components/Field';
 import { Panel } from '../components/Panel';
+import { Select } from '../components/Select';
 import { CLAIMS, GROUPS, PRESETS, effective, grant, revoke, same } from '../../lib/permissions';
 import type { Claim, ClaimGroup, Claims, Permissions, Scope } from '../../lib/permissions';
 import type { Role, User } from '../types';
@@ -74,35 +79,36 @@ function ClaimRow({
   const hint = `perm-hint-${claim.id}`;
   return (
     <li className="perm-row">
-      <label className="perm-claim">
-        <input
-          type="checkbox"
-          checked={!!value}
-          aria-describedby={hint}
-          onChange={(event) => change(claim.id, event.target.checked ? (claim.scoped ? 'own' : 'all') : null)}
-        />
-        <span>
-          <span className="perm-name">
-            {i18n.t(claim.label)}
-            {claim.physical && <span className="perm-flag physical">{i18n.t('Acts on the printer')}</span>}
-            {claim.sensitive && <span className="perm-flag">{i18n.t('Sensitive')}</span>}
-          </span>
-          <span className="perm-hint" id={hint}>
-            {i18n.t(claim.description)}
-          </span>
-        </span>
-      </label>
+      <Checkbox
+        className="perm-claim"
+        checked={!!value}
+        aria-describedby={hint}
+        onChange={(event) => change(claim.id, event.target.checked ? (claim.scoped ? 'own' : 'all') : null)}
+        label={
+          <>
+            <span className="perm-name">
+              {i18n.t(claim.label)}
+              {claim.physical && <Badge tone="warn">{i18n.t('Acts on the printer')}</Badge>}
+              {claim.sensitive && <Badge tone="danger">{i18n.t('Sensitive')}</Badge>}
+            </span>
+            <span className="perm-hint" id={hint}>
+              {i18n.t(claim.description)}
+            </span>
+          </>
+        }
+      />
       {claim.scoped && (
-        <select
+        <Select
           className="small"
-          aria-label={i18n.t('Reach of {{name}}', { name: i18n.t(claim.label) })}
+          label={i18n.t('Reach of {{name}}', { name: i18n.t(claim.label) })}
           value={value || 'own'}
           disabled={!value}
-          onChange={(event) => change(claim.id, event.target.value as Scope)}
-        >
-          <option value="own">{i18n.t('Own only')}</option>
-          <option value="all">{i18n.t('All')}</option>
-        </select>
+          pick={(scope) => change(claim.id, scope as Scope)}
+          options={[
+            { id: 'own', text: i18n.t('Own only') },
+            { id: 'all', text: i18n.t('All') },
+          ]}
+        />
       )}
     </li>
   );
@@ -144,14 +150,13 @@ export function PermissionGroup({
     <Section title={i18n.t(group.label)} count={`${count}/${group.claims.length}`}>
       <div className="perm-group-head">
         <span className="perm-hint">{group.description && i18n.t(group.description)}</span>
-        <Button
-          size="small"
-          variant="ghost"
-          aria-label={`${i18n.t(full ? 'Remove all' : 'Grant all')} · ${i18n.t(group.label)}`}
-          onClick={() => toggleAll(group, !full)}
-        >
-          {i18n.t(full ? 'Remove all' : 'Grant all')}
-        </Button>
+        <Checkbox
+          label={i18n.t('Grant all')}
+          aria-label={`${i18n.t('Grant all')} · ${i18n.t(group.label)}`}
+          checked={full}
+          indeterminate={!full && count > 0}
+          onChange={() => toggleAll(group, !full)}
+        />
       </div>
       <ul aria-label={i18n.t(group.label)}>
         {group.claims.map((claim) => (
@@ -173,7 +178,7 @@ export function ChangeHistory({ changes, printers }: { changes: Change[]; printe
         {changes.map((entry) => (
           <li key={entry.seq}>
             <strong>{i18n.t(actions[entry.action])}</strong> · {entry.actorName} ·{' '}
-            <time>{new Date(entry.at).toLocaleString(i18n.language)}</time>
+            <DateTime value={entry.at} focusable />
             <span className="perm-hint">
               {entry.action === 'create' && entry.after
                 ? i18n.t(roleLabels[entry.after.role as Role])
@@ -276,27 +281,25 @@ export function PermissionsEditor({
           <Panel.Title>{i18n.t('Permissions')}</Panel.Title>
         </Panel.Header>
         <div className="perm-head">
-          <label>
-            {i18n.t('Base profile')}{' '}
-            <select
+          <Field label={i18n.t('Base profile')}>
+            <Select
               value={role}
               disabled={busy}
-              onChange={(event) => {
-                const next = event.target.value as Role;
+              pick={(value) => {
+                const next = value as Role;
                 setRole(next);
                 setClaims(PRESETS[next].claims);
                 setAllPrinters(true);
                 setNotice(i18n.t('Permissions were reset to this profile. Adjust them below.'));
               }}
-            >
-              {roles.map((value) => (
-                <option key={value} value={value} disabled={value === 'viewer' && user.partner}>
-                  {i18n.t(roleLabels[value])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className={`pill${custom ? '' : ' tag'}`}>{i18n.t(custom ? 'Custom' : 'Same as profile')}</span>
+              options={roles.map((id) => ({
+                id,
+                text: i18n.t(roleLabels[id]),
+                disabled: id === 'viewer' && !!user.partner,
+              }))}
+            />
+          </Field>
+          <Badge>{i18n.t(custom ? 'Custom' : 'Same as profile')}</Badge>
         </div>
       </Panel>
       <Section
@@ -324,18 +327,16 @@ export function PermissionsEditor({
           {!allPrinters && (
             <div className="perm-printer-list">
               {printers.map((printer) => (
-                <label className="check" key={printer.id}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(printer.id)}
-                    onChange={(event) =>
-                      setSelected(
-                        event.target.checked ? [...selected, printer.id] : selected.filter((id) => id !== printer.id)
-                      )
-                    }
-                  />{' '}
-                  {printer.name}
-                </label>
+                <Checkbox
+                  key={printer.id}
+                  label={printer.name}
+                  checked={selected.includes(printer.id)}
+                  onChange={(event) =>
+                    setSelected(
+                      event.target.checked ? [...selected, printer.id] : selected.filter((id) => id !== printer.id)
+                    )
+                  }
+                />
               ))}
               {!selected.length && <p className="perm-hint">{i18n.t('No printer selected: none will be visible.')}</p>}
             </div>

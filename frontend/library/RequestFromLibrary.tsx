@@ -1,8 +1,8 @@
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api, encodeFile } from '../api';
-import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { Field, checkFields } from '../components/Field';
 import { Modal } from '../components/Modal';
 import type { RequestItem } from '../types';
 import type { LibraryItem } from './types';
@@ -17,26 +17,6 @@ export async function requestFile(file: File | null, libraryId: string) {
   return { fileName: file.name, fileBase64: await encodeFile(file) };
 }
 
-export function LibraryPick({ value, change }: { value: string; change: (id: string) => void }) {
-  if (typeof window === 'undefined' || !may('library:view')) return null;
-  const items = window.LibraryBridge?.snapshot().library || [];
-  if (!items.length) return null;
-  return (
-    <label>
-      {i18n.t('Or use a file from the library')}{' '}
-      <select value={value} onChange={(event) => change(event.target.value)}>
-        <option value="">{i18n.t('None, upload a file')}</option>
-        {items.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-            {item.version && item.version > 1 ? ` · v${item.version}` : ''}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 export function LibraryRequestDialog({
   item,
   version,
@@ -47,11 +27,11 @@ export function LibraryRequestDialog({
   close: () => void;
 }) {
   const [error, setError] = useState(''),
+    [errors, setErrors] = useState<Partial<Record<'title' | 'notes', string>>>({}),
     [busy, setBusy] = useState(false);
   return (
-    <Modal full titleId="lib-request-title" onClose={close} busy={busy}>
+    <Modal size="medium" title={i18n.t('Request print')} onClose={close} busy={busy}>
       <Modal.Body className="form">
-        <h3 id="lib-request-title">{i18n.t('Request print')}</h3>
         <p className="dlg-hint">
           {i18n.t('{{name}}, version {{number}}. The request keeps this version even if the library file changes.', {
             name: item.name,
@@ -60,8 +40,12 @@ export function LibraryRequestDialog({
         </p>
         <form
           className="form"
+          noValidate
           onSubmit={async (event) => {
             event.preventDefault();
+            const missing = checkFields(event.currentTarget, ['title', 'notes']);
+            setErrors(missing);
+            if (Object.keys(missing).length) return;
             const data = new FormData(event.currentTarget);
             setBusy(true);
             setError('');
@@ -80,8 +64,7 @@ export function LibraryRequestDialog({
             }
           }}
         >
-          <label>
-            {i18n.t('Title')}{' '}
+          <Field label={i18n.t('Title')} error={errors.title}>
             <input
               name="title"
               required
@@ -89,19 +72,17 @@ export function LibraryRequestDialog({
               defaultValue={item.name.replace(/\.[^.]+$/, '').slice(0, 120)}
               autoFocus
             />
-          </label>
-          <label>
-            {i18n.t('Notes')} <textarea name="notes" rows={3} maxLength={4000} />
-          </label>
+          </Field>
+          <Field label={i18n.t('Notes')} error={errors.notes}>
+            <textarea name="notes" rows={3} maxLength={4000} />
+          </Field>
           {error && (
             <p className="err" role="alert">
               {error}
             </p>
           )}
           <Modal.Actions>
-            <Button variant="ghost" disabled={busy} onClick={close}>
-              {i18n.t('Cancel')}
-            </Button>
+            <Modal.Cancel />
             <Button variant="primary" type="submit" disabled={busy}>
               {i18n.t('Submit for review')}
             </Button>

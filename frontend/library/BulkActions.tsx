@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
+import { Checkbox } from '../components/Checkbox';
+import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
+import { HintButton } from '../components/Tooltip';
 import { moveWarning } from './folders';
 import type { LibraryInfo } from './folders';
 import { ShareFields } from './ShareDialog';
@@ -81,36 +85,36 @@ export function BulkBar({
   const denied = i18n.t('Not allowed for every selected file');
   return (
     <div className="lib-bulk" role="toolbar" aria-label={i18n.t('Selected files')}>
-      <Button
+      <HintButton
         variant="ghost"
         size="small"
         className="icon"
-        title={i18n.t('Clear selection')}
+        hint={i18n.t('Clear selection')}
         aria-label={i18n.t('Clear selection')}
         disabled={busy}
         onClick={clear}
       >
         ✕
-      </Button>
+      </HintButton>
       <strong role="status">{i18n.t('{{count}} selected', { count: items.length })}</strong>
-      <Button size="small" disabled={busy || !move} title={move ? '' : denied} onClick={() => open('move')}>
+      <HintButton size="small" disabled={busy || !move} hint={move ? '' : denied} onClick={() => open('move')}>
         {i18n.t('Move…')}
-      </Button>
-      <Button size="small" disabled={busy || !edit} title={edit ? '' : denied} onClick={() => open('tag')}>
+      </HintButton>
+      <HintButton size="small" disabled={busy || !edit} hint={edit ? '' : denied} onClick={() => open('tag')}>
         {i18n.t('Tag…')}
-      </Button>
-      <Button size="small" disabled={busy || !share} title={share ? '' : denied} onClick={() => open('share')}>
+      </HintButton>
+      <HintButton size="small" disabled={busy || !share} hint={share ? '' : denied} onClick={() => open('share')}>
         {i18n.t('Share…')}
-      </Button>
-      <Button
+      </HintButton>
+      <HintButton
         size="small"
         variant="danger"
         disabled={busy || !edit}
-        title={edit ? '' : denied}
+        hint={edit ? '' : denied}
         onClick={() => void remove()}
       >
         {i18n.t('Delete…')}
-      </Button>
+      </HintButton>
     </div>
   );
 }
@@ -188,21 +192,22 @@ export function BulkDialog({
   const warning = task === 'move' ? moveWarning(info, targets, all, folder) : '';
   const title = { move: 'Move {{count}} files', tag: 'Tag {{count}} files', share: 'Share {{count}} files' }[task];
   return (
-    <Modal titleId="lib-bulk-title" onClose={close} busy={busy}>
+    <Modal
+      size={task === 'share' ? 'medium' : 'small'}
+      title={i18n.t(title, { count })}
+      onClose={close}
+      busy={busy}
+      dirty={task === 'move' ? !!folder : !nothing}
+    >
       <Modal.Body className="form">
-        <h3 id="lib-bulk-title">{i18n.t(title, { count })}</h3>
         {task === 'move' && (
-          <label>
-            {i18n.t('Folder')}{' '}
-            <select value={folder} onChange={(event) => setFolder(event.target.value)}>
-              <option value="">{i18n.t('No folder')}</option>
-              {folders.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={i18n.t('Folder')}>
+            <Select
+              value={folder}
+              pick={setFolder}
+              options={[{ id: '', text: i18n.t('No folder') }, ...folders.map((id) => ({ id, text: id }))]}
+            />
+          </Field>
         )}
         {warning && (
           <p className="dlg-hint warn" role="status">
@@ -211,31 +216,27 @@ export function BulkDialog({
         )}
         {task === 'tag' && (
           <>
-            <label>
-              {i18n.t('Add tags')}{' '}
+            <Field label={i18n.t('Add tags')} help={i18n.t('Separate tags with commas.')}>
               <input
                 value={add}
                 placeholder={i18n.t('gifts, magnets, PETG')}
                 onChange={(event) => setAdd(event.target.value)}
               />
-            </label>
-            <p className="dlg-hint">{i18n.t('Separate tags with commas.')}</p>
+            </Field>
             {!!present.length && (
               <fieldset className="lib-tag-drop">
                 <legend>{i18n.t('Remove tags')}</legend>
                 {present.map((tag) => (
-                  <label key={tag.toLowerCase()} className="check">
-                    <input
-                      type="checkbox"
-                      checked={drop.has(tag.toLowerCase())}
-                      onChange={() => {
-                        const next = new Set(drop);
-                        if (!next.delete(tag.toLowerCase())) next.add(tag.toLowerCase());
-                        setDrop(next);
-                      }}
-                    />
-                    {tag}
-                  </label>
+                  <Checkbox
+                    key={tag.toLowerCase()}
+                    label={tag}
+                    checked={drop.has(tag.toLowerCase())}
+                    onChange={() => {
+                      const next = new Set(drop);
+                      if (!next.delete(tag.toLowerCase())) next.add(tag.toLowerCase());
+                      setDrop(next);
+                    }}
+                  />
                 ))}
               </fieldset>
             )}
@@ -268,9 +269,7 @@ export function BulkDialog({
           </p>
         )}
         <Modal.Actions>
-          <Button variant="ghost" disabled={busy} onClick={close}>
-            {i18n.t('Cancel')}
-          </Button>
+          <Modal.Cancel />
           <Button variant="primary" disabled={busy || nothing} onClick={() => void save()}>
             {i18n.t(task === 'move' ? 'Move' : 'Save')}
           </Button>

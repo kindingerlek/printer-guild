@@ -4,13 +4,17 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { Badge } from '../components/Badge';
+import { DateTime } from '../components/DateTime';
+import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { RowActions } from '../components/RowActions';
+import { Hint } from '../components/Tooltip';
+import { fullDate } from './fileFacts';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { bytes, extensions } from './types';
 import type { LibraryItem, LibraryVersion } from './types';
-
-const date = (time: number) => new Date(time).toLocaleDateString(i18n.language, { dateStyle: 'medium' });
 
 export function VersionEntry({
   item,
@@ -38,8 +42,8 @@ export function VersionEntry({
       <div className="lib-version-text">
         <p>
           <strong>{i18n.t('Version {{number}}', { number: version.version })}</strong>
-          {version.current && <span className="pill tag">{i18n.t('Current')}</span>}
-          {version.pinned && <span className="pill tag">{i18n.t('Pinned')}</span>}
+          {version.current && <Badge tone="ok">{i18n.t('Current')}</Badge>}
+          {version.pinned && <Badge>{i18n.t('Pinned')}</Badge>}
         </p>
         {version.message && <p className="lib-version-message">{version.message}</p>}
         {version.restoredFrom && (
@@ -47,58 +51,54 @@ export function VersionEntry({
             {i18n.t('Restored from version {{number}}', { number: version.restoredFrom })}
           </p>
         )}
-        <p className="lib-sub" title={`SHA-256 ${version.sha256}`}>
-          {date(version.at)} · {version.by && <>{version.by} · </>}
-          {version.name} · {bytes(version.size)}
+        <p className="lib-sub">
+          <DateTime value={version.at} focusable /> · {version.by && <>{version.by} · </>}
+          <Hint text={`SHA-256 ${version.sha256}`}>{version.name}</Hint> · {bytes(version.size)}
         </p>
         {version.removedAt ? (
-          <p className="lib-sub">{i18n.t('File removed on {{date}}', { date: date(version.removedAt) })}</p>
+          <p className="lib-sub">{i18n.t('File removed on {{date}}', { date: fullDate(version.removedAt) })}</p>
         ) : (
           version.expiresAt && (
             <p className="lib-sub">
-              {i18n.t('File kept until {{date}}, unless pinned', { date: date(version.expiresAt) })}
+              {i18n.t('File kept until {{date}}, unless pinned', { date: fullDate(version.expiresAt) })}
             </p>
           )
         )}
         {version.prints.map((print) => (
           <p className="lib-sub" key={print.id}>
             ↳ {print.name}
-            {print.removedAt && ` · ${i18n.t('File removed on {{date}}', { date: date(print.removedAt) })}`}
+            {print.removedAt && ` · ${i18n.t('File removed on {{date}}', { date: fullDate(print.removedAt) })}`}
           </p>
         ))}
       </div>
       {!version.removedAt && (
-        <div className="row-actions">
-          {request && (
-            <Button size="small" variant="ghost" disabled={busy} onClick={() => request(version.version)}>
-              {i18n.t('Request print…')}
-            </Button>
-          )}
-          {!version.current && item.can?.addVersion && (
-            <Button size="small" variant="ghost" disabled={busy} onClick={() => restore(version.version)}>
-              {i18n.t('Restore')}
-            </Button>
-          )}
-          {item.can?.edit && (
-            <Button
-              size="small"
-              variant="ghost"
-              disabled={busy}
-              aria-pressed={version.pinned}
-              onClick={() => pin(version.version, !version.pinned)}
-            >
-              {i18n.t(version.pinned ? 'Unpin' : 'Pin')}
-            </Button>
-          )}
-          <a
-            className="btn small ghost icon"
-            title={i18n.t('Download')}
-            aria-label={i18n.t('Download version {{number}}', { number: version.version })}
-            href={`${url}/download`}
-          >
-            ⤓
-          </a>
-        </div>
+        <RowActions
+          label={i18n.t('More actions for version {{number}}', { number: version.version })}
+          main={
+            !version.current &&
+            item.can?.addVersion && {
+              label: i18n.t('Restore'),
+              name: i18n.t('Restore version {{number}}', { number: version.version }),
+              disabled: busy,
+              run: () => restore(version.version),
+            }
+          }
+          secondary={[
+            {
+              label: i18n.t('Download version {{number}}', { number: version.version }),
+              href: `${url}/download`,
+              icon: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
+            },
+          ]}
+          more={[
+            request && { label: i18n.t('Request print…'), disabled: busy, run: () => request(version.version) },
+            item.can?.edit && {
+              label: i18n.t(version.pinned ? 'Unpin' : 'Pin'),
+              disabled: busy,
+              run: () => pin(version.version, !version.pinned),
+            },
+          ]}
+        />
       )}
     </li>
   );
@@ -151,9 +151,15 @@ export function VersionsDialog({
     }
   }
   return (
-    <Modal full titleId="lib-versions-title" onClose={close} busy={busy} className="lib-versions-modal">
+    <Modal
+      size="large"
+      title={i18n.t('Versions')}
+      subtitle={item.name}
+      onClose={close}
+      busy={busy}
+      dirty={!!file || !!message}
+    >
       <Modal.Body>
-        <h3 id="lib-versions-title">{i18n.t('Versions of {{name}}', { name: item.name })}</h3>
         <p className="dlg-hint">
           {i18n.t(
             'A replaced version keeps its file for 30 days. After that the file and what was sliced from it are deleted, and only the history stays. Pin a version to keep it.'
@@ -179,15 +185,14 @@ export function VersionsDialog({
               disabled={busy}
               onChange={setFile}
             />
-            <label>
-              {i18n.t('What changed (optional)')}{' '}
+            <Field label={i18n.t('What changed (optional)')}>
               <input
                 value={message}
                 maxLength={1000}
                 disabled={busy}
                 onChange={(event) => setMessage(event.target.value)}
               />
-            </label>
+            </Field>
             <div>
               <Button variant="primary" type="submit" disabled={busy || !file}>
                 {i18n.t('Upload version')}
@@ -214,11 +219,6 @@ export function VersionsDialog({
             />
           ))}
         </ol>
-        <Modal.Actions>
-          <Button variant="ghost" onClick={close} disabled={busy}>
-            {i18n.t('Close')}
-          </Button>
-        </Modal.Actions>
       </Modal.Body>
     </Modal>
   );

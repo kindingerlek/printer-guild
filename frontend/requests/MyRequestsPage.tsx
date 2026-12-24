@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { PageHeader } from '../components/PageHeader';
 import { can } from '../permissions';
 import type { RequestItem, User } from '../types';
 import { NewRequestDialog } from './NewRequestDialog';
@@ -53,19 +54,19 @@ export function MyRequestsPage() {
   const maySubmit = can(user, 'print:submit');
   return (
     <>
-      <div className="requests-heading">
-        <h2 className="page-h">{i18n.t('My requests')}</h2>
-        {maySubmit && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            {i18n.t('New request')}
-          </Button>
-        )}
-      </div>
-      <p className="dlg-hint">
-        {i18n.t(
+      <PageHeader
+        title={i18n.t('My requests')}
+        description={i18n.t(
           'Everything you asked to print. Approved requests can go to the print queue; printing one again takes a new request.'
         )}
-      </p>
+        actions={
+          maySubmit && (
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              {i18n.t('New request')}
+            </Button>
+          )
+        }
+      />
       {message && (
         <p className={error ? 'err' : 'dlg-hint'} role="status">
           {message}
@@ -79,6 +80,12 @@ export function MyRequestsPage() {
           refresh={refresh}
           notify={notify}
           repeated={created}
+          empty={
+            <div className="request-empty">
+              <p>{i18n.t('What you ask to print will appear here.')}</p>
+              {maySubmit && <Button onClick={() => setCreating(true)}>{i18n.t('Make your first request')}</Button>}
+            </div>
+          }
         />
       )}
       {creating && maySubmit && <NewRequestDialog close={close} created={created} />}

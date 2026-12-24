@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
+import { DateTime } from '../components/DateTime';
 import type { RequestItem } from '../types';
 
 export interface TimelineEvent {
@@ -49,8 +50,9 @@ export function TimelineList({ events }: { events: TimelineEvent[] }) {
         <li key={index}>
           <strong>{i18n.t(titles[event.kind])}</strong>
           <small>
+            <DateTime value={event.at} />
+            {' · '}
             {[
-              new Date(event.at).toLocaleString(),
               `${i18n.t('Version')} ${event.version}`,
               event.actor,
               event.file,

@@ -2,6 +2,8 @@ import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { formatFullDate } from '../dates';
+import { Note } from './Note';
 
 interface Start {
   id: string;
@@ -59,17 +61,15 @@ export function UnconfirmedStart({
   };
   if (!start && !error) return null;
   return (
-    <div className="map-note start-unconfirmed" role="alert">
+    <>
       {start && (
-        <>
-          <p>
-            <strong>{i18n.t('The last start wasn’t confirmed')}</strong>
-          </p>
+        <Note tone="warn" role="alert">
+          <strong>{i18n.t('The last start wasn’t confirmed')}</strong>
           <p>
             {i18n.t('{{file}}, sent by {{name}} on {{date}}. Look at the printer: is it printing this file?', {
               file: start.fileName,
               name: start.by || i18n.t('Former member'),
-              date: new Date(start.at).toLocaleString(),
+              date: formatFullDate(start.at),
             })}
           </p>
           <div className="start-unconfirmed-actions">
@@ -80,9 +80,9 @@ export function UnconfirmedStart({
               {i18n.t('No, it didn’t start')}
             </Button>
           </div>
-        </>
+        </Note>
       )}
-      {error && <p className="err">{error}</p>}
-    </div>
+      {error && <Note tone="danger">{error}</Note>}
+    </>
   );
 }
