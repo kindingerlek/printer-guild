@@ -2274,5 +2274,7 @@
   "{{count}} files sent to {{printer}}, with a copy in your library_other": "{{count}} arquivos enviados para {{printer}}, com uma cópia na sua biblioteca",
   "{{count}} models saved to your library. Slice them to print._one": "{{count}} modelo salvo na sua biblioteca. Fatie para imprimir.",
   "{{count}} models saved to your library. Slice them to print._other": "{{count}} modelos salvos na sua biblioteca. Fatie para imprimir.",
-  "Only files with a copy in the library have a preview": "Só arquivos com cópia na biblioteca têm pré-visualização"
+  "Only files with a copy in the library have a preview": "Só arquivos com cópia na biblioteca têm pré-visualização",
+  "Please wait, the printer is starting": "Aguarde, a impressora está iniciando",
+  "{{name}} did not respond in time": "{{name}} não respondeu a tempo"
 }

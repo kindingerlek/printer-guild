@@ -8,7 +8,9 @@
 const http = require('node:http');
 const { fakeBroker } = require('./fake-broker');
 
-async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0, mqttPort = 0 } = {}) {
+async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0, mqttPort = 0, successRate = 1, random = Math.random } = {}) {
+  if (typeof successRate !== 'number' || !Number.isFinite(successRate) || successRate < 0 || successRate > 1)
+    throw new Error('successRate must be a number between 0 and 1');
   const states = new Map(plugs.map((id) => [id, 'on']));
   const calls = []; // every webhook call: { id, action }
   const set = (id, state) => {
@@ -34,9 +36,12 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
       for await (const chunk of req) text += chunk;
       const body = text ? JSON.parse(text) : {};
       const { pathname } = new URL(req.url, 'http://x');
-      const hook = /^\/api\/webhook\/(.+)-power$/.exec(pathname)?.[1];
+      const hook = pathname === '/api/webhook/test' ? body.printer : /^\/api\/webhook\/(.+)-power$/.exec(pathname)?.[1];
+      if (pathname === '/api/webhook/test' && req.method === 'POST' && (!states.has(hook) || !['power_on', 'power_off'].includes(body.action)))
+        return reply(400, { error: 'Unknown printer or power action' });
       if (hook && req.method === 'POST') {
         calls.push({ id: hook, action: body.action });
+        if (random() >= successRate) return reply(503, { error: 'Simulated Home Assistant failure' });
         set(hook, String(body.action).replace('power_', ''));
         return reply(200, {}); // like the real one, also for a webhook it doesn't know
       }
@@ -65,7 +70,7 @@ module.exports = { fakeHomeAssistant };
 if (require.main === module) {
   const plugs = process.argv.slice(2);
   const host = process.env.HOST || '127.0.0.1';
-  fakeHomeAssistant({ plugs: plugs.length ? plugs : ['ad5m', 'kobrax'], host, port: 8123, mqttPort: 1883 }).then(({ states }) =>
+  fakeHomeAssistant({ plugs: plugs.length ? plugs : ['ad5m', 'kobrax'], host, port: 8123, mqttPort: 1883, successRate: process.env.SUCCESS_RATE === undefined ? 1 : Number(process.env.SUCCESS_RATE) }).then(({ states }) =>
     console.log(`Fake Home Assistant on ${host}:8123, MQTT on ${host}:1883, plugs: ${[...states.keys()].join(', ')}`)
   );
 }

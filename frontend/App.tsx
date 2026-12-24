@@ -46,7 +46,7 @@ type ChromeState = {
   slicer: { available: boolean; version?: string; step?: boolean; error?: string | null } | null;
   live: boolean;
 };
-type Notice = { id: number; message: string; bad: boolean };
+type Notice = { id: number; message: string; bad: boolean; persistent?: boolean };
 type Notification = { id: number; message: string; bad: boolean };
 declare global {
   interface Window {
@@ -191,6 +191,7 @@ export function StatusLine({
   status = {},
   uploads = [],
   notice = null,
+  onDismissNotice,
 }: {
   state: ChromeState;
   summary: string;
@@ -199,6 +200,7 @@ export function StatusLine({
   status?: HubStatus;
   uploads?: Upload[];
   notice?: Notice | null; // takes the free space in the middle, so nothing moves
+  onDismissNotice?: () => void;
 }) {
   const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
@@ -271,6 +273,11 @@ export function StatusLine({
           {notice && (
             <StatusItem key={notice.id} className={`status-notice${notice.bad ? ' bad' : ''}`} tip={notice.message}>
               <span role={notice.bad ? 'alert' : 'status'}>{notice.message}</span>
+              {notice.persistent && (
+                <button type="button" className="status-notice-close" aria-label={t('Close')} onClick={onDismissNotice}>
+                  ×
+                </button>
+              )}
             </StatusItem>
           )}
           {/* From the right end: what matters most first, as a message covers the other end. */}
@@ -588,7 +595,8 @@ export function App() {
     [chrome, setChrome] = useState<ChromeState>(() => window.HubChrome.snapshot()),
     [printers, setPrinters] = useState(() => window.PrinterDashboard.list()),
     [notifications, setNotifications] = useState<Notification[]>([]),
-    [notice, setNotice] = useState<Notice | null>(null);
+    [notice, setNotice] = useState<Notice | null>(null),
+    [persistentNotices, setPersistentNotices] = useState<Notice[]>([]);
   useEffect(() => {
     if (chrome.user?.locale) void i18n.changeLanguage(chrome.user.locale);
   }, [chrome.user?.locale]);
@@ -609,6 +617,11 @@ export function App() {
       const data = (event as CustomEvent<Omit<Notice, 'id'> | null>).detail;
       setNotice(data && { ...data, id: Date.now() + Math.random() });
     };
+    const persistentNotice = (event: Event) => {
+      const data = (event as CustomEvent<Omit<Notice, 'id'>>).detail;
+      setPersistentNotices((old) => [...old, { ...data, id: Date.now() + Math.random(), persistent: true }]);
+    };
+    window.addEventListener('hub:persistent-notice', persistentNotice);
     window.addEventListener('hub:notice', updateNotice);
     window.addEventListener('hashchange', route);
     window.addEventListener('hub:chrome', updateChrome);
@@ -618,6 +631,7 @@ export function App() {
     updateChrome();
     setPrinters(window.PrinterDashboard.list());
     return () => {
+      window.removeEventListener('hub:persistent-notice', persistentNotice);
       window.removeEventListener('hub:notice', updateNotice);
       window.removeEventListener('hashchange', route);
       window.removeEventListener('hub:chrome', updateChrome);
@@ -683,7 +697,8 @@ export function App() {
         printers={printers}
         status={status}
         uploads={uploads}
-        notice={notice}
+        notice={persistentNotices[0] || notice}
+        onDismissNotice={() => setPersistentNotices((old) => old.slice(1))}
       />
       {!!chrome.user && !canOpen(chrome.user, view) && (
         <section className="view page narrow">

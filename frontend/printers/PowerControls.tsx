@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { beginPowerWait, powerWaiting, subscribePowerWait } from './power-wait';
 import i18n from '../i18n';
 import { api } from '../api';
 import { can } from '../permissions';
@@ -92,15 +93,23 @@ export function PowerControls({
   const [busy, setBusy] = useState(false),
     [asking, setAsking] = useState(false),
     [error, setError] = useState('');
+  const waiting = useSyncExternalStore(
+    subscribePowerWait,
+    () => powerWaiting(printer.id),
+    () => false
+  );
   const { power, automations = [] } = printer,
     mayOff = !!power && can(user, 'printers:power-off'),
     shownAutomations = can(user, 'printers:automations') ? automations : [];
   const run = async (path: 'power' | 'automation', body: object) => {
     setBusy(true);
     setError('');
+    const action = path === 'power' ? (body as { action?: string }).action : undefined;
+    const immediate = action === 'on' || action === 'off';
     try {
       await api(`/api/printers/${encodeURIComponent(printer.id)}/${path}`, 'POST', body);
       setAsking(false);
+      if (immediate) beginPowerWait(printer.id, printer.name, action === 'on', printer.online);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -121,15 +130,21 @@ export function PowerControls({
               role="switch"
               aria-checked={on}
               aria-label={i18n.t('Printer power')}
-              title={on ? i18n.t('Power is on. Click to turn it off.') : i18n.t('Power is off. Click to turn it on.')}
-              disabled={busy || !(on ? mayOff : mayOn)}
+              title={
+                waiting
+                  ? i18n.t('Please wait, the printer is starting')
+                  : on
+                    ? i18n.t('Power is on. Click to turn it off.')
+                    : i18n.t('Power is off. Click to turn it on.')
+              }
+              disabled={busy || waiting || !(on ? mayOff : mayOn)}
               onClick={() => {
                 if (!on) return void run('power', { action: 'on' });
                 setError('');
                 setAsking(true);
               }}
             >
-              <DeviceIcon name="power" />
+              {busy || waiting ? <span className="power-spinner" aria-hidden="true" /> : <DeviceIcon name="power" />}
             </button>
           )}
           {children}

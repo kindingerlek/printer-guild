@@ -329,3 +329,36 @@ test('the power button switches a printer off and on through a fake Home Assista
     await ha.close();
   }
 });
+
+test('the shared test webhook switches the printer named in the request', async () => {
+  const ha = await fakeHomeAssistant({ plugs: ['sim', 'other'] });
+  try {
+    const send = (body) => fetch(`${ha.url}/api/webhook/test`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    assert.equal((await send({ action: 'power_off', printer: 'sim' })).status, 200);
+    assert.equal(ha.states.get('sim'), 'off');
+    assert.equal(ha.states.get('other'), 'on');
+    assert.equal((await send({ action: 'power_on', printer: 'sim' })).status, 200);
+    assert.equal(ha.states.get('sim'), 'on');
+    assert.equal((await send({ action: 'power_off', printer: 'missing' })).status, 400);
+    assert.equal((await send({ action: 'invalid', printer: 'sim' })).status, 400);
+  } finally { await ha.close(); }
+});
+
+
+test('the simulator can fail webhook calls without changing power', async () => {
+  const values = [0.7, 0.69];
+  const ha = await fakeHomeAssistant({ plugs: ['sim'], successRate: 0.7, random: () => values.shift() });
+  try {
+    const send = () => fetch(`${ha.url}/api/webhook/test`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'power_off', printer: 'sim' }),
+    });
+    assert.equal((await send()).status, 503);
+    assert.equal(ha.states.get('sim'), 'on');
+    assert.equal((await send()).status, 200);
+    assert.equal(ha.states.get('sim'), 'off');
+  } finally { await ha.close(); }
+  await assert.rejects(fakeHomeAssistant({ successRate: 1.1 }), /between 0 and 1/);
+});

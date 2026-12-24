@@ -15,7 +15,10 @@ npm test                      # driver and API tests
 
 To try the power button, `node test/fake-home-assistant.js ad5m kobrax` runs a
 pretend Home Assistant (port 8123) and MQTT broker (port 1883) with a smart plug
-for each printer:
+for each printer. Its shared webhook `/api/webhook/test` also accepts the Hub’s
+`printer` and `action` fields, so one webhook can control each simulated plug.
+Set `SUCCESS_RATE` between `0` and `1` to simulate webhook failures (HTTP 503);
+the default is `1`, so automated tests remain deterministic:
 
 1. In **Settings → Home Assistant**, connect to `mqtt://127.0.0.1:1883`.
 2. Under **Power and automations**, use the webhook
