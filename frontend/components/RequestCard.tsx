@@ -1,5 +1,6 @@
 import { Person } from '../components/Avatar';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -373,7 +374,7 @@ export function RequestCard({
               {item.grams != null && (
                 <span>
                   <span className="request-meta-label">{i18n.t('Estimated filament')}: </span>
-                  <strong>{Number(item.grams.toFixed(2))} g</strong>
+                  <strong>{formatNumber(item.grams, 2)} g</strong>
                 </span>
               )}
             </span>

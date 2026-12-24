@@ -9,7 +9,7 @@ import { buildForecast } from '../../lib/cost-forecast';
 import type { CostColor, CostRoll } from '../../lib/cost-forecast';
 import type { RequestItem } from '../types';
 import { currencySymbol, formatMoney, useCurrency } from '../currency';
-import { decimalInput } from '../number';
+import { decimalInput, formatNumber } from '../number';
 import { originOf, parseDecimal } from './costText';
 
 export interface CostOptions {
@@ -95,7 +95,7 @@ export function ApprovalForm({
             <div className="cost-color-head">
               <span className="swatch" style={{ background: color.color || undefined }} />
               <strong>
-                {[color.material, color.grams != null && `${Number(color.grams.toFixed(2))} g`]
+                {[color.material, color.grams != null && `${formatNumber(color.grams, 2)} g`]
                   .filter(Boolean)
                   .join(' · ')}
               </strong>

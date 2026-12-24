@@ -122,7 +122,9 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
         <div className="head">
           <div>
             <h2 className="name">{printer.name}</h2>
-            <p className="model">{[printer.model, printer.host].filter(Boolean).join(' · ') || printer.type}</p>
+            <p className="model">
+              {[printer.model && i18n.t(printer.model), printer.host].filter(Boolean).join(' · ') || printer.type}
+            </p>
           </div>
           <StatusBadge status={state} />
         </div>

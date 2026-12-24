@@ -2136,5 +2136,12 @@
   "{{count}} files sent to {{printer}}, with a copy in your library_other": "{{count}} files sent to {{printer}}, with a copy in your library",
   "{{count}} models saved to your library. Slice them to print._one": "{{count}} model saved to your library. Slice it to print.",
   "{{count}} models saved to your library. Slice them to print._other": "{{count}} models saved to your library. Slice them to print.",
-  "Only files with a copy in the library have a preview": "Only files with a copy in the library have a preview"
+  "Only files with a copy in the library have a preview": "Only files with a copy in the library have a preview",
+  "Sliced for {{model}}": "Sliced for {{model}}",
+  "Match device": "Match device",
+  "Graphite": "Graphite",
+  "Paper": "Paper",
+  "Blueprint": "Blueprint",
+  "Terminal": "Terminal",
+  "Original": "Original"
 }

@@ -88,7 +88,9 @@ export function SendDialog({
                 />
                 <span>
                   {fits.ok ? entry.name : i18n.t('{{name}} (sliced for another printer)', { name: entry.name })}
-                  {!fits.ok && fits.reason && <span className="lib-sub">{fits.reason}</span>}
+                  {!fits.ok && item.printerModel && (
+                    <span className="lib-sub">{i18n.t('Sliced for {{model}}', { model: item.printerModel })}</span>
+                  )}
                   {fits.ok && !canPrint(item, entry) && (
                     <span className="lib-sub">
                       {!entry.online

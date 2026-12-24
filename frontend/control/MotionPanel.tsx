@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { SlidingThumb } from '../components/SlidingThumb';
 import { useState } from 'react';
 import { Button } from '../components/Button';
@@ -70,7 +71,7 @@ export function MotionPanel({ printer, send, readOnly }: { printer: ControlPrint
           <SlidingThumb />
           {[0.1, 1, 10, 50].map((value) => (
             <button key={value} type="button" role="radio" aria-checked={step === value} onClick={() => setStep(value)}>
-              {value}
+              {formatNumber(value)}
             </button>
           ))}
         </div>

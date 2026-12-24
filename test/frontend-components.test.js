@@ -1923,7 +1923,7 @@ test('the status bar shows the checkout, running prints and the slicer', () => {
     uploads: [{ id: 1, name: 'big.stl', percent: 40 }],
   });
   for (const text of [/href="#queue">.*?3 in the queue/, /href="#requests\/pending">.*?2 to review/, /href="#maintenance" class="warn">.*?1 maintenance overdue/,
-    /href="#settings\/storage" class="warn">.*?Disk: 5\.0 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
+    /href="#settings\/storage" class="warn">.*?Disk: 5 GB free/, /Spoolman offline/, /Slicing <span class="status-name">a\.stl/, /big\.stl<\/span> 40%/])
     assert.match(full, text);
 });
 
@@ -2016,4 +2016,17 @@ test('a form without browser bubbles says what is wrong and focuses the first fi
     owner: 'Choose who was paid',
   });
   assert.deepEqual(focused, ['password']);
+});
+
+test('file sizes use the decimal separator of the language', async () => {
+  const { fileSize, testI18n } = componentModule.exports;
+  assert.equal(fileSize(3040870), '2.9 MB');
+  await testI18n.changeLanguage('pt-BR');
+  try {
+    assert.equal(fileSize(3040870), '2,9 MB');
+    assert.equal(fileSize(450637070336), '419,7 GB');
+    assert.equal(fileSize(119537664), '114 MB');
+  } finally {
+    await testI18n.changeLanguage('en');
+  }
 });

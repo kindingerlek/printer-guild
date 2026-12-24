@@ -178,7 +178,10 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const blocked = (item: LibraryItem) => {
     if (item.kind !== 'model') {
       const fits = fit(item, printerId);
-      return fits.ok ? '' : fits.reason || i18n.t('Sliced for another printer');
+      if (fits.ok) return '';
+      return item.printerModel
+        ? i18n.t('Sliced for {{model}}', { model: item.printerModel })
+        : i18n.t('Sliced for another printer');
     }
     if (!slicer.available) return i18n.t('The slicer service is not running');
     if (!slicer.printers.includes(printerId)) return i18n.t('This printer has no slicer profile');

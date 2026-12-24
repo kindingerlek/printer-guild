@@ -261,7 +261,7 @@ export function AccountPage() {
                     <span key={color} style={{ background: color }} />
                   ))}
                 </span>
-                {item.name}
+                {t(item.name)}
               </button>
             ))}
           </div>

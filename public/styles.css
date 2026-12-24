@@ -524,6 +524,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .request-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--muted); font-size: 12px; }
 .request-file { display: inline-block; max-width: 100%; margin-top: 10px; color: var(--accent); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .request-model-name { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.request-notes + .request-detail-label { margin-top: var(--space-inline); }
 .request-detail-label { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
 .request-notes { display: block; margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 .request-history { margin-top: 14px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -644,7 +645,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .finance-members { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); }
 .finance-members legend { padding: 0 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .finance-weights-wrap { overflow-x: auto; margin-top: 10px; }
-.finance-weights th, .finance-weights td { padding: 6px; }
+.table.finance-weights :is(th, td) { padding: 6px; }
 .finance-weights th { white-space: normal; }
 .finance-weights th:nth-child(3) { width: 24%; min-width: 78px; }
 .finance-weights td:first-child { overflow-wrap: anywhere; }
@@ -663,7 +664,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .reversal-summary dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .finance-weights { font-size: 12px; }
-  .finance-weights th, .finance-weights td { padding: 5px 2px; }
+  .table.finance-weights :is(th, td) { padding: 5px 2px; }
+  :is(.finance-weights, .ownership-table) .avatar { display: none; } /* room for the whole name */
   .finance-weights th:nth-child(3) { min-width: 54px; }
   .finance-weights input { padding: 6px 3px; }
 }
@@ -1866,7 +1868,7 @@ button.gcode-line:hover { background: var(--surface-2); }
 .statement-table .finance-actions { padding-inline: 4px 12px; }
 @media (max-width: 700px) {
   .finance-table.statement-table .finance-entry-row { align-items: center; padding: var(--row-pad) 0; }
-  .statement-table .finance-toggle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .statement-table .finance-toggle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .table.statement-table .finance-entry-row > .finance-actions { order: 1; }
   .table.statement-table .finance-entry-row > .finance-people { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .statement-table .finance-people .person-label { display: inline; }
@@ -2218,6 +2220,7 @@ button.gcode-line:hover { background: var(--surface-2); }
 .finance-receipt > .maintenance-actions:first-child { margin-top: 0; }
 .maintenance-form { display: flex; flex-direction: column; gap: var(--space-field); min-width: 0; }
 .maintenance-form .hub-field { margin-bottom: 0; }
+.dlg .finance-caption + .form.maintenance-form { margin-top: var(--space-field); }
 .maintenance-section { display: flex; flex-direction: column; gap: var(--space-field); margin-top: calc(var(--space-section) - var(--space-field)); }
 .maintenance-section > h4 { margin: 0; font-size: 14px; }
 .maintenance-section > .hub-check { align-self: flex-start; }
@@ -2797,6 +2800,7 @@ dialog.modal-titled > .dlg > .confirm-text:has(+ .dlg-actions) { margin-bottom: 
 .select-placeholder { display: block; }
 .select-text small, .select-placeholder, .select-trailing { color: var(--muted); font-weight: 400; }
 .select-text small, .select-trailing { font-size: 12px; }
+@media (max-width: 600px) { .spool-select-trigger .select-text small { white-space: normal; overflow-wrap: anywhere; } }
 .select-trailing { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .spool-select-trigger { width: 100%; gap: 10px; background: var(--surface-2); }
 /* Holds the value for the form. Fixed, so that it can't make the page or a table scroll. */
@@ -2815,6 +2819,8 @@ dialog.modal-titled > .dlg > .confirm-text:has(+ .dlg-actions) { margin-bottom: 
 .person-option[data-active=true] { background: var(--surface-2); }
 .person-option[aria-selected=true] { color: var(--accent); font-weight: 600; }
 .person-option[aria-selected=true]::after { content: "\2713"; margin-left: auto; }
+.person-option.suggestion[aria-selected=true] { color: inherit; font-weight: inherit; }
+.person-option.suggestion::after { content: none; } /* marked, not chosen */
 .person-option[aria-disabled=true] { opacity: .5; cursor: default; }
 .picker-group { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 @media (pointer: coarse) {
@@ -2824,6 +2830,7 @@ dialog.modal-titled > .dlg > .confirm-text:has(+ .dlg-actions) { margin-bottom: 
 }
 /* -- fields, filters, row actions, badges and sorting -- */
 .sort-by { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+@media (pointer: coarse) { .sort-by { position: relative; } .sort-by::after { content: ""; position: absolute; inset: -10px -6px; } }
 .sort-by:hover, th[aria-sort] > .sort-by:not([aria-pressed="false"]) { color: var(--text); }
 th.num .sort-by { flex-direction: row-reverse; } /* the arrow goes on the inner side */
 /* The arrow of the other columns shows which way a click would sort. */
@@ -2895,10 +2902,10 @@ th[aria-sort] > .sort-by:not([aria-pressed="false"]) > span { opacity: 1; }
 
 .hub-badge { display: inline-block; flex: none; padding: 3px 9px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .hub-badge::first-letter { text-transform: uppercase; }
-.hub-badge[data-tone="ok"] { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
-.hub-badge[data-tone="info"] { background: color-mix(in srgb, var(--info) 16%, transparent); color: var(--info); }
-.hub-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-.hub-badge[data-tone="danger"] { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.hub-badge[data-tone="ok"] { background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: color-mix(in srgb, var(--ok) 85%, var(--text)); }
+.hub-badge[data-tone="info"] { background: color-mix(in srgb, var(--info) 16%, var(--surface)); color: color-mix(in srgb, var(--info) 85%, var(--text)); }
+.hub-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: color-mix(in srgb, var(--warn) 85%, var(--text)); }
+.hub-badge[data-tone="danger"] { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); color: color-mix(in srgb, var(--danger) 85%, var(--text)); }
 
 .hub-check { display: inline-flex; align-items: center; gap: var(--space-inline, 8px); cursor: pointer; }
 .hub-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: inherit; }

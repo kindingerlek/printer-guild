@@ -186,6 +186,8 @@ the app's top bar.
   column sorts the whole list, not only the page on screen.
 - **Settings.** Currency and the energy tariff moved to the new **General** tab, and
   **Power and automations** shows one printer at a time.
+- **More of the hub in your language.** File sizes and grams use its decimal
+  separator, and theme names and why a file doesn't fit a printer are translated.
 - **The hub's currency is used everywhere**, with no conversion: changing it only
   changes the symbol of amounts already recorded.
 - A page you have no permission for now says so instead of staying blank.

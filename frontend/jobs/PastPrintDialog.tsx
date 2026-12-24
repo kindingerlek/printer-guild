@@ -6,9 +6,16 @@ import { Button } from '../components/Button';
 import { checkFields, Field } from '../components/Field';
 import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
+import { SuggestInput } from '../components/SuggestInput';
 import type { Job, JobPrinter } from './model';
 
 const names = ['file', 'plates', 'quantity', 'hours', 'date'] as const;
+
+// The person's day, which late in the evening is already the next one in UTC.
+const today = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
 
 export function PastPrintDialog({
   jobs,
@@ -21,7 +28,8 @@ export function PastPrintDialog({
   close: () => void;
   added: (message: string) => void;
 }) {
-  const [quantity, setQuantity] = useState('1'),
+  const [file, setFile] = useState(''),
+    [quantity, setQuantity] = useState('1'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [errors, setErrors] = useState<Partial<Record<(typeof names)[number], string>>>({});
@@ -55,28 +63,18 @@ export function PastPrintDialog({
       <Modal.Body>
         <form className="form" noValidate onSubmit={save}>
           <Field label={i18n.t('Item or file name')} error={errors.file}>
-            {(control) => (
-              <>
-                <input
-                  {...control}
-                  name="file"
-                  list="known-items"
-                  required
-                  autoComplete="off"
-                  onChange={(event) => {
-                    const hit = jobs.find(
-                      (job) => job.item.toLowerCase() === event.target.value.trim().toLowerCase() && job.quantitySet
-                    );
-                    if (hit) setQuantity(String(hit.quantity));
-                  }}
-                />
-                <datalist id="known-items">
-                  {known.map((item) => (
-                    <option key={item} value={item} />
-                  ))}
-                </datalist>
-              </>
-            )}
+            <SuggestInput
+              name="file"
+              required
+              suggestions={known}
+              value={file}
+              onChange={(text) => {
+                setFile(text);
+                const typed = text.trim().toLowerCase();
+                const hit = jobs.find((job) => job.item.toLowerCase() === typed && job.quantitySet);
+                if (hit) setQuantity(String(hit.quantity));
+              }}
+            />
           </Field>
           <div className="form-row">
             <Field label={i18n.t('Plates printed')} error={errors.plates}>
@@ -98,7 +96,7 @@ export function PastPrintDialog({
               <input name="hours" type="number" min="0" step="0.1" defaultValue="0" />
             </Field>
             <Field label={i18n.t('Date')} error={errors.date}>
-              <input name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
+              <input name="date" type="date" defaultValue={today()} />
             </Field>
           </div>
           <Field label={i18n.t('Printer')}>

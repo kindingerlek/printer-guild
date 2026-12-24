@@ -258,6 +258,7 @@ All in `frontend/components/`, unless noted.
 | Confirmation | `askConfirm` |
 | Unsaved changes | Built into `Modal`; `useLeaveGuard` for a form on a page |
 | Select | `Select`; `SearchPicker`, `SpoolSelect`, `PersonSelect`, `PersonPicker` |
+| Text field with suggestions | `SuggestInput`: any text is fine, earlier ones are offered |
 | Field and its errors | `Field`, `checkFields`; `Checkbox` |
 | Page header, views | `PageHeader`, `SectionTabs`, `SegmentedControl` |
 | Filters | `FilterBar` |

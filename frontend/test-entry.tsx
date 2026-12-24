@@ -34,7 +34,7 @@ export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
 import { PastPrintDialog } from './jobs/PastPrintDialog';
 export { canMoveTo } from './library/dragging';
 export { fuzzyMatch } from './library/fuzzy';
-export { exactFirst, selectItems, groupItems, sortGroups, sliceSummary } from './library/types';
+export { exactFirst, selectItems, groupItems, sortGroups, sliceSummary, bytes as fileSize } from './library/types';
 import { EditDialog, FolderDialog } from './library/LibraryDialogs';
 import { LibraryRow } from './library/LibraryRows';
 import { MotionPanel } from './control/MotionPanel';

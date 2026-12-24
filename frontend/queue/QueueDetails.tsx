@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { DateTime } from '../components/DateTime';
 import type { QueueItem } from '../types';
 
@@ -27,7 +28,7 @@ export function QueueDetails({ item }: { item: QueueItem }) {
       <span className="queue-print">
         <Detail label="Estimated time" value={item.estimate} />
         <Detail label="Material" value={item.material} />
-        <Detail label="Estimated filament" value={grams == null ? null : `${Number(grams.toFixed(2))} g`} />
+        <Detail label="Estimated filament" value={grams == null ? null : `${formatNumber(grams, 2)} g`} />
         {item.filament && <Detail label="Filament" value={item.filament} />}
       </span>
     </span>

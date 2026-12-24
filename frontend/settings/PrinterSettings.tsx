@@ -213,7 +213,13 @@ export function PrinterDialog({
                     name={field.key}
                     type={secret ? 'password' : 'text'}
                     defaultValue={secret ? '' : String(printer?.[field.key] ?? '')}
-                    placeholder={kept ? i18n.t('Saved — leave empty to keep it') : field.placeholder || ''}
+                    placeholder={
+                      kept
+                        ? i18n.t('Saved — leave empty to keep it')
+                        : field.placeholder
+                          ? i18n.t(field.placeholder)
+                          : ''
+                    }
                     autoComplete={secret ? 'new-password' : 'off'}
                     spellCheck={false}
                     required={!!field.required && !kept}

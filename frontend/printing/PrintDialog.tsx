@@ -193,7 +193,7 @@ export function SlotRow({
         <span className="swatch" style={{ background: rgb(color.color) }} />
         <span className="map-label">
           {i18n.t('Color')} {color.index + 1} · {color.material}
-          {color.grams ? ` · ${color.grams.toFixed(1)} g` : ''}
+          {color.grams ? ` · ${formatNumber(color.grams, 1)} g` : ''}
         </span>
         <span className="map-arrow">→</span>
         <Select
