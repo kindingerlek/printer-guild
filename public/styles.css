@@ -473,7 +473,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 
 /* Print requests */
 #fork-requests { display: flex; flex-direction: column; gap: 16px; }
-#fork-timelapses { display: flex; flex-direction: column; gap: 16px; }
+#fork-timelapses { display: flex; flex-direction: column; gap: var(--space-section); }
 #fork-account { display: flex; flex-direction: column; gap: var(--space-field); }
 #fork-printers { display: contents; }
 .request-list { scroll-margin-top: calc(var(--topbar-h, 0px) + 12px); }
@@ -1283,23 +1283,26 @@ fieldset.ps-form { min-width: 0; margin: 0; padding: 0; border: 0; }
 .tl-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tl-wait { font-size: 14px; }
 .tl-info { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; min-width: 0; }
-.tl-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-info > :has(> .tl-file) { display: block; min-width: 0; max-width: 100%; }
+.tl-file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-meta { font-size: 13px; color: var(--muted); }
-.tl-live { font-size: 13px; color: var(--danger); font-weight: 600; }
 .tl-error { font-size: 13px; color: var(--danger); }
-.tl-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.tl-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); margin-top: auto; padding-top: 6px; flex-wrap: wrap; }
+.tl-card > .tl-info { flex: 1; }
+#fork-timelapses .storage-line { margin: 0 0 var(--space-field); }
+.tl-actions > .action-set, .tl-actions > :last-child { margin-left: auto; }
+.tl-failed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-inline); }
+.tl-failed .err { margin: 0; }
 .tl-empty { color: var(--muted); margin: 0; }
 .tl-native { list-style: none; margin: 0; padding: 0; }
 .tl-native strong { overflow-wrap: anywhere; }
 .tl-native li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .tl-native .tl-info { padding: 0; }
-.tl-native .tl-actions { margin: 0; flex: none; }
 @media (max-width: 600px) {
   .tl-file { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .tl-native li { flex-direction: column; align-items: stretch; gap: 8px; }
 }
-dialog.video-dlg { width: min(960px, calc(100vw - 32px)); }
-dialog.video-dlg video { width: 100%; max-height: 70vh; background: #000; border-radius: var(--r); margin-top: 8px; }
+video.tl-video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: var(--r); }
 /* Recording a timelapse: a small badge on the camera. */
 .cam[data-rec]::before {
   content: "● REC"; position: absolute; right: 10px; bottom: 10px; z-index: 1; padding: 2px 8px; border-radius: var(--r);

@@ -24,7 +24,8 @@ export { parseAmount };
 import { Panel } from './components/Panel';
 import { Card } from './components/Card';
 import { Button } from './components/Button';
-import { TimelapsesPage } from './timelapses/TimelapsesPage';
+import { TimelapseCard, TimelapsesPage } from './timelapses/TimelapsesPage';
+import type { Timelapse } from './timelapses/TimelapsesPage';
 import { PrinterCard } from './printers/PrintersPage';
 import { SlotRow } from './printing/PrintDialog';
 export { shortageDetails } from './printing/PrintDialog';
@@ -125,6 +126,8 @@ export function renderHomeAssistant(info: HomeAssistantInfo) {
 export function renderTimelapses() {
   return renderToStaticMarkup(<TimelapsesPage />);
 }
+export const renderTimelapse = (item: Timelapse) =>
+  renderToStaticMarkup(<TimelapseCard item={item} play={() => {}} remove={() => {}} />);
 
 export function renderPrinter(user: User, state: Partial<Parameters<typeof PrinterCard>[0]['printer']> = {}) {
   return renderToStaticMarkup(

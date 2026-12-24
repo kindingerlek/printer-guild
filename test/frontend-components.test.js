@@ -24,6 +24,7 @@ const {
   renderExpenseDialog,
   renderAtoms,
   renderTimelapses,
+  renderTimelapse,
   renderPrinter,
   renderSlot,
   renderPrinterFiles,
@@ -223,10 +224,26 @@ test('atomic components compose semantic elements and preserve attributes', () =
   assert.match(html, /type="button" class="btn primary small"/);
 });
 
-test('timelapses page renders its empty state', () => {
+test('timelapses are not said to be missing before the list arrives', () => {
   const html = renderTimelapses();
-  assert.match(html, /Timelapses/);
-  assert.match(html, /No timelapses yet/);
+  assert.match(html, /<h2[^>]*>Timelapses/);
+  assert.match(html, /Loading…/);
+  assert.doesNotMatch(html, /No timelapses yet/);
+});
+
+test('a timelapse says how its print ended only when it matters', () => {
+  const card = (change) => renderTimelapse({ id: 'a b', file: 'vase.gcode', status: 'ready', printerName: 'Ada', startedAt: 1, seconds: 8.8, size: 2048, ...change });
+  const done = card({ outcome: 'completed' });
+  assert.match(done, /aria-label="Play vase\.gcode"/);
+  assert.match(done, /href="\/api\/timelapses\/a%20b\/video\?download"/);
+  assert.match(done, /Ada · 9 s · 2 KB/);
+  assert.doesNotMatch(done, /hub-badge|title=/);
+  assert.match(card({ outcome: 'stopped' }), /data-tone="neutral">Print: Stopped/);
+  assert.match(card({ outcome: 'failed' }), /data-tone="danger">Print: Failed/);
+  const recording = card({ status: 'recording', frames: 1, outcome: null });
+  assert.match(recording, /data-tone="info">Recording/);
+  assert.match(recording, /1 frame</);
+  assert.doesNotMatch(recording, /Play vase|download/);
 });
 
 test('printer card renders simulated job status and actions', () => {
