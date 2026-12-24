@@ -20,7 +20,7 @@ class OctoPrintDriver extends PrinterDriver {
     this.base = baseUrl(cfg.host, 80);
     this.limits = { nozzle: Number(cfg.maxNozzle) || 280, bed: Number(cfg.maxBed) || 110, jog: 100 };
     this.state.capabilities = {
-      pause: true, resume: true, cancel: true, light: false, files: true,
+      pause: true, resume: true, cancel: true, light: false, files: true, folders: true,
       control: { jog: true, home: true, motorsOff: true, temps: ['nozzle', 'bed'], fans: ['part'], speed: null, limits: this.limits },
     };
   }
@@ -125,7 +125,7 @@ class OctoPrintDriver extends PrinterDriver {
       }
     };
     walk(files);
-    return out.sort((a, b) => (b.date || 0) - (a.date || 0)).map(({ date, ...f }) => f);
+    return out.sort((a, b) => (b.date || 0) - (a.date || 0)).map(({ date, ...f }) => ({ ...f, modified: date ? date * 1000 : null }));
   }
 
   gcodeSource(file) {
@@ -137,9 +137,10 @@ class OctoPrintDriver extends PrinterDriver {
     await this.request(`/api/files/local/${path}`, { method: 'POST', body: { command: 'select', print: true } });
   }
 
-  async upload(name, data) {
+  async upload(name, data, folder = '') {
     if (!/\.(gcode|g|gco)$/i.test(name)) throw new Error('OctoPrint prints .gcode files');
     await postMultipart(`${this.base}/api/files/local`, {
+      fields: folder ? { path: folder } : {},
       file: { field: 'file', name, data },
       headers: { 'X-Api-Key': this.cfg.apiKey || '' },
     });

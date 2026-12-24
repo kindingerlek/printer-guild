@@ -311,6 +311,7 @@ function itemFor(user, item) {
     ...rest,
     ...(slicedFor && canPrinter(user, slicedFor) ? { slicedFor } : {}),
     ...(item.sentTo ? { sentTo: item.sentTo.filter((id) => canPrinter(user, id)) } : {}),
+    ...(item.sentAs ? { sentAs: item.sentAs.filter((s) => canPrinter(user, s.printerId)) } : {}),
     ...(item.fits
       ? { fits: Object.fromEntries(Object.entries(item.fits).filter(([id]) => canPrinter(user, id))) }
       : {}),
@@ -722,7 +723,7 @@ jobs.on('opened', (job) => {
     console.error('Could not record filament snapshot:', err.message);
   }
   // The library only knows the content if it sent that file to this printer.
-  const sha256 = sent ? sent.fileSha256 : item?.sentTo?.includes(job.printerId) ? item.sha256 : null;
+  const sha256 = sent ? sent.fileSha256 : library.sentHash(item, job.printerId, job.file);
   followJobs(() => attempts.opened(job, { dispatch: sent, sha256, name: job.file }));
   ownerNews(job);
   tell(() => notifier.jobOpened(job));
@@ -892,13 +893,27 @@ const libraryView = () =>
   );
 
 // Sends a library file to a printer's own storage.
-async function sendToPrinter(item, printer, user) {
+// `folder` is one on the printer. Returns the file's path there.
+async function sendToPrinter(item, printer, user, folder = '') {
   if (item.kind === 'model') throw new Error(`${item.name} is a model; slice it first`);
   const data = library.read(item.id);
   assertFits(item, printer);
-  await dispatch.uploading(printer.state.id, () => printer.upload(item.name, data));
-  library.markSent(item.id, printer.state.id);
+  await dispatch.uploading(printer.state.id, () => printer.upload(item.name, data, folder));
+  const file = folder ? `${folder}/${item.name}` : item.name;
+  if (folder) library.markSentAs(item.id, printer.state.id, file);
+  else library.markSent(item.id, printer.state.id);
   libraryRecords.file('sent', item, user.id, { detail: { printerId: printer.state.id, printer: printer.state.name } });
+  return file;
+}
+
+// A folder the printer listed, as its paths have it.
+function printerFolder(printer, value) {
+  const folder = String(value || '');
+  if (!folder) return '';
+  if (!printer.state.capabilities?.folders) throw new Error('This printer has no folders');
+  if (folder.length > 500 || /[\x00-\x1f\\]/.test(folder) || folder.split('/').some((part) => ['', '.', '..'].includes(part)))
+    throw new Error('Invalid folder name');
+  return folder;
 }
 
 // New jobs default their item count to the number of copies the hub sliced.
@@ -1831,7 +1846,7 @@ async function startPrint(p, body, user) {
     {
       printerId: id, actorId: user.id, fileName: file, request: body.request,
       // Only when the copy on the printer is the library's.
-      sha256: asked ? asked.sha256 : known?.sentTo?.includes(id) ? known.sha256 : null,
+      sha256: asked ? asked.sha256 : library.sentHash(known, id, file),
     },
     {
       prepare: async () => {
@@ -3278,6 +3293,7 @@ async function handle(req, res) {
     // Upload from the browser: kept in the library, then sent to the printer.
     if (req.method === 'POST' && resource === 'upload') {
       if (!can(user, 'library:upload')) return json(res, 403, { error: 'Permission denied' });
+      const folder = printerFolder(printer, url.searchParams.get('folder'));
       const item = await library.addFromStream(
         url.searchParams.get('name'),
         req,
@@ -3285,12 +3301,13 @@ async function handle(req, res) {
         { reuse: (existing) => ownsItem(user, existing) }
       );
       if (item.kind === 'model') return json(res, 200, { ok: true, model: true, file: item.name, libraryId: item.id });
+      let file;
       try {
-        await sendToPrinter(item, printer, user);
+        file = await sendToPrinter(item, printer, user, folder);
       } catch (err) {
         throw new Error(`Saved to the library, but the printer didn't take it: ${err.message}`);
       }
-      return json(res, 200, { ok: true, file: item.name, libraryId: item.id });
+      return json(res, 200, { ok: true, file, libraryId: item.id });
     }
     // Puts a queued request's file on the printer, for the print dialog to read.
     if (req.method === 'POST' && resource === 'request-file') {

@@ -53,6 +53,8 @@ class PrinterDriver extends EventEmitter {
   // without such a command are shown as ready by the hub instead (server.js).
   async clear() {}
   async setLight() { throw new Error('light control not supported'); }
+  // [{ name, size, printTime, modified }], where `name` starts with the folders it's
+  // in and `modified` is in milliseconds. All but the name can be missing.
   async listFiles() { return []; }
   // Where the hub can fetch the file being printed ({ url, headers }), or null
   // for printers that don't hand their files out.
@@ -60,7 +62,8 @@ class PrinterDriver extends EventEmitter {
   // { colors: [{index, color, material, slot}], slots: [{index, color, type, ready}], options: [{key, label, default}] }
   async printOptions() { return { colors: [], slots: [], options: [] }; }
   async startPrint() { throw refused('starting prints not supported'); }
-  async upload() { throw new Error('uploading files not supported'); }
+  // `folder` is one from listFiles(), for printers with `capabilities.folders`.
+  async upload(/* name, data, folder */) { throw new Error('uploading files not supported'); }
 
   // Manual control. `cmd` is one of:
   //   { action: 'jog', axis: 'x'|'y'|'z', distance }   (mm, relative)

@@ -167,9 +167,7 @@ export function renderSlot() {
 }
 
 export function renderPrinterFiles() {
-  return renderToStaticMarkup(
-    <FileDialog request={{ printerId: 'sim', printerName: 'Simulator', library: [] }} close={() => {}} />
-  );
+  return renderToStaticMarkup(<FileDialog request={{ printerId: 'sim', printerName: 'Simulator' }} close={() => {}} />);
 }
 
 export function renderPastPrintDialog() {
@@ -647,3 +645,5 @@ export function renderRollAdjustment() {
     />
   );
 }
+
+export { browseLibrary, browsePrinter, crumbsOf, libraryFolders, sorted } from './printing/browse';

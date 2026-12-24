@@ -50,6 +50,8 @@ export interface LibraryItem {
   printerModel?: string;
   slicedFor?: string;
   sentTo?: string[];
+  // Copies in a folder on a printer, `file` being the path there.
+  sentAs?: { printerId: string; file: string }[];
   previousNames?: string[];
   copies?: number;
   // The models of a print file sliced from several, this one's own first.
@@ -72,7 +74,7 @@ export interface Printer {
   status: string;
   model?: string;
   type?: string;
-  capabilities?: { files?: boolean };
+  capabilities?: { files?: boolean; folders?: boolean };
 }
 export interface Slicer {
   available: boolean;
@@ -85,7 +87,7 @@ declare global {
     LibraryBridge: {
       snapshot: () => { library: LibraryItem[]; folders: string[]; info?: LibraryInfo; slicer: Slicer };
       upload: (url: string, file: File, onProgress: (value: UploadProgressState) => void) => Promise<LibraryItem>;
-      slice: (item: LibraryItem) => void;
+      slice: (item: LibraryItem, printerId?: string) => void;
       preview: (item: LibraryItem) => void;
       supportsPreview: (name: string) => boolean;
       refreshPreviews: () => void;

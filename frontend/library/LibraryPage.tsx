@@ -6,6 +6,7 @@ import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
+import { useStored } from '../components/useStored';
 import { EditDialog, FolderDialog } from './LibraryDialogs';
 import { BulkBar, BulkDialog, movable, moveItems, removeItems } from './BulkActions';
 import { ContextMenu } from './ContextMenu';
@@ -44,28 +45,6 @@ import {
 } from './types';
 import type { LibraryItem, LibraryKind, LibraryScope, LibrarySort, Printer, Slicer } from './types';
 
-// Remembered in this browser, when it allows that.
-function useStored<T>(key: string, initial: T, valid: (value: T) => boolean): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key) || 'null');
-      return saved !== null && valid(saved) ? saved : initial;
-    } catch {
-      return initial;
-    }
-  });
-  return [
-    value,
-    (next) => {
-      setValue(next);
-      try {
-        localStorage.setItem(key, JSON.stringify(next));
-      } catch {
-        /* storage unavailable */
-      }
-    },
-  ];
-}
 const toggled = (set: Set<string>, value: string) => {
   const next = new Set(set);
   if (!next.delete(value)) next.add(value);

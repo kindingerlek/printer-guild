@@ -24,7 +24,7 @@ class MoonrakerDriver extends PrinterDriver {
     this.limits = { nozzle: Number(cfg.maxNozzle) || 300, bed: Number(cfg.maxBed) || 120, jog: 100 };
     this.fileInfo = new Map(); // file -> { estimate, thumb }
     this.state.capabilities = {
-      pause: true, resume: true, cancel: true, light: !!cfg.lightPin, files: true,
+      pause: true, resume: true, cancel: true, light: !!cfg.lightPin, files: true, folders: true,
       control: { jog: true, home: true, motorsOff: true, temps: ['nozzle', 'bed'], fans: ['part'], speed: 'percent', limits: this.limits },
     };
   }
@@ -157,17 +157,17 @@ class MoonrakerDriver extends PrinterDriver {
 
   async listFiles() {
     const files = await this.request('/server/files/list?root=gcodes');
-    return (files || []).sort((a, b) => b.modified - a.modified).map((f) => ({ name: f.path, size: f.size || null }));
+    return (files || []).sort((a, b) => b.modified - a.modified).map((f) => ({ name: f.path, size: f.size || null, modified: f.modified ? f.modified * 1000 : null }));
   }
 
   async startPrint(file) {
     await this.request(`/printer/print/start?filename=${encodeURIComponent(file)}`, { method: 'POST' });
   }
 
-  async upload(name, data) {
+  async upload(name, data, folder = '') {
     if (!/\.(gcode|g|gco)$/i.test(name)) throw new Error('Klipper prints .gcode files');
     await postMultipart(`${this.base}/server/files/upload`, {
-      fields: { root: 'gcodes' },
+      fields: { root: 'gcodes', ...(folder ? { path: folder } : {}) },
       file: { field: 'file', name, data },
       headers: this.cfg.apiKey ? { 'X-Api-Key': this.cfg.apiKey } : {},
     });

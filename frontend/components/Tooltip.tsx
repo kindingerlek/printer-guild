@@ -7,7 +7,7 @@ import { Button } from './Button';
 // Spread `props` on the element it describes and render `tooltip` next to it.
 export function useTooltip(text: string | null) {
   const id = useId();
-  const [place, setPlace] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const [place, setPlace] = useState<{ left: number; top: number; below: boolean; host: Element } | null>(null);
   const show = (element: Element) => {
     const rect = element.getBoundingClientRect();
     const below = rect.top < 60;
@@ -16,6 +16,8 @@ export function useTooltip(text: string | null) {
       left: Math.max(halfWidth + 12, Math.min(window.innerWidth - halfWidth - 12, rect.left + rect.width / 2)),
       top: below ? rect.bottom + 8 : rect.top - 8,
       below,
+      // An open dialog covers the rest of the page, tooltips included.
+      host: element.closest('dialog') || document.body,
     });
   };
   const hide = () => setPlace(null);
@@ -27,8 +29,8 @@ export function useTooltip(text: string | null) {
       onMouseEnter: (event: { currentTarget: Element }) => show(event.currentTarget),
       onMouseLeave: hide,
       // Not when focus comes back by itself, such as after closing a dialog.
-      onFocus: (event: { currentTarget: Element }) => {
-        if (event.currentTarget.matches(':focus-visible')) show(event.currentTarget);
+      onFocus: (event: { currentTarget: Element; target: Element }) => {
+        if (event.target.matches(':focus-visible')) show(event.currentTarget);
       },
       onBlur: hide,
     },
@@ -43,9 +45,36 @@ export function useTooltip(text: string | null) {
         >
           {text}
         </span>,
-        document.body
+        place.host
       ),
   };
+}
+
+// Wraps what it describes, which also works for buttons that are disabled.
+// With `whenCut`, only while the element inside doesn't fit.
+export function Hint({
+  text,
+  whenCut = false,
+  children,
+  ...rest
+}: ComponentPropsWithoutRef<'span'> & { text: string; whenCut?: boolean }) {
+  const { props, tooltip, hide } = useTooltip(text);
+  const fits = (element: Element) => {
+    const inside = element.firstElementChild || element;
+    return whenCut && inside.scrollWidth <= inside.clientWidth;
+  };
+  return (
+    <span
+      {...rest}
+      {...props}
+      onMouseEnter={(event) => !fits(event.currentTarget) && props.onMouseEnter(event)}
+      onFocus={(event) => !fits(event.currentTarget) && props.onFocus(event)}
+      onClick={hide}
+    >
+      {children}
+      {tooltip}
+    </span>
+  );
 }
 
 export function IconButton({
