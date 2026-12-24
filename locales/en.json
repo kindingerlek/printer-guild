@@ -1,4 +1,6 @@
 {
+  "Slot {{number}}": "Slot {{number}}",
+  "off": "off",
   "{{count}} timelapses_one": "{{count}} timelapse",
   "{{count}} timelapses_other": "{{count}} timelapses",
   "{{size}} on disk": "{{size}} on disk",

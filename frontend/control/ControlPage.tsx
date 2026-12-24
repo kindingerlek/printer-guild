@@ -5,7 +5,10 @@ import { currentUser, may, mayStop } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { Field } from '../components/Field';
 import { NoAccess } from '../components/NoAccess';
+import { Select } from '../components/Select';
+import { Hint } from '../components/Tooltip';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { MotionPanel } from './MotionPanel';
@@ -13,25 +16,13 @@ import { ThermalPanel } from './ThermalPanel';
 import { FilamentPanel } from './FilamentPanel';
 import { LightButton } from '../printers/DeviceButtons';
 import { PowerControls } from '../printers/PowerControls';
+import { StatusBadge } from '../printers/StatusBadge';
 import { CameraPanel } from './CameraPanel';
 import { ControlTabs, sectionId, tabId, usePhone } from './ControlTabs';
 import type { ControlSection } from './ControlTabs';
 import { busyStatuses, duration } from './types';
 import type { ControlPrinter, Send, Spool } from './types';
 
-const labels: Record<string, string> = {
-  offline: 'Offline',
-  idle: 'Ready',
-  preparing: 'Preparing',
-  heating: 'Heating',
-  printing: 'Printing',
-  pausing: 'Pausing',
-  paused: 'Paused',
-  cancelling: 'Cancelling',
-  completed: 'Done',
-  busy: 'Busy',
-  error: 'Error',
-};
 function ControlView({
   printer,
   printers,
@@ -175,28 +166,19 @@ function ControlView({
     </>
   );
   const picker = (
-    <select
-      id="ctl-printer"
-      aria-label={phone ? i18n.t('Printer') : undefined}
+    <Select
+      className="ctl-picker"
+      label={phone ? i18n.t('Printer') : undefined}
       value={printer.id}
-      onChange={(event) => {
-        location.hash = `#control/${encodeURIComponent(event.target.value)}`;
+      pick={(id) => {
+        location.hash = `#control/${encodeURIComponent(id)}`;
       }}
-    >
-      {printers.map((item) => (
-        <option key={item.id} value={item.id}>
-          {item.name}
-        </option>
-      ))}
-    </select>
+      options={printers.map((item) => ({ id: item.id, text: item.name }))}
+    />
   );
   const files = (
     <aside className="panel ctl-files">
-      {!phone && (
-        <label className="ctl-pick-label">
-          {i18n.t('Printer')} {picker}
-        </label>
-      )}
+      {!phone && <Field label={i18n.t('Printer')}>{picker}</Field>}
       {canUpload && (
         <>
           <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
@@ -271,9 +253,7 @@ function ControlView({
             ) : (
               <h2 className="name">{printer.name}</h2>
             )}
-            <span className="pill" data-s={status}>
-              {i18n.t(labels[status] || status)}
-            </span>
+            <StatusBadge status={status} />
           </div>
           <div className="job-head">
             {job?.thumb && (
@@ -284,11 +264,11 @@ function ControlView({
               />
             )}
             <div className="job-title">
-              <p className="file" title={job?.file || ''}>
+              <Hint className="file" text={job?.file || ''} whenCut>
                 {prep
                   ? i18n.t('Preparing {{file}}', { file: job?.file || i18n.t('print') })
                   : job?.file || (printer.online ? i18n.t('No active job') : i18n.t('Printer offline'))}
-              </p>
+              </Hint>
               {prep && (
                 <p className="stage">
                   {[
@@ -324,7 +304,7 @@ function ControlView({
                   <dd>
                     {remaining
                       ? approximate +
-                        new Date(Date.now() + remaining * 1000).toLocaleString(undefined, {
+                        new Date(Date.now() + remaining * 1000).toLocaleString(i18n.language, {
                           weekday: 'short',
                           hour: 'numeric',
                           minute: '2-digit',
@@ -342,22 +322,23 @@ function ControlView({
               <>
                 {!printBar && printActions}
                 {canControl && printer.online && status === 'completed' && (
-                  <Button
-                    title={i18n.t('The plate is clear: mark the printer ready for the next print')}
-                    onClick={() => void run('clear')}
+                  <Hint
+                    className="hint-box"
+                    text={i18n.t('The plate is clear: mark the printer ready for the next print')}
                   >
-                    {i18n.t('Clear')}
-                  </Button>
+                    <Button onClick={() => void run('clear')}>{i18n.t('Clear')}</Button>
+                  </Hint>
                 )}
                 {ctl.motorsOff && may('printers:move') && (
-                  <Button
-                    variant="ghost"
-                    disabled={busy || !printer.online}
-                    title={i18n.t('Disable stepper motors')}
-                    onClick={() => void send({ action: 'motorsOff' }, i18n.t('Motors off'))}
-                  >
-                    {i18n.t('Motors off')}
-                  </Button>
+                  <Hint className="hint-box" text={i18n.t('Disable stepper motors')}>
+                    <Button
+                      variant="ghost"
+                      disabled={busy || !printer.online}
+                      onClick={() => void send({ action: 'motorsOff' }, i18n.t('Motors off'))}
+                    >
+                      {i18n.t('Motors off')}
+                    </Button>
+                  </Hint>
                 )}
               </>
             }
@@ -457,7 +438,12 @@ export function ControlPage() {
     };
   }, []);
   const printer = printers.find((item) => item.id === id);
-  if (!active) return null;
+  // The address without a printer opens the first one.
+  const first = active && !id ? printers[0]?.id : undefined;
+  useEffect(() => {
+    if (first) location.replace(`#control/${encodeURIComponent(first)}`);
+  }, [first]);
+  if (!active || first) return null;
   if (!printer) return loaded ? <NoAccess /> : null;
   return (
     <ControlView

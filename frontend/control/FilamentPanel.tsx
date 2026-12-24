@@ -1,5 +1,7 @@
 import i18n from '../i18n';
 import { Button } from '../components/Button';
+import { Hint } from '../components/Tooltip';
+import { formatDate, formatFullDate } from '../dates';
 import type { ControlPrinter, Slot, Spool } from './types';
 import { formatNumber } from '../number';
 
@@ -32,7 +34,7 @@ export function FilamentPanel({
           const roll = spools.find((spool) => spool.printerId === printer.id && spool.slot === slot.index),
             color = roll?.color || slot.color;
           const title = roll?.spoolmanId
-            ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? i18n.t('Balance out of date') : i18n.t('Up to date')} · ${roll.spoolmanUpdatedAt ? new Date(roll.spoolmanUpdatedAt).toLocaleString(i18n.language) : '—'}`
+            ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? i18n.t('Balance out of date') : i18n.t('Up to date')} · ${roll.spoolmanUpdatedAt ? formatFullDate(roll.spoolmanUpdatedAt) : '—'}`
             : roll
               ? i18n.t(
                   '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
@@ -40,7 +42,7 @@ export function FilamentPanel({
                     remaining: formatNumber(roll.remainingGrams),
                     capacity: formatNumber(roll.capacityGrams),
                     used: Math.round(roll.usedGrams),
-                    date: new Date(roll.baseAt).toLocaleDateString(i18n.language),
+                    date: formatDate(roll.baseAt),
                     current: Math.round(roll.liveGrams)
                       ? i18n.t(', including {{used}} g from the print running now', {
                           used: Math.round(roll.liveGrams),
@@ -54,22 +56,23 @@ export function FilamentPanel({
               key={slot.index}
               data-link={roll && `#control/${encodeURIComponent(printer.id)}/spool/${roll.id}`}
               className={`spool${slot.ready ? '' : ' empty'}${roll?.percent != null && roll.percent < 15 ? ' low' : ''}`}
-              title={title}
             >
-              <div className="spool-reel">
-                <span className="spool-color" style={color ? { background: `rgb(${color.join(',')})` } : undefined} />
-              </div>
-              <span className="spool-type">
-                {!slot.ready
-                  ? i18n.t('Empty')
-                  : roll?.material || slot.type || (slot.single ? i18n.t('Spool') : i18n.t('Unknown'))}
-              </span>
+              <Hint className="spool-what" text={title || ''}>
+                <span className="spool-reel">
+                  <span className="spool-color" style={color ? { background: `rgb(${color.join(',')})` } : undefined} />
+                </span>
+                <span className="spool-type">
+                  {!slot.ready
+                    ? i18n.t('Empty')
+                    : roll?.material || slot.type || (slot.single ? i18n.t('Spool') : i18n.t('Unknown'))}
+                </span>
+              </Hint>
               <span className="spool-meta">
                 {roll?.spoolmanId
-                  ? `Spoolman #${roll.spoolmanId} · ${roll.spoolmanMissing || roll.spoolmanArchived ? i18n.t('Unavailable') : roll.stale ? i18n.t('Out of date') : new Date(roll.spoolmanUpdatedAt!).toLocaleString(i18n.language)}`
+                  ? `Spoolman #${roll.spoolmanId} · ${roll.spoolmanMissing || roll.spoolmanArchived ? i18n.t('Unavailable') : roll.stale ? i18n.t('Out of date') : formatDate(roll.spoolmanUpdatedAt)}`
                   : slot.single
                     ? roll?.brand || i18n.t('Single extruder')
-                    : `Slot ${slot.index + 1}${roll?.brand ? ` · ${roll.brand}` : ''}`}
+                    : `${i18n.t('Slot {{number}}', { number: slot.index + 1 })}${roll?.brand ? ` · ${roll.brand}` : ''}`}
               </span>
               {roll && (
                 <div className="spool-bar">

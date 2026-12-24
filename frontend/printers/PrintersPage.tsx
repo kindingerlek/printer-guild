@@ -4,6 +4,8 @@ import type { User } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { Hint } from '../components/Tooltip';
+import { StatusBadge } from './StatusBadge';
 import { Card } from '../components/Card';
 import { DeviceIcon, LightButton } from './DeviceButtons';
 import { PowerControls, type PowerPrinter } from './PowerControls';
@@ -53,19 +55,6 @@ declare global {
     };
   }
 }
-const labels: Record<string, string> = {
-  offline: 'Offline',
-  idle: 'Ready',
-  preparing: 'Preparing',
-  heating: 'Heating',
-  printing: 'Printing',
-  pausing: 'Pausing',
-  paused: 'Paused',
-  cancelling: 'Cancelling',
-  completed: 'Done',
-  busy: 'Busy',
-  error: 'Error',
-};
 const active = ['printing', 'pausing', 'paused', 'heating'];
 function duration(seconds?: number) {
   if (seconds == null || !Number.isFinite(seconds)) return '—';
@@ -135,9 +124,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
             <h2 className="name">{printer.name}</h2>
             <p className="model">{[printer.model, printer.host].filter(Boolean).join(' · ') || printer.type}</p>
           </div>
-          <span className="pill" data-s={state}>
-            {i18n.t(labels[state] || state)}
-          </span>
+          <StatusBadge status={state} />
         </div>
         {job ? (
           <div className="job">
@@ -153,11 +140,11 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
                 />
               )}
               <div className="job-title">
-                <p className="file" title={job.file || ''}>
+                <Hint className="file" text={job.file || ''} whenCut>
                   {preparing
                     ? i18n.t('Preparing {{file}}', { file: job.file || i18n.t('print') })
                     : job.file || i18n.t('Untitled')}
-                </p>
+                </Hint>
                 {preparing && <p className="stage">{stage}</p>}
               </div>
             </div>
@@ -191,7 +178,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
             <div className="temps">
               {Object.entries(printer.temps || {}).map(([key, temp]) => (
                 <div className="temp" key={key}>
-                  <span className="k">{key[0].toUpperCase() + key.slice(1)}</span>
+                  <span className="k">{i18n.t(key[0].toUpperCase() + key.slice(1))}</span>
                   <span className="v">
                     {degree(temp.cur)}
                     {temp.target ? (
@@ -240,14 +227,14 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
                     </Button>
                   )}
                 {online && can(user, 'print:control') && state === 'completed' && (
-                  <Button
-                    className="act-clear"
-                    title={i18n.t('The plate is clear: mark the printer ready for the next print')}
-                    disabled={!!busy}
-                    onClick={() => void run('clear')}
+                  <Hint
+                    className="hint-box"
+                    text={i18n.t('The plate is clear: mark the printer ready for the next print')}
                   >
-                    {i18n.t('Clear')}
-                  </Button>
+                    <Button className="act-clear" disabled={!!busy} onClick={() => void run('clear')}>
+                      {i18n.t('Clear')}
+                    </Button>
+                  </Hint>
                 )}
                 {online && can(user, 'print:start') && caps.files && ['idle', 'completed'].includes(state) && (
                   <Button
@@ -267,14 +254,15 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
               busy={!!busy}
               onToggle={(on) => void run('light', { on })}
             />
-            <a
-              className="device-btn act-controls"
-              href={`#control/${encodeURIComponent(printer.id)}`}
-              aria-label={i18n.t('Controls')}
-              title={i18n.t('Controls')}
-            >
-              <DeviceIcon name="controls" />
-            </a>
+            <Hint className="hint-box" text={i18n.t('Controls')}>
+              <a
+                className="device-btn act-controls"
+                href={`#control/${encodeURIComponent(printer.id)}`}
+                aria-label={i18n.t('Controls')}
+              >
+                <DeviceIcon name="controls" />
+              </a>
+            </Hint>
           </PowerControls>
         </div>
       </div>

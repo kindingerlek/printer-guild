@@ -1306,7 +1306,7 @@ test('power buttons follow permissions and never offer to end a print without on
   });
   assert.doesNotMatch(renderPower(printer(), user()), /<button/);
   const off = user('printers:power-off');
-  assert.match(renderPower(printer(), off), /aria-checked="true"[^>]*Click to turn it off/);
+  assert.match(renderPower(printer(), off), /act-power" role="switch" aria-checked="true"/);
   assert.doesNotMatch(renderPower(printer(), off), /Exhaust fan|disabled/);
   assert.match(renderPower(printer(), user('printers:power-on')), /disabled/);
   assert.match(renderPower(printer(), user('printers:automations')), /Exhaust fan/);
