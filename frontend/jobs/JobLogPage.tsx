@@ -32,6 +32,7 @@ import {
   jobGrams,
   outcomeName,
   outcomeTone,
+  endReason,
   printersOf,
   quantitiesOf,
   sortItems,
@@ -180,7 +181,7 @@ function JobRow({
       </td>
       <td className="item" role="cell">
         <Name>{job.item}</Name>
-        {job.endReason && <span className="lib-sub job-reason">{job.endReason}</span>}
+        {job.endReason && <span className="lib-sub job-reason">{endReason(job.endReason)}</span>}
         {usage && (
           <span className="lib-sub job-reason">
             {i18n.t(usage.review ? 'Spoolman did not confirm the usage' : 'Usage not recorded in Spoolman')}

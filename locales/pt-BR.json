@@ -1,4 +1,8 @@
 {
+  "{{reason}} (at {{place}})": "{{reason}} (em {{place}})",
+  "Printer moved on to {{file}}": "A impressora passou para {{file}}",
+  "The hub restarted during this print and found the printer idle": "O hub reiniciou durante esta impressão e encontrou a impressora parada",
+  "Printer went back to idle without reporting a finish": "A impressora voltou a ficar parada sem informar o término",
   "Cancel print on {{name}}?": "Cancelar impressão em {{name}}?",
   "{{file}} will be stopped. This can't be undone.": "{{file}} será interrompida. Esta ação não pode ser desfeita.",
   "Slot {{number}}": "Slot {{number}}",

@@ -122,6 +122,22 @@ export const outcomeName = (outcome: string) => i18n.t(outcomeNames[outcome] || 
 export const outcomeTone = (outcome: string): BadgeTone =>
   (({ completed: 'ok', printing: 'info', failed: 'danger' }) as Record<string, BadgeTone>)[outcome] || 'neutral';
 
+// Why a print ended, in the person's language. The hub keeps it in English, as lib/jobs.js
+// writes it: "<reason> (at 43%, layer 57 of 240)". A printer's own message stays as it came.
+export function endReason(text: string): string {
+  const [, reason, progress, layer, total] = text.match(/^(.*) \(at (\d+)%(?:, layer (\d+)(?: of (\d+))?)?\)$/s) || [];
+  if (!reason) return text;
+  const file = reason.match(/^Printer moved on to (.*)$/s)?.[1];
+  const place = [
+    `${progress}%`,
+    layer && (total ? i18n.t('layer {{layer}} of {{total}}', { layer, total }) : i18n.t('layer {{layer}}', { layer })),
+  ].filter(Boolean);
+  return i18n.t('{{reason}} (at {{place}})', {
+    reason: file ? i18n.t('Printer moved on to {{file}}', { file }) : i18n.t(reason),
+    place: place.join(', '),
+  });
+}
+
 // Grams used or, before that is known, planned.
 export const jobGrams = (job: Job) =>
   job.grams ?? (job.filamentPlan ? job.filamentPlan.reduce((sum, entry) => sum + entry.grams, 0) : null);

@@ -1,4 +1,9 @@
 {
+  "{{reason}} (at {{place}})": "{{reason}} (at {{place}})",
+  "Printer moved on to {{file}}": "Printer moved on to {{file}}",
+  "Printer reported an error": "Printer reported an error",
+  "The hub restarted during this print and found the printer idle": "The hub restarted during this print and found the printer idle",
+  "Printer went back to idle without reporting a finish": "Printer went back to idle without reporting a finish",
   "Cancel print on {{name}}?": "Cancel print on {{name}}?",
   "{{file}} will be stopped. This can't be undone.": "{{file}} will be stopped. This can't be undone.",
   "Slot {{number}}": "Slot {{number}}",

@@ -15,7 +15,7 @@ import { formatNumber } from '../number';
 import { may } from '../permissions';
 import { ClosingPanel } from './ClosingPanel';
 import { Facts } from './Facts';
-import { duration, outcomeName, outcomeTone } from './model';
+import { duration, endReason, outcomeName, outcomeTone } from './model';
 import type { Job } from './model';
 import { rollName } from './rollName';
 import { useFormChanges } from './useFormChanges';
@@ -127,7 +127,7 @@ export function AttemptSummary({ data, job, close }: { data: Detail; job: Job; c
               {job.manual && <Badge>{i18n.t('manual')}</Badge>}
             </>,
           ],
-          [i18n.t('What happened?'), job.endReason],
+          [i18n.t('What happened?'), job.endReason && endReason(job.endReason)],
           [i18n.t('Made for'), madeFor(data)],
           [
             i18n.t('Request'),
