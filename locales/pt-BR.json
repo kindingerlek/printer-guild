@@ -1,4 +1,6 @@
 {
+  "Cancel print on {{name}}?": "Cancelar impressão em {{name}}?",
+  "{{file}} will be stopped. This can't be undone.": "{{file}} será interrompida. Esta ação não pode ser desfeita.",
   "Slot {{number}}": "Slot {{number}}",
   "off": "desligado",
   "{{count}} timelapses_one": "{{count}} timelapse",
@@ -502,8 +504,6 @@
   "Color": "Cor",
   "Brand (optional)": "Marca (opcional)",
   "Remove roll": "Remover bobina",
-  "Cancel print on": "Cancelar impressão em",
-  "will be stopped. This can't be undone.": "será interrompida. Esta ação não pode ser desfeita.",
   "Keep printing": "Continuar imprimindo",
   "Cancel print": "Cancelar impressão",
   "Preset": "Predefinição",

@@ -270,7 +270,7 @@ All in `frontend/components/`, unless noted.
 | Money | `formatMoney`, `parseMoney` in `frontend/currency.ts` |
 | Density | `Density` in `public/theme.js`, set before the first paint |
 
-Spools, library and a printer's files don't follow this guide
+Spools and library don't follow this guide
 everywhere yet: some still have native selects and tooltips. Don't copy those;
 move them to these components when you change them.
 

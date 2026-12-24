@@ -1,4 +1,6 @@
 {
+  "Cancel print on {{name}}?": "Cancel print on {{name}}?",
+  "{{file}} will be stopped. This can't be undone.": "{{file}} will be stopped. This can't be undone.",
   "Slot {{number}}": "Slot {{number}}",
   "off": "off",
   "{{count}} timelapses_one": "{{count}} timelapse",
@@ -513,8 +515,6 @@
   "Color": "Color",
   "Brand (optional)": "Brand (optional)",
   "Remove roll": "Remove roll",
-  "Cancel print on": "Cancel print on",
-  "will be stopped. This can't be undone.": "will be stopped. This can't be undone.",
   "Keep printing": "Keep printing",
   "Cancel print": "Cancel print",
   "Preset": "Preset",

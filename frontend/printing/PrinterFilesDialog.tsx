@@ -362,17 +362,17 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const empty = !listing.folders.length && !listing.files.length;
 
   return (
-    <Modal full className="files-dialog" titleId="printer-files-title" onClose={close} busy={busy}>
+    <Modal
+      size="large"
+      className="files-dialog"
+      title={i18n.t('Browse files')}
+      subtitle={printerName}
+      onClose={close}
+      // Nothing here is a change to lose.
+      dirty={false}
+      busy={busy}
+    >
       <div className="dlg" ref={body}>
-        <div className="finance-dialog-head">
-          <h3 id="printer-files-title">
-            {i18n.t('Browse files')}{' '}
-            <span className="fx-for">
-              <span aria-hidden="true">›</span> {printerName}
-            </span>
-          </h3>
-          <Action icon="close" label={i18n.t('Close')} variant="ghost" disabled={busy} onClick={close} />
-        </div>
         {seesPrinter && seesLibrary && (
           <SegmentedControl<Source>
             className="seg-full"

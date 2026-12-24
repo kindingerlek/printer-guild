@@ -8,7 +8,9 @@ import { may } from '../permissions';
 import { thumbUrl } from '../library/types';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
+import { checkFields, Field } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
 import { SpoolSelect } from '../components/SpoolSelect';
 import type { ControlPrinter, Slot, Spool } from '../control/types';
 
@@ -23,11 +25,43 @@ type CatalogFilament = {
   weight: number;
   spool_weight?: number | null;
 };
+const sizes: [grams: number, label: string][] = [
+  [1000, '1 kg'],
+  [750, '750 g'],
+  [500, '500 g'],
+  [250, '250 g'],
+  [2000, '2 kg'],
+  [3000, '3 kg'],
+];
+const names = [
+  'customName',
+  'customMaterial',
+  'customDensity',
+  'customDiameter',
+  'customColor',
+  'initialWeight',
+  'spoolWeight',
+  'amount',
+  'buyerId',
+  'price',
+  'location',
+  'lotNumber',
+  'firstUsed',
+  'lastUsed',
+  'comment',
+  'capacity',
+  'remaining',
+  'material',
+  'color',
+  'brand',
+  'adjust',
+] as const;
 type Roll = { mode: 'new' | 'adjust'; state: ControlPrinter; slot: Slot; roll?: Spool };
 export function RollDialog({ request, close }: { request: Roll; close: () => void }) {
   const { mode, state, slot, roll: initialRoll } = request,
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [errors, setErrors] = useState<Partial<Record<(typeof names)[number], string>>>({});
   const [roll, setRoll] = useState(initialRoll);
   const [external, setExternal] = useState<
     {
@@ -137,7 +171,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   const selectedLocal = filaments.find((item) => String(item.id) === selection);
   const selectedColor = selectedCatalog?.color_hex || selectedLocal?.color_hex;
   const selectedWeight = selectedCatalog?.weight ?? selectedLocal?.weight;
-  const where = slot.single ? state.name : `${state.name}, slot ${slot.index + 1}`;
+  const where = slot.single ? state.name : `${state.name}, ${i18n.t('Slot {{number}}', { number: slot.index + 1 })}`;
   const hex = (color?: number[] | null) =>
     '#' + (color || [204, 204, 204]).map((value) => Math.round(value).toString(16).padStart(2, '0')).join('');
   const selectedSpoolUnavailable =
@@ -146,26 +180,33 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
     externalId !== 'create' &&
     !external.some((item) => String(item.id) === externalId);
   const capacity =
-    roll?.capacityGrams && [1000, 750, 500, 250, 2000, 3000].includes(roll.capacityGrams) ? roll.capacityGrams : 1000;
+    roll?.capacityGrams && sizes.some(([grams]) => grams === roll.capacityGrams) ? roll.capacityGrams : 1000;
   return (
-    <Modal full titleId="roll-title" onClose={close} busy={busy} className="roll-dialog">
+    <Modal
+      size="medium"
+      title={mode === 'new' ? i18n.t('New roll') : i18n.t('Adjust roll')}
+      subtitle={
+        mode === 'new'
+          ? i18n.t('Loaded into {{where}}.', { where })
+          : i18n.t('{{where}}: estimated {{remaining}} g left of {{capacity}} g.', {
+              where,
+              remaining: formatNumber(roll?.remainingGrams),
+              capacity: formatNumber(roll?.capacityGrams),
+            })
+      }
+      onClose={close}
+      busy={busy}
+      className="roll-dialog"
+    >
       <Modal.Body className="form">
-        <h3 id="roll-title">{mode === 'new' ? i18n.t('New roll') : i18n.t('Adjust roll')}</h3>
-        <p className="dlg-hint">
-          {mode === 'new'
-            ? i18n.t('Loaded into {{where}}.', {
-                where,
-              })
-            : i18n.t('{{where}}: estimated {{remaining}} g left of {{capacity}} g.', {
-                where,
-                remaining: formatNumber(roll?.remainingGrams),
-                capacity: formatNumber(roll?.capacityGrams),
-              })}
-        </p>
         <form
           className="roll-form"
+          noValidate
           onSubmit={async (event) => {
             event.preventDefault();
+            const found = checkFields(event.currentTarget, names);
+            setErrors(found);
+            if (Object.keys(found).length) return;
             const data = new FormData(event.currentTarget);
             if (mode === 'new') {
               const description =
@@ -585,21 +626,18 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                         {selection === 'custom' && !customFilamentId && (
                           <div className="roll-custom-fields">
                             <div className="form-row">
-                              <label>
-                                {i18n.t('Filament name')} <input name="customName" maxLength={64} required />
-                              </label>
-                              <label>
-                                {i18n.t('Material')}{' '}
+                              <Field label={i18n.t('Filament name')} error={errors.customName}>
+                                <input name="customName" maxLength={64} required />
+                              </Field>
+                              <Field label={i18n.t('Material')} error={errors.customMaterial}>
                                 <input name="customMaterial" maxLength={64} placeholder="PLA" required />
-                              </label>
+                              </Field>
                             </div>
                             <div className="form-row three">
-                              <label>
-                                {i18n.t('Density (g/cm³)')}{' '}
+                              <Field label={i18n.t('Density (g/cm³)')} error={errors.customDensity}>
                                 <input name="customDensity" type="number" min="0.01" max="100" step="any" required />
-                              </label>
-                              <label>
-                                {i18n.t('Diameter (mm)')}{' '}
+                              </Field>
+                              <Field label={i18n.t('Diameter (mm)')} error={errors.customDiameter}>
                                 <input
                                   name="customDiameter"
                                   type="number"
@@ -609,11 +647,10 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                                   defaultValue="1.75"
                                   required
                                 />
-                              </label>
-                              <label>
-                                {i18n.t('Color')}{' '}
+                              </Field>
+                              <Field label={i18n.t('Color')} error={errors.customColor}>
                                 <input name="customColor" type="color" defaultValue="#cccccc" required />
-                              </label>
+                              </Field>
                             </div>
                           </div>
                         )}
@@ -621,8 +658,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                       <section className="roll-section" aria-labelledby="roll-quantity-heading">
                         <h4 id="roll-quantity-heading">{i18n.t('Spool and filament')}</h4>
                         <div className="form-row" key={selectedCatalog?.id || selection}>
-                          <label>
-                            {i18n.t('Initial filament weight (g)')}{' '}
+                          <Field label={i18n.t('Initial filament weight (g)')} error={errors.initialWeight}>
                             <input
                               name="initialWeight"
                               type="number"
@@ -632,9 +668,8 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                               defaultValue={selectedWeight || 1000}
                               required
                             />
-                          </label>
-                          <label>
-                            {i18n.t('Empty spool weight (g)')}{' '}
+                          </Field>
+                          <Field label={i18n.t('Empty spool weight (g)')} error={errors.spoolWeight}>
                             <input
                               name="spoolWeight"
                               type="number"
@@ -643,69 +678,61 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                               step="any"
                               defaultValue={selectedCatalog?.spool_weight ?? selectedLocal?.spool_weight ?? ''}
                             />
-                          </label>
+                          </Field>
                         </div>
-                        <label>
-                          {i18n.t('Filament amount')}
-                          <select value={amountMode} onChange={(event) => setAmountMode(event.target.value)}>
-                            <option value="full">{i18n.t('Full')}</option>
-                            <option value="used">{i18n.t('Used weight')}</option>
-                            <option value="remaining">{i18n.t('Remaining weight')}</option>
-                            <option value="measured">{i18n.t('Measured total weight')}</option>
-                          </select>
-                        </label>
+                        <Field label={i18n.t('Filament amount')}>
+                          <Select
+                            value={amountMode}
+                            pick={setAmountMode}
+                            options={[
+                              { id: 'full', text: i18n.t('Full') },
+                              { id: 'used', text: i18n.t('Used weight') },
+                              { id: 'remaining', text: i18n.t('Remaining weight') },
+                              { id: 'measured', text: i18n.t('Measured total weight') },
+                            ]}
+                          />
+                        </Field>
                         {amountMode !== 'full' && (
-                          <label>
-                            {i18n.t('Weight (g)')} <input name="amount" type="number" min="0" step="any" required />
-                          </label>
+                          <Field label={i18n.t('Weight (g)')} error={errors.amount}>
+                            <input name="amount" type="number" min="0" step="any" required />
+                          </Field>
                         )}
                       </section>
                       <section className="roll-section" aria-labelledby="roll-purchase-heading">
                         <h4 id="roll-purchase-heading">{i18n.t('Purchase')}</h4>
                         <div className="form-row">
-                          <label>
-                            {i18n.t('Buyer')}
-                            <PersonSelect name="buyerId" required defaultValue="">
-                              <option value="" disabled>
-                                {i18n.t('Select a buyer')}
-                              </option>
-                              {buyers.map((buyer) => (
-                                <option
-                                  data-person-name={buyer.username}
-                                  data-person-id={buyer.id}
-                                  key={buyer.id}
-                                  value={buyer.id}
-                                >
-                                  {buyer.username}
-                                </option>
-                              ))}
-                            </PersonSelect>
-                          </label>
-                          <label>
-                            {i18n.t('Price (optional)')}{' '}
+                          <Field label={i18n.t('Buyer')} error={errors.buyerId}>
+                            <PersonSelect
+                              name="buyerId"
+                              required
+                              people={buyers}
+                              placeholder={i18n.t('Select a buyer')}
+                            />
+                          </Field>
+                          <Field label={i18n.t('Price (optional)')} error={errors.price}>
                             <input name="price" type="number" min="0" max="100000000" step="any" />
-                          </label>
+                          </Field>
                         </div>
                       </section>
                       <section className="roll-section" aria-labelledby="roll-details-heading">
                         <h4 id="roll-details-heading">{i18n.t('Storage and details')}</h4>
-                        <label>
-                          {i18n.t('Location (optional)')} <input name="location" maxLength={64} />
-                        </label>
+                        <Field label={i18n.t('Location (optional)')} error={errors.location}>
+                          <input name="location" maxLength={64} />
+                        </Field>
                         <div className="form-row three">
-                          <label>
-                            {i18n.t('Lot number')} <input name="lotNumber" maxLength={64} />
-                          </label>
-                          <label>
-                            {i18n.t('First used')} <input name="firstUsed" type="date" />
-                          </label>
-                          <label>
-                            {i18n.t('Last used')} <input name="lastUsed" type="date" />
-                          </label>
+                          <Field label={i18n.t('Lot number')} error={errors.lotNumber}>
+                            <input name="lotNumber" maxLength={64} />
+                          </Field>
+                          <Field label={i18n.t('First used')} error={errors.firstUsed}>
+                            <input name="firstUsed" type="date" />
+                          </Field>
+                          <Field label={i18n.t('Last used')} error={errors.lastUsed}>
+                            <input name="lastUsed" type="date" />
+                          </Field>
                         </div>
-                        <label>
-                          {i18n.t('Comment')} <textarea name="comment" maxLength={850} />
-                        </label>
+                        <Field label={i18n.t('Comment')} error={errors.comment}>
+                          <textarea name="comment" maxLength={850} />
+                        </Field>
                       </section>
                     </>
                   )}
@@ -714,46 +741,33 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
               {externalId === 'local' && (
                 <>
                   <div className="form-row">
-                    <label>
-                      {i18n.t('Roll size')}{' '}
-                      <select name="capacity" defaultValue={capacity}>
-                        {[
-                          [1000, '1 kg'],
-                          [750, '750 g'],
-                          [500, '500 g'],
-                          [250, '250 g'],
-                          [2000, '2 kg'],
-                          [3000, '3 kg'],
-                        ].map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {i18n.t('Filament left (g)')}{' '}
+                    <Field label={i18n.t('Roll size')} error={errors.capacity}>
+                      <Select
+                        name="capacity"
+                        defaultValue={String(capacity)}
+                        options={sizes.map(([grams, text]) => ({ id: String(grams), text }))}
+                      />
+                    </Field>
+                    <Field label={i18n.t('Filament left (g)')} error={errors.remaining}>
                       <input name="remaining" type="number" min="0" max="10000" placeholder={i18n.t('Full roll')} />
-                    </label>
+                    </Field>
                   </div>
                   <div className="form-row">
-                    <label>
-                      {i18n.t('Material')}{' '}
+                    <Field label={i18n.t('Material')} error={errors.material}>
                       <input
                         name="material"
                         maxLength={40}
                         placeholder="PLA"
                         defaultValue={slot.type || roll?.material || ''}
                       />
-                    </label>
-                    <label>
-                      {i18n.t('Color')}{' '}
+                    </Field>
+                    <Field label={i18n.t('Color')} error={errors.color}>
                       <input name="color" type="color" defaultValue={hex(slot.color || roll?.color)} />
-                    </label>
+                    </Field>
                   </div>
-                  <label>
-                    {i18n.t('Brand (optional)')} <input name="brand" maxLength={40} defaultValue={roll?.brand || ''} />
-                  </label>
+                  <Field label={i18n.t('Brand (optional)')} error={errors.brand}>
+                    <input name="brand" maxLength={40} defaultValue={roll?.brand || ''} />
+                  </Field>
                 </>
               )}
             </>
@@ -761,10 +775,9 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
             <p>{i18n.t('This roll’s balance is managed in Spoolman.')}</p>
           ) : (
             <>
-              <label>
-                {i18n.t('Filament left on the roll (g)')}{' '}
+              <Field label={i18n.t('Filament left on the roll (g)')} error={errors.adjust}>
                 <input name="adjust" type="number" min="0" max="10000" defaultValue={roll?.remainingGrams ?? ''} />
-              </label>
+              </Field>
               <p className="dlg-hint">
                 {i18n.t('Tip: weigh the roll and subtract the empty spool (about 200–250 g for most 1 kg rolls).')}
               </p>
@@ -803,9 +816,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
               </Button>
             )}
             <span className="grow" />
-            <Button variant="ghost" disabled={busy} onClick={close}>
-              {i18n.t('Cancel')}
-            </Button>
+            <Modal.Cancel />
             <Button
               type="submit"
               variant="primary"
@@ -846,13 +857,16 @@ export function SharedDialogHost() {
   return (
     <>
       {confirmation && (
-        <Modal titleId="cancel-title" onClose={() => setConfirmation(null)}>
+        <Modal
+          size="small"
+          title={i18n.t('Cancel print on {{name}}?', { name: confirmation.name })}
+          onClose={() => setConfirmation(null)}
+        >
           <Modal.Body>
-            <h3 id="cancel-title">
-              {i18n.t('Cancel print on')} {confirmation.name}?
-            </h3>
             <p>
-              {confirmation.file || i18n.t('The current job')} {i18n.t("will be stopped. This can't be undone.")}
+              {i18n.t("{{file}} will be stopped. This can't be undone.", {
+                file: confirmation.file || i18n.t('The current job'),
+              })}
             </p>
             <Modal.Actions>
               <Button variant="ghost" onClick={() => setConfirmation(null)}>
@@ -872,15 +886,9 @@ export function SharedDialogHost() {
         </Modal>
       )}
       {picture && (
-        <Modal titleId="picture-title" onClose={() => setPicture(null)}>
+        <Modal size="medium" title={picture.name} onClose={() => setPicture(null)}>
           <Modal.Body>
-            <h3 id="picture-title">{picture.name}</h3>
             <img className="td-img" alt="" src={thumbUrl(picture)} />
-            <Modal.Actions>
-              <Button variant="ghost" onClick={() => setPicture(null)}>
-                {i18n.t('Close')}
-              </Button>
-            </Modal.Actions>
           </Modal.Body>
         </Modal>
       )}

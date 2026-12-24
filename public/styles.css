@@ -1655,11 +1655,8 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .sp-result.ok { border-color: var(--ok, var(--border)); }
 
 /* Roll registration: a compact catalog picker and spaced spool details. */
-.roll-dialog { width: min(680px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
-.roll-dialog .dlg { padding: 24px; }
-.roll-form, .roll-custom-fields { display: flex; flex-direction: column; gap: 18px; }
-.roll-form .form-row { gap: 16px; }
-.roll-form label { gap: 6px; font-size: 13px; }
+.roll-form, .roll-custom-fields { display: flex; flex-direction: column; gap: var(--space-field); }
+.roll-form .hub-field { margin: 0; }
 .roll-form input:not([type="color"]), .roll-form select, .roll-form textarea { box-sizing: border-box; width: 100%; min-width: 0; }
 .roll-local-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .roll-search { display: flex; flex-direction: column; gap: 8px; }
@@ -1680,7 +1677,7 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .roll-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 12px; }
 .roll-picker-options { display: flex; flex-direction: column; gap: 8px; }
 .roll-selected { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; text-align: left; border: 1px solid var(--accent); border-radius: var(--r); color: var(--text); background: var(--surface-2); cursor: pointer; }
-.roll-section { display: flex; flex-direction: column; gap: 14px; }
+.roll-section { display: flex; flex-direction: column; gap: var(--space-field); }
 .roll-section + .roll-section { border-top: 1px solid var(--border); padding-top: 18px; }
 .roll-section h4 { margin: 0; font-size: 14px; color: var(--text); }
 .roll-selected small { color: var(--muted); font-size: 12px; }
@@ -1688,7 +1685,6 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .roll-selected:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .roll-custom-fields { padding: 16px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
 @media (max-width: 550px) {
-  .roll-dialog .dlg { padding: 18px; }
   .roll-form .form-row, .roll-form .form-row.three { grid-template-columns: 1fr; }
   .roll-result-meta { flex-direction: column; align-items: flex-end; }
 }
@@ -2534,8 +2530,6 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 
 /* ---- Browse files ---- */
 .files-dialog > .dlg { display: flex; flex-direction: column; gap: 12px; }
-.files-dialog h3 { margin: 0; overflow-wrap: anywhere; }
-.files-dialog .finance-dialog-head { align-items: center; margin-bottom: 0; }
 .fx-label { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .fx-action { display: inline-flex; flex: none; }
 .fx-action > .btn.icon { display: inline-flex; align-items: center; min-width: 38px; min-height: 38px; box-sizing: border-box; }
@@ -2546,7 +2540,6 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .files-dialog .dlg-actions { flex-wrap: wrap; margin-top: 0; }
 .files-dialog .dlg-actions > .progress { flex: 1 0 100%; margin: 0; }
 .files-dialog .progress-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-for { color: var(--muted); font-weight: 500; }
 .fx-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fx-tools > input[type="search"] { flex: 1 1 200px; min-width: 0; }
 .fx-tools > .select { flex: 0 1 auto; }
@@ -2585,7 +2578,7 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 /* The list takes what is left of a dialog that keeps its size. */
 @media (min-width: 601px) and (min-height: 501px) {
   dialog.files-dialog { width: min(860px, calc(100vw - 32px)); }
-  .files-dialog > .dlg { box-sizing: border-box; height: min(700px, calc(100dvh - 34px)); }
+  dialog.modal.files-dialog > .dlg { flex: none; box-sizing: border-box; height: min(640px, calc(100dvh - 110px)); }
   .fx-area { flex: 1; min-height: 0; }
   .fx-scroll { height: 100%; overflow: auto; border-radius: inherit; }
   .fx-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
