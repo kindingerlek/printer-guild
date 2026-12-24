@@ -251,6 +251,12 @@ const server = http.createServer(async (req, res) => {
         },
       });
     }
+    if (url.pathname === '/profiles/filament-ids') {
+      const vendor = url.searchParams.get('vendor');
+      const machine = url.searchParams.get('machine');
+      store.resolve(vendor, 'machine', machine);
+      return json(res, 200, store.filamentIds(vendor, machine));
+    }
     if (url.pathname === '/profiles/imported') {
       const vendor = url.searchParams.get('vendor');
       const machine = url.searchParams.get('machine');

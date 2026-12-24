@@ -3017,3 +3017,8 @@ button.summary-source:is(:hover, [aria-expanded=true]) .summary-bar { outline: 1
 .power-spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: power-spin .7s linear infinite; }
 @keyframes power-spin { to { transform: rotate(360deg); } }
 .status-notice-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 18px; line-height: 1; padding: 0 3px; }
+
+/* Settings → Slicer connection */
+.slicer-key { flex-wrap: wrap; }
+.slicer-key .ps-info { flex-basis: 260px; }
+.slicer-key-value { overflow-wrap: anywhere; user-select: all; }

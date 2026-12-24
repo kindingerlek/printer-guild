@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-A tour of each part of the app: [themes](#themes), the [control panel](#control-panel), [filament rolls](#filament-rolls), the [library and starting prints](#files-library-uploads-and-starting-prints), [slicing](#models-and-slicing), [timelapses](#timelapses) the [job log](#job-log), [maintenance](#maintenance) and [notifications](#notifications).
+A tour of each part of the app: [themes](#themes), the [control panel](#control-panel), [filament rolls](#filament-rolls), the [library and starting prints](#files-library-uploads-and-starting-prints), [slicing](#models-and-slicing), [connecting a slicer](#connecting-a-slicer), [timelapses](#timelapses) the [job log](#job-log), [maintenance](#maintenance) and [notifications](#notifications).
 
 ## Themes
 
@@ -306,6 +306,27 @@ printer must be idle to receive files.
   each with the slot it'll print from, warns if a slot looks wrong, and needs a
   tick before printing. Filament is charged to the slots you choose.
 - Painting colors onto a model and placing parts by hand still need a desktop slicer.
+
+## Connecting a slicer
+
+OrcaSlicer and PancakeSlicer can use the hub as if it were a Klipper printer. Under
+**Settings → Slicer connection**, press **Create key** next to the printer. In the
+slicer, choose **Moonraker** (or Klipper) as the connection type and enter the hub's
+address, such as `http://192.168.1.20:3000`, with that key as the API key.
+
+- **One key per printer:** the address is the same for all of them; the key says which
+  one it is. A key works as the person who made it, only for this, and is shown once.
+- **Filament in each slot:** OrcaSlicer reads the material, color and temperatures when
+  you sync filaments. A roll assigned in the hub counts before what the printer says.
+  PancakeSlicer only sends files; it doesn't read slots.
+- **Presets:** without one, OrcaSlicer picks a generic preset for the material. **Set
+  preset** ties a brand and material to a preset by its filament ID: pick one of the
+  slicer container's presets, read it from a preset exported as `.json`, or type it.
+  OrcaSlicer needs a preset with that ID that fits the printer. A preset based on
+  another shares its ID, so OrcaSlicer may pick either of them.
+- **Sending files:** they go to your library. Nothing is printed, even with **Send and
+  print**: start the print in the hub, where you confirm the slots.
+- The slicer's own live view, camera and printer controls don't work through the hub.
 
 ## Timelapses
 

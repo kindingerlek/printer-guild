@@ -19,6 +19,7 @@ const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
 const { Spoolman, describePurchase } = require('./lib/spoolman');
+const { SlicerBridge } = require('./lib/slicer-bridge');
 const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
@@ -340,6 +341,18 @@ const spoolsFor = (user, list = spools.list()) =>
 // Rolls in printer slots this user may see, saying where each one is.
 const loadedRolls = (user) =>
   spoolsFor(user).map((s) => ({ ...s, printerName: printers.get(s.printerId)?.state.name || s.printerId }));
+// Slicers read slots and send files with a key, as the person who made it.
+const slicerBridge = new SlicerBridge(dataDir, {
+  version: require('./package.json').version,
+  access: (userId, printerId) => {
+    const user = auth.getUser(userId);
+    const printer = printers.get(printerId);
+    if (!user || !printer || !can(user, 'printers:view') || !canPrinter(user, printerId)) return null;
+    return { user, state: printer.state, rolls: spoolsFor(user), mayUpload: can(user, 'library:upload') };
+  },
+  save: (user, name, stream) =>
+    library.addFromStream(name, stream, { ownerId: user.id }, { newVersion: true, reuse: (existing) => ownsItem(user, existing) }),
+});
 const timelapsesFor = (user, list = timelapses.list()) =>
   can(user, 'timelapses:view') ? (allPrinters(user) ? list : list.filter((t) => onVisiblePrinter(user, t))) : [];
 
@@ -691,6 +704,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
     return;
   }
   if (removed) homeActions.forget(removed);
+  if (removed) slicerBridge.forgetPrinter(removed);
   if (removed) dispatch.printerRemoved(removed);
   if (removed) layerPreviews.drop(removed);
   if (removed || updated) await detach(removed || updated.id);
@@ -2134,6 +2148,8 @@ async function handle(req, res) {
     });
   }
 
+  // Signs in with its own key instead of a session.
+  if (slicerBridge.handles(url.pathname)) return slicerBridge.handle(req, res, url);
   if (parts[0] !== 'api') return json(res, 404, { error: 'Not found' });
   if (url.pathname === '/api/health') return json(res, 200, { ok: true });
 
@@ -2994,6 +3010,38 @@ async function handle(req, res) {
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, 400, { error: err.message });
+    }
+  }
+
+  // /api/slicer-bridge[/keys/:printerId|/presets]: Settings → Slicer connection.
+  if (parts[1] === 'slicer-bridge') {
+    try {
+      const visible = [...printers.values()].filter((p) => can(user, 'printers:view') && canPrinter(user, p.state.id));
+      if (parts.length === 2 && req.method === 'GET')
+        return json(res, 200, { printers: visible.map((p) => slicerBridge.describe(p.state, spoolsFor(user), user.id)) });
+      if (parts[2] === 'keys' && parts.length === 4) {
+        const printer = visible.find((p) => p.state.id === parts[3]);
+        if (!printer) return json(res, 404, { error: 'Unknown printer' });
+        if (req.method === 'POST') return json(res, 201, { key: slicerBridge.issueKey(user.id, printer.state.id) });
+        if (req.method === 'DELETE') {
+          slicerBridge.revokeKey(user.id, printer.state.id);
+          return json(res, 200, { ok: true });
+        }
+      }
+      if (parts[2] === 'presets' && parts.length === 3 && req.method === 'GET') {
+        const printer = visible.find((p) => p.state.id === url.searchParams.get('printerId'));
+        const profile = printer && slicerProfileFor(printer);
+        if (!profile || !(await slicerHealth()).available) return json(res, 200, []);
+        const q = `vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`;
+        return json(res, 200, await slicerCall(`/profiles/filament-ids?${q}`, null, 20000));
+      }
+      if (parts[2] === 'presets' && parts.length === 3 && req.method === 'PUT') {
+        slicerBridge.setPreset(await readBody(req));
+        return json(res, 200, { ok: true });
+      }
+      return json(res, 404, { error: 'Not found' });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
     }
   }
 

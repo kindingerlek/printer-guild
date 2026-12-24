@@ -7,6 +7,7 @@ const settings = [
   ['users', 'Users'],
   ['storage', 'Storage'],
   ['profiles', 'Slicer profiles'],
+  ['slicer-bridge', 'Slicer connection'],
   ['home-assistant', 'Home Assistant'],
 ] as const;
 export type SettingsView = (typeof settings)[number][0];

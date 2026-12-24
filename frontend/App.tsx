@@ -22,6 +22,7 @@ import { LibraryPage } from './library/LibraryPage';
 import { ControlPage } from './control/ControlPage';
 import { HomeAssistantPage } from './settings/HomeAssistantPage';
 import { PrinterSettings } from './settings/PrinterSettings';
+import { SlicerConnectionPage } from './settings/SlicerConnectionPage';
 import { SharedDialogHost } from './dialogs/SharedDialogs';
 import { SliceDialogHost } from './dialogs/SliceDialog';
 import { PreviewDialogHost } from './dialogs/PreviewDialog';
@@ -64,6 +65,7 @@ const views = [
   'users',
   'storage',
   'profiles',
+  'slicer-bridge',
   'home-assistant',
   'spools',
   'maintenance',
@@ -73,7 +75,7 @@ const views = [
   'request',
   'queue',
 ];
-const settingsViews = ['settings', 'users', 'storage', 'profiles', 'home-assistant'];
+const settingsViews = ['settings', 'users', 'storage', 'profiles', 'slicer-bridge', 'home-assistant'];
 const currentView = () => {
   const [root, section] = (location.hash.slice(1) || 'printers').split('/');
   if (root === 'settings' && section) {
@@ -757,6 +759,7 @@ export function App() {
           {show('settings') && <PrinterSettings />}
           {show('storage') && <StoragePage />}
           {show('profiles') && <ProfilesPage />}
+          {show('slicer-bridge') && <SlicerConnectionPage />}
           {show('home-assistant') && <HomeAssistantPage />}
           {show('users') && <UsersPage />}
         </div>

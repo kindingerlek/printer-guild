@@ -6,6 +6,10 @@ the app's top bar.
 ## Unreleased
 
 ### Added
+- **Connect a slicer.** OrcaSlicer can read which filament is in each printer slot, and
+  the preset you choose for it, from the hub. OrcaSlicer and PancakeSlicer can send
+  G-code to your library. Create a key under **Settings → Slicer connection** and add
+  the hub as a Moonraker printer. Prints still start in the hub.
 - **Browse files.** The window with a printer's files is now a file explorer, on the
   printer or in the library, with folders, search, sorting and a list or grid. Pick
   a file to send it, print it or see its preview. Files can be dropped anywhere on

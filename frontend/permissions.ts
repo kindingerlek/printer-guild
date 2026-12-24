@@ -20,6 +20,7 @@ const views: Record<string, string[]> = {
   users: ['users:manage', 'permissions:manage'],
   storage: ['storage:view'],
   profiles: ['slicer:manage'],
+  'slicer-bridge': ['library:upload', 'slicer:manage'],
   'home-assistant': ['homeassistant:manage'],
 };
 export const canOpen = (user: User | null, view: string) =>

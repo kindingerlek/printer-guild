@@ -209,3 +209,17 @@ test('unpacking stops at a limit per preset and for the whole file, but ignores 
   zip(file, { 'Metadata/plate_1.gcode': 'G1', 'Metadata/plate_2.gcode': 'G1' });
   assert.equal(readPlate(file, 5), null);
 });
+
+test('filament presets are listed with the ID desktop slicers match them by', () => {
+  const { root, store, imp } = setup();
+  const base = path.join(root, 'profiles', 'Acme', 'filament', 'base.json');
+  writeJson(base, { ...JSON.parse(fs.readFileSync(base, 'utf8')), filament_id: 'GFA00' });
+  store.reload();
+  imp('mine.json', {
+    from: 'User', name: 'My PLA', inherits: 'Acme PLA @Acme X', filament_settings_id: ['My PLA'], nozzle_temperature: ['215'],
+  });
+  assert.deepEqual(store.filamentIds('Acme', MACHINE), [
+    { name: 'Acme PLA @Acme X', filamentId: 'GFA00' },
+    { name: 'My PLA', filamentId: 'GFA00' },
+  ]);
+});

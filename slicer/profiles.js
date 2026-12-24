@@ -172,6 +172,14 @@ class ProfileStore {
     return this.matching('OrcaFilamentLibrary', kind, machineName, true);
   }
 
+  // The ID a desktop slicer matches each filament preset by: [{ name, filamentId }].
+  // An imported preset has the ID of the stock one it builds on.
+  filamentIds(vendor, machineName) {
+    return this.compatible(vendor, 'filament', machineName)
+      .map((name) => ({ name, filamentId: [].concat(this.resolve(vendor, 'filament', name).filament_id ?? [])[0] }))
+      .filter((preset) => preset.filamentId);
+  }
+
   matching(vendor, kind, machineName, unlistedFitsAll) {
     const out = [];
     for (const [name, json] of this.vendor(vendor)[kind]) {
