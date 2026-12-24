@@ -25,6 +25,10 @@ the app's top bar.
   instead of the version. The header no longer repeats the connection and printers.
   It also shows the print queue, and when there are any: requests to review, overdue
   maintenance, uploads and slicing under way, little disk space and Spoolman offline.
+  The connection and version are on the left, and warnings, prints, the queue and the
+  slicer on the right. How a command on the control page went shows in the space
+  between them for a few seconds, and nothing else moves; a long one hides what
+  matters less while it shows.
 - **Slice in the background.** Close the slicing window while it works and carry on;
   a message says when the file is ready.
 - **Pin or lock the library's details.** They close when you go to another folder. A
@@ -54,7 +58,8 @@ the app's top bar.
   work: the bed and toolhead move, and the part grows with the print's progress.
   Multi-color simulators are an open printer, with the camera on the beam as on a
   Kobra X, so it goes up with the nozzle; the others are an enclosed one. Its
-  timelapses show the same scene.
+  timelapses show the same scene. Moving or homing the axes on the control page
+  moves it too, until the next print.
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
 - **Cost closing per print.** People who manage ownership close a finished print

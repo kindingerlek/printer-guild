@@ -1681,6 +1681,23 @@ test('an icon tells models from print files, in the list and the details', () =>
   }
 });
 
+test('a message in the status bar goes in the middle and moves nothing', () => {
+  const { renderStatusLine } = componentModule.exports;
+  const props = {
+    slicer: { available: true, version: '2.3' },
+    status: { queue: { count: 3, next: null }, reviews: 2, overdue: ['Kobra: Belts'] },
+    printers: [{ id: 'a', name: 'Kobra', status: 'printing', online: true, job: { progress: 42 } }],
+  };
+  const plain = renderStatusLine(props);
+  assert.match(plain, /status-left.*Connected.*v1\.0\.0.*status-right.*overdue.*Kobra 42%.*in the queue.*to review.*Slicer/);
+  const html = renderStatusLine({ ...props, notice: { id: 1, message: 'Too far', bad: true } });
+  assert.match(html, /class="status-line has-notice"/);
+  assert.match(html, /status-notice bad"[^>]*><span role="alert">Too far</);
+  assert.match(html, /v1\.0\.0.*status-notice.*status-right/);
+  const items = (page) => page.replace(/ has-notice/, '').replace(/<span[^>]*status-notice.*?<\/span><\/span>/, '').replace(/ (id|aria-describedby)="[^"]*"/g, '');
+  assert.equal(items(html), items(plain));
+});
+
 test('the status bar shows the checkout, running prints and the slicer', () => {
   const { renderStatusLine } = componentModule.exports;
   const plain = renderStatusLine({});

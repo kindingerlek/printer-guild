@@ -48,8 +48,6 @@ function ControlView({
     [progress, setProgress] = useState<UploadProgressState>(null),
     [uploadMode, setUploadMode] = useState<'upload' | 'print'>('upload'),
     [uploading, setUploading] = useState(false),
-    [message, setMessage] = useState(''),
-    [bad, setBad] = useState(false),
     [lightBusy, setLightBusy] = useState(false),
     [unlocked, setUnlocked] = useState(false);
   const canUpload = may('print:start') && may('library:upload'),
@@ -97,15 +95,25 @@ function ControlView({
       if (el) window.ControlBridge.detach(el);
     };
   }, [printer.id]);
+  // How a command went shows in the status bar, until the next one or leaving the printer.
+  const open = useRef(false);
+  const notify = (message = '', bad = false) => {
+    if (open.current)
+      window.dispatchEvent(new CustomEvent('hub:notice', { detail: message ? { message, bad } : null }));
+  };
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      notify();
+      open.current = false;
+    };
+  }, []);
   const run = async (path: string, body: object = {}, label?: string) => {
     try {
-      setBad(false);
-      setMessage('');
       await api(`/api/printers/${encodeURIComponent(printer.id)}/${path}`, 'POST', body);
-      if (label) setMessage(label);
+      notify(label);
     } catch (err) {
-      setBad(true);
-      setMessage((err as Error).message);
+      notify((err as Error).message, true);
     }
   };
   const send: Send = (body, label) => run('control', body, label);
@@ -164,11 +172,6 @@ function ControlView({
         </Button>
       )}
     </>
-  );
-  const notice = message && (
-    <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>
-      {message}
-    </p>
   );
   const picker = (
     <select
@@ -370,7 +373,6 @@ function ControlView({
             />
           </PowerControls>
           {printer.error && <p className="err">{printer.error}</p>}
-          {!printBar && notice}
         </aside>
       </div>
       {phone && sections.length > 1 && <ControlTabs sections={sections} current={current} onSelect={setSection} />}
@@ -403,7 +405,6 @@ function ControlView({
       </div>
       {printBar && (
         <div className="ctl-printbar" role="group" aria-label={i18n.t('Print controls')}>
-          {notice}
           <div className="actions">{printActions}</div>
         </div>
       )}

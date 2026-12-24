@@ -79,11 +79,11 @@ test('the simulator says what its camera shows, and draws it for timelapses', as
   open.tick();
   assert.equal(enclosed.state.camera, 'virtual');
   const { cut, ...scene } = enclosed.state.scene;
-  assert.deepEqual(scene, { kind: 'enclosed', part: 'boat', model: null, color: [224, 136, 58] });
+  assert.deepEqual(scene, { kind: 'enclosed', part: 'boat', model: null, color: [224, 136, 58], head: null });
   assert.ok(cut > 0 && cut < 0.5);
   assert.equal(open.state.scene.part, null, 'an empty plate');
   await open.startPrint('calibration_cube.gcode', { mapping: { 0: 1 } });
-  assert.deepEqual(open.state.scene, { kind: 'open', part: 'cube', model: null, cut: 0, color: [239, 96, 163] });
+  assert.deepEqual(open.state.scene, { kind: 'open', part: 'cube', model: null, cut: 0, color: [239, 96, 163], head: null });
   const before = enclosed.captureFrame(), again = enclosed.captureFrame();
   assert.equal(before.type, 'image/png');
   assert.deepEqual([before.data.readUInt32BE(16), before.data.readUInt32BE(20)], [640, 360]);
@@ -92,6 +92,30 @@ test('the simulator says what its camera shows, and draws it for timelapses', as
   assert.ok(!enclosed.captureFrame().data.equals(before.data), 'the part grew');
   await enclosed.setLight(false);
   assert.ok(open.captureFrame().data.length > 1000);
+});
+
+test('moving the head by hand shows on the camera until the next print', async () => {
+  for (const multiColor of [false, true]) {
+    const sim = new MockDriver({ id: 'a', multiColor }, {});
+    sim.tick();
+    const { kind } = sim.state.scene, still = sim.captureFrame().data, start = parked(kind, 0, false);
+    const jog = (axis, distance) => sim.control({ action: 'jog', axis, distance });
+    const inward = start.x > 0 ? -10 : 10;
+    await jog('x', inward);
+    assert.deepEqual(sim.state.scene.head, { ...start, x: start.x + inward }, 'it starts from where it was parked');
+    await jog('y', 10);
+    await jog('z', 1);
+    assert.deepEqual(sim.state.scene.head, { x: start.x + inward, z: start.z - 10, h: start.h + 1 });
+    assert.ok(!sim.captureFrame().data.equals(still), 'the picture changed');
+    await sim.control({ action: 'home', axes: 'xy' });
+    assert.deepEqual(sim.state.scene.head, { x: -112, z: 112, h: start.h + 1 }, 'the front left corner');
+    await assert.rejects(jog('x', -10), /X axis can’t go any further/);
+    await sim.control({ action: 'home', axes: 'z' });
+    assert.equal(sim.state.scene.head.h, 0);
+    await sim.startPrint('calibration_cube.gcode');
+    assert.equal(sim.state.scene.head, null);
+    await assert.rejects(jog('x', 10), /during a print/);
+  }
 });
 
 test('the model is cut at the height the G-code gives the layer being printed', async () => {
