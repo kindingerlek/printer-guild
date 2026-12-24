@@ -9,9 +9,11 @@ const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { MockDriver } = require('../drivers/mock');
 const { FILES } = require('../drivers/sample-gcode');
-const { LayerPreviews, readPlan, drawFrames, reader } = require('../lib/layer-preview');
+const { LayerPreviews, readPlan, drawFrames, drawAtlas, atlasLayers, makeAtlas, reader } = require('../lib/layer-preview');
 const { MoonrakerDriver } = require('../drivers/moonraker');
 const { OctoPrintDriver } = require('../drivers/octoprint');
+const { Library } = require('../lib/library');
+const { Readable } = require('node:stream');
 const { startHub } = require('./start-hub');
 
 const temp = (t) => {
@@ -159,6 +161,86 @@ test('stopping a print while its pictures are being made leaves nothing behind',
   assert.deepEqual(fs.readdirSync(path.join(dir, 'layer-previews')), []);
 });
 
+test('the atlas has the layer at each percent of the time', async (t) => {
+  // Layer 3 of 4 takes 6 of the 10 minutes, so it gets most of the pictures.
+  const left = { 1: 10, 2: 9, 3: 8, 4: 2 };
+  const lines = box(4, { extra: (n) => [`M73 P${n} R${left[n]}`] });
+  const read = planOf(lines), last = atlasLayers(read.plan);
+  assert.equal(last.length, 100);
+  assert.deepEqual([1, 10, 11, 20, 21, 80, 81, 100].map((percent) => last[percent - 1]), [1, 1, 2, 2, 3, 3, 4, 4]);
+
+  const atlas = drawAtlas(() => lines, read);
+  assert.equal(atlas.length, 960 * 720 * 4);
+  const cell = (n) => {
+    const rows = [], left = (n % 10) * 96, top = Math.floor(n / 10) * 72;
+    for (let y = top; y < top + 72; y++) rows.push(atlas.subarray((y * 960 + left) * 4, (y * 960 + left + 96) * 4));
+    return Buffer.concat(rows);
+  };
+  assert.ok(cell(20).equals(cell(79)), 'the same layer');
+  assert.ok(!cell(79).equals(cell(80)), 'the next one');
+  const covered = (n) => cell(n).filter((v, i) => i % 4 === 3 && v).length;
+  assert.ok(covered(0) > 0 && covered(0) < covered(99));
+
+  // Without FFmpeg it's a PNG.
+  const dir = temp(t), file = path.join(dir, 'a.gcode'), before = process.env.FFMPEG;
+  fs.writeFileSync(file, lines.join('\n'));
+  process.env.FFMPEG = path.join(dir, 'missing');
+  try {
+    assert.equal(await makeAtlas(file, 'a.gcode', dir), true);
+  } finally {
+    if (before === undefined) delete process.env.FFMPEG;
+    else process.env.FFMPEG = before;
+  }
+  assert.equal(fs.readFileSync(path.join(dir, 'atlas.webp')).toString('latin1', 1, 4), 'PNG');
+  fs.writeFileSync(file, 'G28');
+  assert.equal(await makeAtlas(file, 'a.gcode', dir), false);
+});
+
+test('the pictures are lit softly, without gaps between thick layers', () => {
+  // Loops 0.6 mm apart are further from each other than a line is wide.
+  const lines = box(20).map((line) => line.replace(/^G1 Z([\d.]+)/, (_, z) => `G1 Z${(z * 3).toFixed(1)}`));
+  const read = planOf(lines), atlas = drawAtlas(() => lines, read);
+  const top = 9 * 72, left = 9 * 96, colors = new Set();
+  let holes = 0;
+  for (let x = left; x < left + 96; x++) {
+    let inside = false, gap = 0;
+    for (let y = top; y < top + 72; y++) {
+      const at = (y * 960 + x) * 4;
+      if (atlas[at + 3]) { holes += gap; gap = 0; inside = true; colors.add(atlas.readUIntBE(at, 3)); } else if (inside) gap++;
+    }
+  }
+  assert.equal(holes, 0);
+  assert.ok(colors.size > 3, 'sides and edges differ');
+});
+
+test('the library makes an atlas for the current version, and a print keeps its own copy', async (t) => {
+  const dir = temp(t), lib = new Library(dir);
+  const { id } = await lib.addFromStream('a.gcode', Readable.from([Buffer.from(box(3).join('\n'))]));
+  lib.startPictures(); // also those added before
+  await until(() => lib.get(id).atlas, 'first atlas');
+  const first = lib.atlasDir(lib.get(id));
+  assert.ok(fs.existsSync(path.join(first, 'atlas.webp')));
+
+  const previews = new LayerPreviews(dir, { libraryFile: () => ({ file: lib.filePath(lib.get(id)), name: 'a.gcode', atlas: first }) });
+  previews.observe(driver(), { id: 'j', file: 'a.gcode' });
+  const { atlas, plan, status, done } = previews.view('p');
+  assert.deepEqual([atlas, plan.layers, status, done], [true, 3, 'making', 0], 'there before any picture');
+  await previews.queue;
+
+  await lib.addVersion(id, 'a.gcode', Readable.from([Buffer.from(box(5).join('\n'))]), { by: 'a', base: 1 });
+  assert.equal(fs.existsSync(path.join(first, 'atlas.webp')), false);
+  assert.equal(lib.versions(lib.get(id))[1].atlas, undefined);
+  await until(() => lib.get(id).atlas, 'atlas of version 2');
+  const second = JSON.parse(fs.readFileSync(path.join(lib.atlasDir(lib.get(id)), 'atlas.json'), 'utf8'));
+  assert.equal(second.layers, 5);
+
+  assert.ok(fs.existsSync(previews.atlasPath('p', 'j')));
+  assert.equal(previews.atlasPath('p', 'other'), null);
+  assert.equal(previews.view('p', 9).atlas, false, 'another file with the same name');
+  previews.observe(driver(), undefined);
+  assert.equal(previews.atlasPath('p', 'j'), null);
+});
+
 test('Klipper and OctoPrint hand out the file being printed', () => {
   const klipper = new MoonrakerDriver({ id: 'k', type: 'moonraker', host: '10.0.0.2', apiKey: 'x' }, {});
   assert.match(klipper.gcodeSource('sub dir/a#1.gcode').url, /\/server\/files\/gcodes\/sub%20dir\/a%231\.gcode$/);
@@ -183,6 +265,32 @@ test('the simulator prints the part its file is named after, and its layer match
   }
 });
 
+test('the bar has pictures while the printer still prepares, and as it heats', async (t) => {
+  const hub = await startHub();
+  t.after(() => hub.stop());
+  const call = (p, body) => hub.call(p, { cookie: hub.admin, body });
+  const tail = ['; filament used [g] = 3', '; filament_type = PLA', '; filament_colour = #FF0000'];
+  const upload = await fetch(`${hub.base}/api/library?name=box.gcode`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: box(30, { tail }).join('\n') });
+  const { id } = await upload.json();
+  await until(async () => (await call('/api/library')).data.find((i) => i.id === id)?.atlas, 'atlas');
+  await call(`/api/library/${id}/send`, { printerId: 'sim' });
+  const roll = await call('/api/spools', { printerId: 'sim', slot: 0, material: 'PLA' });
+  const start = await call('/api/printers/sim/print', { file: 'box.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: roll.data.id } });
+  assert.equal(start.status, 200, JSON.stringify(start.data));
+
+  const seen = {};
+  await until(async () => {
+    const { status } = (await call('/api/printers')).data[0], { data } = await call('/api/printers/sim/layers');
+    if (data.atlas) seen[status] ??= data;
+    return seen.preparing && seen.heating;
+  }, 'atlas in both states');
+  assert.equal(seen.preparing.plan.layers, 30);
+  assert.equal(seen.preparing.job, `${id}-1`);
+  assert.notEqual(seen.heating.job, seen.preparing.job);
+  const image = await fetch(`${hub.base}/api/printers/sim/layers/atlas?job=${seen.heating.job}`, { headers: { Cookie: hub.admin } });
+  assert.equal(image.status, 200);
+});
+
 test('the hub serves the layers of a running print and forgets them when it’s cancelled', async (t) => {
   const hub = await startHub({ printers: [{ id: 'sim', name: 'Sim', type: 'mock', startPrinting: true }] });
   t.after(() => hub.stop());
@@ -197,6 +305,10 @@ test('the hub serves the layers of a running print and forgets them when it’s 
   assert.equal(data.grams, 20);
   const frame = await fetch(`${hub.base}/api/printers/sim/layers/10?job=${data.job}`, { headers: { Cookie: cookie } });
   assert.equal(frame.headers.get('content-type'), 'image/png');
+  assert.equal(data.atlas, true, 'also for a file that isn’t in the library');
+  const atlas = await fetch(`${hub.base}/api/printers/sim/layers/atlas?job=${data.job}`, { headers: { Cookie: cookie } });
+  assert.match(atlas.headers.get('content-type'), /^image\/(webp|png)$/);
+  assert.equal((await fetch(`${hub.base}/api/printers/sim/layers/atlas?job=${data.job}`)).status, 401);
   assert.equal((await hub.call('/api/printers/sim/layers')).status, 401);
   await hub.call('/api/printers/sim/cancel', { cookie, body: {} });
   await until(async () => (await layers()).data.job === null, 'end');

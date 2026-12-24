@@ -26,7 +26,10 @@ more at its edges. On a phone or tablet, see [below](#on-a-phone).
 
 The pictures come from the G-code, up to 300 per print, and are made in the
 background when a print starts. They are deleted when it finishes, fails or is
-cancelled. The hub uses its library copy of the file. If it doesn't have one, it
+cancelled. Until each one is there, a smaller picture of the same moment stands in:
+the hub makes a hundred of them, one for each percent of the print's time, for the
+current version of every print file in the library, as a single small image. The hub
+uses its library copy of the file. If it doesn't have one, it
 downloads the file from the printer (Klipper, OctoPrint and PrusaLink). Without
 G-code it can read (FlashForge and Anycubic files that aren't in the library, and
 binary `.bgcode`), there are no pictures and the amounts are estimates.
@@ -193,6 +196,19 @@ printer must be idle to receive files.
 - **Library → Models:** upload `.stl`, `.obj`, `.step`/`.stp`, `.amf` or a
   `.3mf` project. A `.3mf` that already contains sliced plates goes to Print
   files instead. STL, OBJ and 3MF models get a 3D **Preview** with dimensions.
+- **G-code preview:** the buttons above it color the lines by type or by filament.
+  The upright slider has two handles, for the first and the last layer shown. The
+  bar at the bottom goes along the last layer, or plays the print at the speed you
+  pick; the time in it is worked out from the slicer's total, so it's approximate
+  until the end. The see-through cone shows where the nozzle would be. Press the
+  selected color button again to open or close its details: the print's time and
+  filament, and how much each type of line uses; click a type to hide it. Travel
+  moves, wipes and retractions are off until you tick them. Click a face of the cube
+  to see the print from that side. Your browser keeps the last four big files it
+  read, up to 800 MB in all, so they open faster the next time. The hub still checks
+  that you may see them, and signing out removes them.
+  Lines are drawn with one width, not the exact width of each. While you turn a big
+  file the picture gets coarser, and sharp again when you stop.
 - **Slice…** runs [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
   (2.4.2 by default) in the `slicer` container, with the printer's profile from
   Settings (FlashForge and Anycubic printers have one preset):

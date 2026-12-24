@@ -3,6 +3,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const https = require('node:https');
+const zlib = require('node:zlib');
+const { pipeline } = require('node:stream');
 const { FlashForgeDriver } = require('./drivers/flashforge');
 const { AnycubicDriver } = require('./drivers/anycubic');
 const { MockDriver } = require('./drivers/mock');
@@ -32,7 +34,7 @@ const { FilamentTelemetry } = require('./lib/filament-telemetry');
 const { SpoolDebits } = require('./lib/spool-debits');
 const { AutoUsage } = require('./lib/auto-usage');
 const { readUsage, stoppedUsage } = require('./lib/gcode-usage');
-const { LayerPreviews } = require('./lib/layer-preview');
+const { LayerPreviews, atlasFile, readAtlasPlan } = require('./lib/layer-preview');
 const { PermissionAudit } = require('./lib/permission-audit');
 const { LibraryRecords } = require('./lib/library-records');
 const { Maintenance, MAX_FILE_BYTES } = require('./lib/maintenance');
@@ -90,7 +92,7 @@ const dataDir =
       );
 const jobs = new JobLog(dataDir);
 const library = new Library(dataDir);
-library.startThumbs();
+library.startPictures();
 const spools = new SpoolStore(dataDir, jobs);
 function resolveBuyer(body) {
   if (body.buyerIds !== undefined && (body.buyerId !== undefined || !Array.isArray(body.buyerIds) || body.buyerIds.length !== 1)) return null;
@@ -190,7 +192,7 @@ const layerPreviews = new LayerPreviews(dataDir, {
     try {
       const item = jobFile(job);
       const file = item && library.filePath(item);
-      return file && fs.existsSync(file) ? { file, name: item.name } : null;
+      return file && fs.existsSync(file) ? { file, name: item.name, atlas: library.atlasDir(item) } : null;
     } catch {
       return null; // deleted since
     }
@@ -808,12 +810,23 @@ function measureStop(job) {
 }
 
 // The running print by layer, for the camera in fullscreen.
+// While a printer checks a file and levels, before its job opens, the library's
+// atlas of that file is all there is to show.
+function nextAtlas({ state: { status, job } }) {
+  const item = status === 'preparing' && job?.file ? library.findByName(job.file) : null;
+  const dir = library.atlasDir(item), plan = dir && readAtlasPlan(dir);
+  if (!plan || (job.totalLayers > 0 && Math.abs(plan.layers - job.totalLayers) > 1)) return null;
+  return { key: `${item.id}-${item.version}`, dir, plan };
+}
 function layersOf(printer) {
   const { id, job: now } = printer.state;
   const job = jobs.openJob(id);
-  if (!job) return { job: null };
+  if (!job) {
+    const next = nextAtlas(printer);
+    return next ? { job: next.key, status: 'making', plan: next.plan, atlas: true, frames: 0, done: 0, times: [] } : { job: null };
+  }
   return {
-    ...(layerPreviews.view(id, now?.totalLayers) || { job: job.id, status: 'none', plan: null, frames: 0, done: 0, times: [] }),
+    ...(layerPreviews.view(id, now?.totalLayers) || { job: job.id, status: 'none', plan: null, atlas: false, frames: 0, done: 0, times: [] }),
     startedAt: job.startedAt,
     grams: library.findByName(job.file)?.grams ?? now?.grams ?? null,
     filament: job.filamentPlan || [],
@@ -1363,7 +1376,8 @@ function sendFile(req, res, file, type, extra = {}) {
 function sendThumb(res, file) {
   fs.readFile(file, (err, buf) => {
     if (err) return json(res, 404, { error: 'No preview' });
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400', ...SECURITY_HEADERS });
+    const type = buf.toString('latin1', 0, 4) === 'RIFF' ? 'image/webp' : 'image/png';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', ...SECURITY_HEADERS });
     res.end(buf);
   });
 }
@@ -1504,7 +1518,7 @@ async function versionRoutes(req, res, url, parts, user, item) {
   }
   if (action === 'download' && get) {
     if (version.removedAt) return json(res, 410, { error: 'This file was removed' });
-    return sendDownload(res, version);
+    return sendDownload(req, res, version, url);
   }
   if (action === 'restore' && req.method === 'POST') {
     if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
@@ -1576,8 +1590,22 @@ function folderActivity(user, folder) {
   return latest([...events, ...created, ...history, ...elsewhere]);
 }
 
-// Streams a library file to the browser.
-function sendDownload(res, item) {
+// Streams a library file to the browser. The G-code preview asks for it with
+// ?compress=1, says which copy it has kept, and asks for the end on its own.
+function sendDownload(req, res, item, url) {
+  const headers = {
+    'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
+    ...(item.sha256 ? { ETag: `"${item.sha256}"`, 'Cache-Control': 'private, no-cache' } : {}),
+  };
+  if (item.sha256 && req.headers['if-none-match'] === headers.ETag) {
+    res.writeHead(304, { ...headers, ...SECURITY_HEADERS });
+    return res.end();
+  }
+  if (req.headers.range) return sendFile(req, res, library.filePath(item), 'application/octet-stream', headers);
+  const compress =
+    url.searchParams.get('compress') === '1' &&
+    /\.(gcode|gx)$/i.test(item.name) &&
+    /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   const file = fs.createReadStream(library.filePath(item));
   file.on('error', () =>
     res.headersSent ? res.destroy() : json(res, 404, { error: `${item.name} is missing from the library's storage` })
@@ -1585,10 +1613,13 @@ function sendDownload(res, item) {
   file.on('open', () => {
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
-      'Content-Length': item.size,
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
+      'X-File-Size': item.size,
+      ...(compress ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : { 'Content-Length': item.size }),
+      ...headers,
     });
-    file.pipe(res);
+    if (!compress) return file.pipe(res);
+    // The quickest level: G-code shrinks to a third with it.
+    pipeline(file, zlib.createGzip({ level: 1 }), res, () => {});
   });
 }
 
@@ -1663,6 +1694,7 @@ const STATIC = {
   '/expense-split.js': ['lib/expense-split.js', 'text/javascript; charset=utf-8'],
   '/build/fork.js': ['public/build/fork.js', 'text/javascript; charset=utf-8'],
   '/build/gcode-worker.js': ['public/build/gcode-worker.js', 'text/javascript; charset=utf-8'],
+  '/build/licenses.txt': ['public/build/licenses.txt', 'text/plain; charset=utf-8'],
   '/sw.js': ['public/sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/icons/icon-192.png': ['public/icons/icon-192.png', 'image/png'],
@@ -3121,7 +3153,7 @@ async function handle(req, res) {
         return p ? sendThumb(res, p) : json(res, 404, { error: 'No preview' });
       }
       if (parts[3] === 'download' && req.method === 'GET') {
-        return sendDownload(res, item);
+        return sendDownload(req, res, item, url);
       }
       if (parts[3] === 'slice' && req.method === 'POST') {
         const body = await readBody(req);
@@ -3210,7 +3242,10 @@ async function handle(req, res) {
         return json(res, 404, { error: 'No preview' });
       }
       if (resource === 'layers' && parts[4]) {
-        const file = layerPreviews.framePath(printer.state.id, url.searchParams.get('job'), parts[4]);
+        const { id } = printer.state, job = url.searchParams.get('job');
+        const next = parts[4] === 'atlas' && !jobs.openJob(id) ? nextAtlas(printer) : null;
+        const file = next?.key === job ? atlasFile(next.dir)
+          : parts[4] === 'atlas' ? layerPreviews.atlasPath(id, job) : layerPreviews.framePath(id, job, parts[4]);
         return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
       }
       if (resource === 'layers') return json(res, 200, layersOf(printer));

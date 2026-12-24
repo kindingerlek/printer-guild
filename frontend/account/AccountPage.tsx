@@ -1,3 +1,4 @@
+import { forgetPreviews } from '../gcode/previewCache';
 import { FileDrop } from '../components/FileDrop';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
@@ -97,6 +98,7 @@ export function AccountPage() {
               size="small"
               onClick={async () => {
                 await api('/api/auth/logout', 'POST', {}).catch(() => {});
+                await forgetPreviews();
                 location.replace('/login');
               }}
             >

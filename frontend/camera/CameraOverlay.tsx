@@ -4,7 +4,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 're
 import { api } from '../api';
 import { busyStatuses, degree, duration } from '../control/types';
 import type { Slot, Spool } from '../control/types';
-import { frameOf, timeline } from './timeline';
+import { cellOf, frameOf, timeline } from './timeline';
 import type { LayerInfo, Timeline, TimelineJob } from './timeline';
 
 export interface OverlayPrinter {
@@ -235,7 +235,8 @@ function useLayers(id: string, on: boolean, job: TimelineJob | null | undefined)
   const [info, setInfo] = useState<LayerInfo | null>(null);
   const file = job?.file,
     layer = job?.layer;
-  const making = info?.status === 'making';
+  // Also until the hub has opened the job, which it does once the printer starts heating.
+  const making = !!info && (info.status === 'making' || !info.job);
   useEffect(() => setInfo(null), [id, file]);
   useEffect(() => {
     if (!on) return;
@@ -252,6 +253,12 @@ function useLayers(id: string, on: boolean, job: TimelineJob | null | undefined)
       window.clearInterval(timer);
     };
   }, [id, file, on, making]);
+  // Ahead of the first look at the bar, which then has a picture at every point.
+  const atlas = info?.atlas ? info.job : null;
+  useEffect(() => {
+    if (atlas)
+      new Image().src = `/api/printers/${encodeURIComponent(id)}/layers/atlas?job=${encodeURIComponent(atlas)}`;
+  }, [id, atlas]);
   // A layer that starts while this is open counts right away.
   const last = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -286,9 +293,9 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 
 // While a finger moves quickly, only the picture it is at now is worth fetching:
 // one download at a time, and the last one shown until the next is there.
-function usePicture(src: string) {
-  const [shown, setShown] = useState(src);
-  const wanted = useRef(src),
+function usePicture(url: (frame: number) => string, frame: number) {
+  const [shown, setShown] = useState(frame);
+  const wanted = useRef(frame),
     loading = useRef(false),
     alive = useRef(true);
   useEffect(() => {
@@ -298,57 +305,99 @@ function usePicture(src: string) {
     };
   }, []);
   useEffect(() => {
-    wanted.current = src;
+    wanted.current = frame;
     const next = () => {
-      const url = wanted.current,
+      const now = wanted.current,
         image = new Image();
       loading.current = true;
       const done = (ok: boolean) => {
         loading.current = false;
         if (!alive.current) return;
-        if (ok) setShown(url);
-        if (wanted.current !== url) next();
+        if (ok) setShown(now);
+        if (wanted.current !== now) next();
       };
       image.onload = () => done(true);
       image.onerror = () => done(false);
-      image.src = url;
+      image.src = url(now);
     };
-    if (!loading.current && src !== shown) next();
-  }, [src]);
+    if (!loading.current && frame !== shown) next();
+  }, [frame]);
   return shown;
 }
 
-function Picture({ src, alt }: { src: string; alt: string }) {
-  return <img alt={alt} src={usePicture(src)} />;
+// One of the tiny pictures in the atlas.
+function Cell({ atlas, point, alt }: { atlas: string; point: number; alt: string }) {
+  const cell = cellOf(point),
+    place = `${((cell % 10) / 9) * 100}% ${(Math.floor(cell / 10) / 9) * 100}%`;
+  return (
+    <span
+      className="cam-cell"
+      role="img"
+      aria-label={alt}
+      style={{ backgroundImage: `url("${atlas}")`, backgroundPosition: place }}
+    />
+  );
 }
 
-// Nothing at all when there is no G-code to draw it from.
+// The real picture, and the atlas's until it has arrived. The last real one stays
+// if it's as close as the atlas can tell, so following a print doesn't flicker.
+function Picture({
+  url,
+  frame,
+  frames,
+  atlas,
+  point,
+  alt,
+}: {
+  url: (frame: number) => string;
+  frame: number;
+  frames: number;
+  atlas: string | null;
+  point: number;
+  alt: string;
+}) {
+  const shown = usePicture(url, frame);
+  const [loaded, setLoaded] = useState<number | null>(null);
+  const ready = !atlas || (loaded === shown && Math.abs(shown - frame) <= frames / 100);
+  return (
+    <>
+      {!ready && <Cell atlas={atlas} point={point} alt={alt} />}
+      <img alt={alt} src={url(shown)} hidden={!ready} onLoad={() => setLoaded(shown)} />
+    </>
+  );
+}
+
+// Nothing at all when there is no G-code to draw it from. `point` is the place on
+// the bar, from 0 to 1.
 function LayerPicture({
   id,
   info,
   layer,
   layers,
+  point,
 }: {
   id: string;
   info: LayerInfo | null;
   layer: number;
   layers: number;
+  point: number;
 }) {
-  if (!info || info.status === 'none') return null;
-  const frame = info.frames ? frameOf(layer, layers, info.frames) : 0;
-  if (!info.frames || frame >= (info.done || 0))
-    return info.status === 'making' ? (
+  if (!info) return null;
+  const url = (name: number | string) =>
+    `/api/printers/${encodeURIComponent(id)}/layers/${name}?job=${encodeURIComponent(info.job || '')}`;
+  const atlas = info.atlas ? url('atlas') : null,
+    alt = i18n.t('The part up to layer {{layer}}', { layer }),
+    frame = info.frames ? frameOf(layer, layers, info.frames) : 0;
+  if (info.frames && frame < (info.done || 0))
+    return (
       <div className="cam-layer-picture">
-        <span>{i18n.t('Making the preview…')}</span>
+        <Picture key={info.job} url={url} frame={frame} frames={info.frames} atlas={atlas} point={point} alt={alt} />
       </div>
-    ) : null;
+    );
+  if (!atlas && info.status !== 'making') return null;
   return (
     <div className="cam-layer-picture">
-      <Picture
-        key={info.job}
-        alt={i18n.t('The part up to layer {{layer}}', { layer })}
-        src={`/api/printers/${encodeURIComponent(id)}/layers/${frame}?job=${encodeURIComponent(info.job || '')}`}
-      />
+      {atlas ? <Cell atlas={atlas} point={point} alt={alt} /> : <span>{i18n.t('Making the preview…')}</span>}
     </div>
   );
 }
@@ -374,7 +423,7 @@ export function HoverCard({
   const away = moment.at == null ? null : Math.abs(moment.at - now) / 1000;
   return (
     <>
-      {moment.layer && <LayerPicture id={id} info={info} layer={moment.layer} layers={line.layers} />}
+      {moment.layer && <LayerPicture id={id} info={info} layer={moment.layer} layers={line.layers} point={point} />}
       <div className="cam-card-text">
         <p className="cam-card-title">
           <strong>{Math.round(moment.percent)}%</strong>
@@ -414,7 +463,9 @@ function NowCard({
 }) {
   return (
     <>
-      {line.current && <LayerPicture id={printer.id} info={info} layer={line.current} layers={line.layers} />}
+      {line.current && (
+        <LayerPicture id={printer.id} info={info} layer={line.current} layers={line.layers} point={line.position} />
+      )}
       <div className="cam-card-text">
         <p className="cam-card-title">
           <strong>{Math.round(printer.job?.progress || 0)}%</strong>
@@ -614,7 +665,7 @@ export function LayerPanel({
         </header>
       )}
       {layout === 'wide' && shown && current && (
-        <LayerPicture id={printer.id} info={info} layer={current} layers={line.layers} />
+        <LayerPicture id={printer.id} info={info} layer={current} layers={line.layers} point={line.position} />
       )}
       <section>
         <h4>{layerText(current, line.layers) || i18n.t('Layer')}</h4>

@@ -1,3 +1,4 @@
+import { forgetPreviews } from './gcode/previewCache';
 import { useTranslation } from 'react-i18next';
 import { followPushes } from './highlight';
 import i18n from './i18n';
@@ -367,6 +368,7 @@ function AccountMenu({ user, role, view }: { user: User; role: string; view: str
             onClick={async () => {
               setOpen(false);
               await api('/api/auth/logout', 'POST', {}).catch(() => {});
+              await forgetPreviews();
               location.replace('/login');
             }}
           >
