@@ -23,7 +23,7 @@ export function PrintRequestButton({ request, disabled }: { request: RequestItem
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   if (!may('print:start')) return null;
-  const titleId = `print-request-${request.id}`;
+  const radios = `print-request-${request.id}`;
   const close = () => {
     setPrinters(null);
     setError('');
@@ -66,43 +66,48 @@ export function PrintRequestButton({ request, disabled }: { request: RequestItem
         {i18n.t('Print…')}
       </Button>
       {printers && (
-        <Modal titleId={titleId} onClose={close}>
-          <Modal.Body className="form">
-            <h3 id={titleId}>{i18n.t('Choose a printer')}</h3>
-            <p className="dlg-hint">{request.title}</p>
-            <div className="lib-printers" role="radiogroup" aria-labelledby={titleId}>
-              {printers.map((printer) => (
-                <label key={printer.id} className="check">
-                  <input
-                    type="radio"
-                    name={titleId}
-                    checked={selected === printer.id}
-                    disabled={!free(printer)}
-                    onChange={() => setSelected(printer.id)}
-                  />
-                  <span>
-                    {printer.name}
-                    {!free(printer) && (
-                      <span className="lib-sub">{i18n.t(printer.online ? 'Printer busy' : 'Printer offline')}</span>
-                    )}
-                  </span>
-                </label>
-              ))}
-            </div>
-            {!printers.length && !error && <p className="dlg-hint">{i18n.t('No printers yet.')}</p>}
-            {error && (
-              <p className="err" role="alert">
-                {error}
-              </p>
-            )}
-            <Modal.Actions>
-              <Button variant="ghost" onClick={close}>
-                {i18n.t('Cancel')}
-              </Button>
-              <Button variant="primary" disabled={!chosen} onClick={() => chosen && print(chosen)}>
-                {i18n.t('Continue')}
-              </Button>
-            </Modal.Actions>
+        <Modal size="small" title={i18n.t('Choose a printer')} subtitle={request.title} onClose={close}>
+          <Modal.Body>
+            <form
+              className="form"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (chosen) print(chosen);
+              }}
+            >
+              <div className="lib-printers" role="radiogroup" aria-label={i18n.t('Choose a printer')}>
+                {printers.map((printer) => (
+                  <label key={printer.id} className="check">
+                    <input
+                      type="radio"
+                      name={radios}
+                      checked={selected === printer.id}
+                      disabled={!free(printer)}
+                      onChange={() => setSelected(printer.id)}
+                    />
+                    <span>
+                      {printer.name}
+                      {!free(printer) && (
+                        <span className="lib-sub">{i18n.t(printer.online ? 'Printer busy' : 'Printer offline')}</span>
+                      )}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {!printers.length && !error && <p className="dlg-hint">{i18n.t('No printers yet.')}</p>}
+              {error && (
+                <p className="err" role="alert">
+                  {error}
+                </p>
+              )}
+              <Modal.Actions>
+                <Modal.Cancel />
+                <Button type="submit" variant="primary" disabled={!chosen}>
+                  {i18n.t('Continue')}
+                </Button>
+              </Modal.Actions>
+            </form>
           </Modal.Body>
         </Modal>
       )}

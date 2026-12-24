@@ -12,8 +12,8 @@ import type { Match } from './fuzzy';
 import { dragSource, dropTarget } from './dragging';
 import type { Move } from './dragging';
 import { Icon, KindIcon } from './LibrarySidebar';
-import { Popover, RowMenu } from './RowMenu';
-import type { MenuAction } from './RowMenu';
+import { Popover, RowMenu } from '../components/RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 import { bytes, findItem, folderName, thumbUrl } from './types';
 import type { LibraryItem } from './types';
 

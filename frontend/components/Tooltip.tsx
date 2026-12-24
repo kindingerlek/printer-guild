@@ -1,7 +1,9 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import i18n from '../i18n';
 import { Button } from './Button';
+import { useMenuPlacement } from './useMenuPlacement';
 
 // A tooltip that tables and dialogs with their own scrolling can't cut off.
 // Spread `props` on the element it describes and render `tooltip` next to it.
@@ -105,5 +107,84 @@ export function IconButton({
       </Button>
       {tooltip}
     </>
+  );
+}
+
+// The "?" next to an option that needs a long explanation. The bubble stays while
+// the pointer is on it, and a tap or click keeps it open.
+export function HelpTip({ text, label = i18n.t('Help') }: { text: ReactNode; label?: string }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null),
+    bubble = useRef<HTMLSpanElement>(null),
+    pinned = useRef(false),
+    leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [open, setOpen] = useState(false);
+  const show = () => {
+    clearTimeout(leaving.current);
+    setOpen(true);
+  };
+  const hide = () => {
+    clearTimeout(leaving.current);
+    pinned.current = false;
+    setOpen(false);
+  };
+  useLayoutEffect(() => {
+    if (open) bubble.current?.showPopover?.();
+    else if (bubble.current?.matches(':popover-open')) bubble.current.hidePopover();
+  }, [open]);
+  useMenuPlacement(button, bubble, open);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  useEffect(() => {
+    if (!open) return;
+    // Caught before a surrounding dialog can take Escape as closing it.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    };
+    // Not every browser focuses a tapped button, so blur alone isn't enough.
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!button.current?.contains(target) && !bubble.current?.contains(target)) hide();
+    };
+    document.addEventListener('keydown', escape, true);
+    document.addEventListener('pointerdown', outside, true);
+    return () => {
+      document.removeEventListener('keydown', escape, true);
+      document.removeEventListener('pointerdown', outside, true);
+    };
+  }, [open]);
+  return (
+    <span
+      className="help-tip"
+      onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== 'mouse' || pinned.current) return;
+        // Time to cross the gap between the button and the bubble.
+        leaving.current = setTimeout(() => setOpen(false), 200);
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="help-tip-button"
+        aria-label={label}
+        aria-describedby={id}
+        aria-expanded={open}
+        onFocus={(event) => event.target.matches(':focus-visible') && show()}
+        onBlur={(event) => !bubble.current?.contains(event.relatedTarget) && hide()}
+        onClick={() => {
+          if (pinned.current) return hide();
+          pinned.current = true;
+          show();
+        }}
+      >
+        ?
+      </button>
+      <span ref={bubble} id={id} role="tooltip" popover="manual" className="help-tip-bubble">
+        {text}
+      </span>
+    </span>
   );
 }

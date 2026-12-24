@@ -1,5 +1,12 @@
+import { useState } from 'react';
 import i18n from '../i18n';
-import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
+import { RowActions } from '../components/RowActions';
+import { compareValues, SortHeader } from '../components/SortHeader';
+import type { Sort } from '../components/SortHeader';
+import { Badge } from '../components/Badge';
+import { Hint } from '../components/Tooltip';
+import { useStored } from '../components/useStored';
 
 export interface Session {
   id: string;
@@ -10,10 +17,6 @@ export interface Session {
   current: boolean;
 }
 
-export const day = (time: number | null) =>
-  time ? new Date(time).toLocaleDateString([], { dateStyle: 'medium' }) : '—';
-export const when = (time: number | null) =>
-  time ? new Date(time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 function device(ua: string) {
   if (!ua) return 'Unknown';
   const os = /iPhone|iPad/.test(ua)
@@ -43,44 +46,70 @@ function device(ua: string) {
   return [browser, os].filter(Boolean).join(' on ') || ua.slice(0, 40);
 }
 
+type Column = 'device' | 'address' | 'created' | 'seen';
+const columns: Column[] = ['device', 'address', 'created', 'seen'];
+const address = (ip: string) => ip?.replace(/^::ffff:/, '') || '';
+const sortValue: Record<Column, (s: Session) => string | number> = {
+  device: (s) => device(s.userAgent),
+  address: (s) => address(s.ip),
+  created: (s) => s.createdAt,
+  seen: (s) => s.lastSeen,
+};
+
 export function SessionsTable({ sessions, signOut }: { sessions: Session[]; signOut: (id: string) => void }) {
+  // The last used first.
+  const [sort, setSort] = useStored<Sort<Column>>('sessions-sort', { by: 'seen', desc: true }, (saved) =>
+    columns.includes(saved.by)
+  );
+  // Which rows show everything on a phone.
+  const [open, setOpen] = useState<string[]>([]);
+  const toggle = (id: string) => setOpen((now) => (now.includes(id) ? now.filter((o) => o !== id) : [...now, id]));
+  const rows = [...sessions].sort((a, b) => compareValues(sortValue[sort.by](a), sortValue[sort.by](b), sort.desc));
   return (
     <div className="table-wrap flat">
-      <table className="table card-table" role="table">
+      <table className="table card-table session-table" role="table">
         <thead role="rowgroup">
           <tr role="row">
-            <th role="columnheader">{i18n.t('Device')}</th>
-            <th role="columnheader">{i18n.t('Address')}</th>
-            <th role="columnheader">{i18n.t('Signed in')}</th>
-            <th role="columnheader">{i18n.t('Last active')}</th>
+            <SortHeader by="device" label={i18n.t('Device')} sort={sort} setSort={setSort} />
+            <SortHeader by="address" label={i18n.t('Address')} sort={sort} setSort={setSort} />
+            <SortHeader by="created" label={i18n.t('Signed in')} sort={sort} setSort={setSort} startsDesc />
+            <SortHeader by="seen" label={i18n.t('Last active')} sort={sort} setSort={setSort} startsDesc />
             <th role="columnheader"></th>
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {sessions.map((s) => (
-            <tr role="row" key={s.id}>
-              <td className="strong" role="cell" title={s.userAgent}>
-                {device(s.userAgent)}
-                {s.current && <span className="pill tag">{i18n.t('This device')}</span>}
-              </td>
-              <td className="nowrap" role="cell" data-label={i18n.t('Address')}>
-                {s.ip?.replace(/^::ffff:/, '') || '—'}
-              </td>
-              <td className="nowrap" role="cell" data-label={i18n.t('Signed in')} title={when(s.createdAt)}>
-                {day(s.createdAt)}
-              </td>
-              <td className="nowrap" role="cell" data-label={i18n.t('Last active')}>
-                {when(s.lastSeen)}
-              </td>
-              <td className="actions" role="cell">
-                {!s.current && (
-                  <Button size="small" variant="ghost" onClick={() => signOut(s.id)}>
-                    {i18n.t('Sign out')}
-                  </Button>
-                )}
-              </td>
-            </tr>
-          ))}
+          {rows.map((s) => {
+            const name = device(s.userAgent),
+              shown = open.includes(s.id);
+            return (
+              <tr role="row" key={s.id} data-open={shown || undefined}>
+                <td className="strong" role="cell">
+                  <Hint text={s.userAgent || name}>
+                    <span className="wide-only">{name}</span>
+                    <button type="button" className="row-expand" aria-expanded={shown} onClick={() => toggle(s.id)}>
+                      {name}
+                    </button>
+                  </Hint>
+                  {s.current && <Badge className="account-tag">{i18n.t('This device')}</Badge>}
+                </td>
+                <td className="nowrap phone-more" role="cell" data-label={i18n.t('Address')}>
+                  {address(s.ip) || '—'}
+                </td>
+                <td className="nowrap phone-more" role="cell" data-label={i18n.t('Signed in')}>
+                  <DateTime value={s.createdAt} />
+                </td>
+                <td className="nowrap" role="cell" data-label={i18n.t('Last active')}>
+                  <DateTime value={s.lastSeen} />
+                </td>
+                <td className="actions" role="cell">
+                  <RowActions
+                    label={i18n.t('More actions for {{name}}', { name })}
+                    main={!s.current && { label: i18n.t('Sign out'), run: () => signOut(s.id) }}
+                  />
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

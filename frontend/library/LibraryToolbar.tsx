@@ -2,7 +2,7 @@ import i18n from '../i18n';
 import type { ReactNode } from 'react';
 import { Select } from '../components/Select';
 import { Icon } from './LibrarySidebar';
-import { Popover } from './RowMenu';
+import { Popover } from '../components/RowMenu';
 import type { LibraryKind } from './types';
 
 export function LibraryToolbar({

@@ -5,6 +5,7 @@ import { currentUser, may, mayStop } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { NoAccess } from '../components/NoAccess';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { MotionPanel } from './MotionPanel';
@@ -411,6 +412,9 @@ function ControlView({
     </div>
   );
 }
+const onControl = () => /^#control(\/|$)/.test(location.hash);
+// Until the hub has sent its printers, one that's missing may only be late.
+const printersKnown = () => !!window.HubChrome?.snapshot().live || !!window.PrinterDashboard?.list().length;
 export function ControlPage() {
   const idFromHash = () => {
     try {
@@ -423,24 +427,29 @@ export function ControlPage() {
   const linkedSection = () => (location.hash.split('/')[2] === 'spool' ? 'filament' : undefined);
   const [id, setId] = useState(idFromHash),
     [section, setSection] = useState<ControlSection | undefined>(linkedSection),
-    [active, setActive] = useState(() => location.hash.startsWith('#control/')),
+    [active, setActive] = useState(onControl),
+    [loaded, setLoaded] = useState(printersKnown),
     [printers, setPrinters] = useState<ControlPrinter[]>(
       () => (window.PrinterDashboard?.list() as unknown as ControlPrinter[]) || []
     ),
     [spools, setSpools] = useState<Spool[]>(() => window.ControlBridge?.spools() || []);
   useEffect(() => {
     const route = () => {
-      setActive(location.hash.startsWith('#control/'));
+      setActive(onControl());
       setId(idFromHash());
       setSection((open) => linkedSection() || open);
     };
-    const update = (event: Event) => setPrinters((event as CustomEvent<ControlPrinter[]>).detail);
+    const update = (event: Event) => {
+      setPrinters((event as CustomEvent<ControlPrinter[]>).detail);
+      setLoaded(true);
+    };
     const updateSpools = () => setSpools(window.ControlBridge.spools());
     window.addEventListener('hashchange', route);
     window.addEventListener('hub:printers', update);
     window.addEventListener('hub:spools', updateSpools);
     setPrinters((window.PrinterDashboard?.list() as unknown as ControlPrinter[]) || []);
     setSpools(window.ControlBridge.spools());
+    if (printersKnown()) setLoaded(true);
     return () => {
       window.removeEventListener('hashchange', route);
       window.removeEventListener('hub:printers', update);
@@ -448,7 +457,9 @@ export function ControlPage() {
     };
   }, []);
   const printer = printers.find((item) => item.id === id);
-  return active && printer ? (
+  if (!active) return null;
+  if (!printer) return loaded ? <NoAccess /> : null;
+  return (
     <ControlView
       key={printer.id}
       printer={printer}
@@ -457,5 +468,5 @@ export function ControlPage() {
       section={section}
       setSection={setSection}
     />
-  ) : null;
+  );
 }

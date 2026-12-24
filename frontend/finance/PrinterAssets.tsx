@@ -1,13 +1,17 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../api';
 import { Person } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { ExpenseDialog } from './ExpenseDialog';
-import { useEffect, useState, useRef } from 'react';
-import i18n from '../i18n';
-import { api } from '../api';
-import type { User } from '../types';
+import { askDiscard } from '../components/leaveGuard';
 import { Panel } from '../components/Panel';
-import { money } from './types';
-import { ActivityTable } from './StatementEntries';
+import { Select } from '../components/Select';
+import { Hint } from '../components/Tooltip';
+import i18n from '../i18n';
+import { formatNumber } from '../number';
+import type { User } from '../types';
+import { ExpenseDialog } from './ExpenseDialog';
+import { assetOptions } from './labels';
+import { ExpenseList } from './StatementEntries';
 import type { Entry } from './types';
 import type { RecordItem } from './ExpenseHistory';
 
@@ -199,6 +203,15 @@ export function OwnershipTable({
   );
 }
 
+function AddExpense({ problem, open }: { problem: string; open: () => void }) {
+  const button = (
+    <Button disabled={!!problem} onClick={open}>
+      {i18n.t('Add expense')}
+    </Button>
+  );
+  return problem ? <Hint text={problem}>{button}</Hint> : button;
+}
+
 export function PrinterAssets({ admin, users, revision, reload, canExpense }: Props) {
   const [blocked, setBlocked] = useState(false);
   const [expense, setExpense] = useState<string>();
@@ -241,20 +254,17 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
           </p>
         </div>
         {id && (
-          <select
-            aria-label={i18n.t('Printer')}
+          <Select
+            label={i18n.t('Printer')}
             value={id}
-            onChange={(e) => {
-              setSelected(e.target.value);
+            options={assetOptions(Array.from(choices, ([key, label]) => ({ id: key, label })))}
+            pick={async (next) => {
+              // Weights that couldn't be saved are still in the table.
+              if (blocked && !(await askDiscard())) return;
+              setSelected(next);
               setBlocked(false);
             }}
-          >
-            {Array.from(choices, ([key, label]) => (
-              <option key={key} value={key}>
-                {label} · {key}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </Panel.Header>
       {!id && <p>{i18n.t('No printer assets to show.')}</p>}
@@ -264,7 +274,7 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
             <span>
               <Person name={o.username} id={o.id} />
             </span>
-            <strong>{Number(((Number(o.weight) * 100) / weight).toFixed(4))}%</strong>
+            <strong>{formatNumber((Number(o.weight) * 100) / weight, 4)}%</strong>
           </div>
         ))}
       {admin && asset && asset.owners.some((o) => !users.some((u) => u.id === o.id)) && (
@@ -289,9 +299,16 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
       )}
       {admin && !users.length && <p role="status">{i18n.t('Mark partners in Settings → Users first.')}</p>}
       {canExpense && asset && (
-        <Button disabled={blocked || !asset.owners.length} onClick={() => setExpense(asset.id)}>
-          {i18n.t('Add expense')}
-        </Button>
+        <AddExpense
+          problem={
+            !asset.owners.length
+              ? i18n.t('Set the owners of this printer first')
+              : blocked
+                ? i18n.t('Finish changing the weights first')
+                : ''
+          }
+          open={() => setExpense(asset.id)}
+        />
       )}
       {expense && (
         <ExpenseDialog
@@ -306,8 +323,10 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
       {id && (
         <>
           <h3>{i18n.t('Cost history')}</h3>
-          {!costs.length && <p className="finance-caption">{i18n.t('No costs recorded.')}</p>}
-          <ActivityTable
+          <ExpenseList
+            key={id}
+            label={i18n.t('Cost history')}
+            empty={i18n.t('No costs recorded.')}
             entries={costs
               .filter((c) => c.owner === c.payer)
               .filter((c, index, all) => all.findIndex((x) => x.id === c.id) === index)

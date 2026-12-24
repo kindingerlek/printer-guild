@@ -3,11 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
 import { describeNotification } from '../../lib/notification-text';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
+import { DateTime } from '../components/DateTime';
+import { checkFields, Field } from '../components/Field';
 import { openItem } from '../highlight';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { IconButton } from '../components/Tooltip';
-import { RowMenu } from '../library/RowMenu';
+import { useTooltip } from '../components/Tooltip';
+import { RowActions } from '../components/RowActions';
 
 export interface Notice {
   id: number;
@@ -62,17 +65,24 @@ export function NoticeRow({
 }) {
   const { t, i18n } = useTranslation();
   const [snoozing, setSnoozing] = useState(false);
+  const [missing, setMissing] = useState<string>();
+  // Opened from an icon or from ⋯, the choices get the focus.
+  const choices = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (snoozing) choices.current?.querySelector('button')?.focus();
+  }, [snoozing]);
   const { title, body } = describeNotification(n, {
     t: (key, values) => t(key, values || {}),
     today,
     locale: i18n.language,
   });
-  const when = (ms: number) => new Date(ms).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
   const snooze = (until: number) => {
     setSnoozing(false);
     act('snooze', until);
   };
   const who = ['by', 'owner', 'from', 'to'].find((field) => typeof n.params[field] === 'string' && n.params[field]);
+  // The date is an element of its own, so it goes where the words put it.
+  const [back, rest = ''] = t('Comes back {{date}}', { date: '\u0000' }).split('\u0000');
   return (
     <li className={`notice${n.read ? '' : ' unread'}`}>
       <a
@@ -91,38 +101,51 @@ export function NoticeRow({
         <span>{body}</span>
       </a>
       <p className="notice-states">
-        <time dateTime={new Date(n.at).toISOString()}>{when(n.at)}</time>
+        <DateTime value={n.at} />
         {!n.read && <span className="visually-hidden">{t('Not seen')}</span>}
-        {n.pending && <span className="notice-pending">{t('Action needed')}</span>}
-        {n.resolved && <span>{t('Resolved')}</span>}
-        {n.snoozedUntil && <span>{t('Snoozed until {{date}}', { date: when(n.snoozedUntil) })}</span>}
+        {n.pending && <Badge tone="warn">{t('Action needed')}</Badge>}
+        {n.resolved && <Badge tone="ok">{t('Resolved')}</Badge>}
+        {n.snoozedUntil && (
+          <span>
+            {back}
+            <DateTime value={n.snoozedUntil} />
+            {rest}
+          </span>
+        )}
       </p>
       <div className="notice-actions">
-        {n.snoozedUntil ? (
-          <IconButton label={t('Stop snoozing')} onClick={() => act('unsnooze')}>
-            <path d="M12 7v5l3 2M4 4l16 16M8 4.9A8.5 8.5 0 0 1 19.6 15.8M17.5 18.5A8.5 8.5 0 0 1 5.5 6.5" />
-          </IconButton>
-        ) : (
-          !n.resolved && (
-            <IconButton label={t('Snooze')} aria-expanded={snoozing} onClick={() => setSnoozing(!snoozing)}>
-              <circle cx="12" cy="12" r="8.5" />
-              <path d="M12 7v5l3 2" />
-            </IconButton>
-          )
-        )}
-        <IconButton
-          label={t(n.archived ? 'Move to inbox' : 'Archive')}
-          onClick={() => act(n.archived ? 'unarchive' : 'archive')}
-        >
-          <path d={`M4 4h16v4H4zM5.5 8v12h13V8${n.archived ? 'M12 17v-6m-3 3l3-3 3 3' : 'M10 12h4'}`} />
-        </IconButton>
-        <RowMenu
+        <RowActions
           label={t('More actions for {{name}}', { name: title })}
-          actions={[{ label: t('Mute ones like this'), run: () => act('mute') }]}
+          secondary={[
+            n.snoozedUntil
+              ? {
+                  label: t('Stop snoozing'),
+                  run: () => act('unsnooze'),
+                  icon: (
+                    <path d="M12 7v5l3 2M4 4l16 16M8 4.9A8.5 8.5 0 0 1 19.6 15.8M17.5 18.5A8.5 8.5 0 0 1 5.5 6.5" />
+                  ),
+                }
+              : !n.resolved && {
+                  label: t('Snooze'),
+                  run: () => setSnoozing(!snoozing),
+                  icon: (
+                    <>
+                      <circle cx="12" cy="12" r="8.5" />
+                      <path d="M12 7v5l3 2" />
+                    </>
+                  ),
+                },
+            {
+              label: t(n.archived ? 'Move to inbox' : 'Archive'),
+              run: () => act(n.archived ? 'unarchive' : 'archive'),
+              icon: <path d={`M4 4h16v4H4zM5.5 8v12h13V8${n.archived ? 'M12 17v-6m-3 3l3-3 3 3' : 'M10 12h4'}`} />,
+            },
+          ]}
+          more={[{ label: t('Mute ones like this'), run: () => act('mute') }]}
         />
       </div>
       {snoozing && (
-        <div className="notice-snooze">
+        <div className="notice-snooze" ref={choices} role="group" aria-label={t('Snooze')}>
           <Button size="small" onClick={() => snooze(Date.now() + HOUR)}>
             {t('1 hour')}
           </Button>
@@ -133,13 +156,18 @@ export function NoticeRow({
             {t('1 week')}
           </Button>
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              const found = checkFields(e.currentTarget, ['until'] as const);
+              setMissing(found.until);
               const at = new Date(String(new FormData(e.currentTarget).get('until'))).getTime();
               if (at) snooze(at);
             }}
           >
-            <input type="datetime-local" name="until" required aria-label={t('Snooze until')} />
+            <Field label={t('Snooze until')} error={missing}>
+              <input type="datetime-local" name="until" required />
+            </Field>
             <Button size="small" type="submit">
               {t('Snooze')}
             </Button>
@@ -229,16 +257,19 @@ export function NotificationBell() {
       if (!n.read && !n.pending && !n.archived && !n.snoozedUntil) shown.current.set(n.id, n.at);
   }, [open, list]);
   const unread = list?.unread || 0;
+  // Nothing to say once the panel, with that name, is open.
+  const name = useTooltip(open ? null : t('Notifications'));
   return (
     <div className="bell" ref={root}>
       <button
+        {...name.props}
         type="button"
         ref={button}
         className="bell-button"
         aria-expanded={open}
         aria-label={unread ? t('Notifications, {{count}} not seen', { count: unread }) : t('Notifications')}
-        title={t('Notifications')}
         onClick={() => {
+          name.hide();
           setFilter('inbox');
           setOpen(!open);
         }}
@@ -248,6 +279,7 @@ export function NotificationBell() {
         </svg>
         {!!unread && <span className="bell-count">{unread > 99 ? '99+' : unread}</span>}
       </button>
+      {name.tooltip}
       {open && (
         <section className="bell-panel" aria-label={t('Notifications')}>
           <header>

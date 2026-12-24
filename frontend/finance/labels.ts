@@ -1,3 +1,4 @@
+import type { SelectOption } from '../components/Select';
 import i18n from '../i18n';
 
 // The categories every hub starts with, saved in English (lib/shared-expenses.js).
@@ -22,3 +23,11 @@ export const expenseText = ({ category, label, description, printed }: Described
   [category && categoryName(category), label, printed ? i18n.t('Print: {{file}}', { file: printed }) : description]
     .filter(Boolean)
     .join(' · ');
+
+// Printers can share a name; only then does the ID help to tell them apart.
+export const assetOptions = (assets: { id: string; label: string }[]): SelectOption[] =>
+  assets.map(({ id, label }) => ({
+    id,
+    text: label,
+    detail: assets.some((other) => other.id !== id && other.label === label) ? id : undefined,
+  }));

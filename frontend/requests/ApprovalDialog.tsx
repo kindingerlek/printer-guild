@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
 import { SpoolSelect } from '../components/SpoolSelect';
 import { buildForecast } from '../../lib/cost-forecast';
 import type { CostColor, CostRoll } from '../../lib/cost-forecast';
 import type { RequestItem } from '../types';
-import { brlCents, originOf, parseDecimal } from './costText';
+import { currencySymbol, formatMoney, useCurrency } from '../currency';
+import { decimalInput } from '../number';
+import { originOf, parseDecimal } from './costText';
 
 export interface CostOptions {
   version: number;
@@ -24,19 +27,18 @@ export function ApprovalForm({
   enqueue,
   busy,
   approve,
-  cancel,
 }: {
   item: RequestItem;
   options: CostOptions;
   enqueue: boolean;
   busy: boolean;
   approve: (cost: unknown) => void;
-  cancel: () => void;
 }) {
+  useCurrency();
   const [picked, setPicked] = useState<Record<number, string>>({}),
     [prices, setPrices] = useState<Record<string, string>>({}),
     [kwh, setKwh] = useState(''),
-    [tariff, setTariff] = useState((options.energyTariff ?? '').replace('.', ','));
+    [tariff, setTariff] = useState(decimalInput(options.energyTariff));
   const rows = options.colors.map((color) => {
     // A suggestion counts until the approver picks something else.
     const key = picked[color.index] ?? options.suggested[color.index] ?? '';
@@ -73,6 +75,7 @@ export function ApprovalForm({
   return (
     <form
       className="form"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         // Enter in a field approves only a complete cost.
@@ -96,7 +99,7 @@ export function ApprovalForm({
                   .filter(Boolean)
                   .join(' · ')}
               </strong>
-              <span>{line.cents == null ? i18n.t('Pending') : brlCents(line.cents)}</span>
+              <span>{line.cents == null ? i18n.t('Pending') : formatMoney(line.cents)}</span>
             </div>
             <SpoolSelect
               label={name}
@@ -121,45 +124,48 @@ export function ApprovalForm({
               {roll && picked[color.index] == null && ` · ${i18n.t('Suggested roll')}`}
             </small>
             {color.grams != null && roll?.pricing.price == null && (
-              <label>
-                {i18n.t('Price per kg, in R$')}
+              <Field
+                label={i18n.t('Price per kg, in {{currency}}', { currency: currencySymbol() })}
+                error={!!typed.trim() && manualPrice == null && i18n.t('Enter a valid value')}
+              >
                 <input
                   inputMode="decimal"
                   autoComplete="off"
                   value={typed}
                   disabled={busy}
-                  aria-invalid={!!typed.trim() && manualPrice == null}
                   onChange={(event) => setPrices({ ...prices, [priceKey]: event.target.value })}
                 />
-              </label>
+              </Field>
             )}
           </div>
         );
       })}
       <div className="form-row">
-        <label>
-          {i18n.t('Estimated energy, in kWh (optional)')}
+        <Field
+          label={i18n.t('Estimated energy, in kWh (optional)')}
+          error={energyUsed && !energy.kwh && i18n.t('Enter a valid value')}
+        >
           <input
             inputMode="decimal"
             autoComplete="off"
             value={kwh}
             disabled={busy}
             placeholder={i18n.t('Not included')}
-            aria-invalid={energyUsed && !energy.kwh}
             onChange={(event) => setKwh(event.target.value)}
           />
-        </label>
-        <label>
-          {i18n.t('Tariff, in R$ per kWh')}
+        </Field>
+        <Field
+          label={i18n.t('Tariff, in {{currency}} per kWh', { currency: currencySymbol() })}
+          error={energyUsed && !energy.tariff && i18n.t('Enter a valid value')}
+        >
           <input
             inputMode="decimal"
             autoComplete="off"
             value={tariff}
             disabled={busy}
-            aria-invalid={energyUsed && !energy.tariff}
             onChange={(event) => setTariff(event.target.value)}
           />
-        </label>
+        </Field>
       </div>
       <p className="cost-total" role="status">
         <span>
@@ -168,14 +174,12 @@ export function ApprovalForm({
         </span>
         <strong>
           {forecast.totalCents == null
-            ? i18n.t('Pending ({{amount}} known)', { amount: brlCents(forecast.knownCents) })
-            : brlCents(forecast.totalCents)}
+            ? i18n.t('Pending ({{amount}} known)', { amount: formatMoney(forecast.knownCents) })
+            : formatMoney(forecast.totalCents)}
         </strong>
       </p>
       <Modal.Actions>
-        <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>
-          {i18n.t('Cancel')}
-        </Button>
+        <Modal.Cancel />
         {complete ? (
           <Button type="submit" variant="primary" disabled={busy || invalid} aria-label={`${label}: ${item.title}`}>
             {label}
@@ -212,14 +216,16 @@ export function ApprovalDialog({
   useEffect(() => {
     load().catch((err: Error) => setError(err.message));
   }, [load]);
-  const titleId = `approve-${item.id}`;
   return (
-    <Modal titleId={titleId} onClose={close} busy={busy} className="approval-dialog" full>
+    <Modal
+      size="medium"
+      title={i18n.t(enqueue ? 'Approve and queue' : 'Approve request')}
+      subtitle={item.title}
+      onClose={close}
+      busy={busy}
+    >
       <Modal.Body>
-        <h3 id={titleId}>{i18n.t(enqueue ? 'Approve and queue' : 'Approve request')}</h3>
-        <p className="dlg-hint">
-          {item.title} · {i18n.t('These prices are kept as approved, even if they change later.')}
-        </p>
+        <p className="dlg-hint">{i18n.t('These prices are kept as approved, even if they change later.')}</p>
         {error && (
           <p className="err" role="alert">
             {error}
@@ -232,7 +238,6 @@ export function ApprovalDialog({
             options={options}
             enqueue={enqueue}
             busy={busy}
-            cancel={close}
             approve={async (cost) => {
               setBusy(true);
               setError('');
@@ -257,9 +262,7 @@ export function ApprovalDialog({
           />
         ) : (
           <Modal.Actions>
-            <Button variant="ghost" onClick={close}>
-              {i18n.t('Cancel')}
-            </Button>
+            <Modal.Cancel />
           </Modal.Actions>
         )}
       </Modal.Body>

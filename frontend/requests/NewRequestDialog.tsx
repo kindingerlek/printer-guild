@@ -1,8 +1,10 @@
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
-import { LibraryPick, requestFile } from '../library/RequestFromLibrary';
+import { requestFile } from '../library/RequestFromLibrary';
+import { LibraryFileSelect } from './LibraryFileSelect';
 import { Button } from '../components/Button';
+import { checkFields, Field } from '../components/Field';
 import { FileDrop } from '../components/FileDrop';
 import { Modal } from '../components/Modal';
 import { RequestSubmitButton } from '../components/RequestSubmitButton';
@@ -23,17 +25,19 @@ export function NewRequestDialog({
     [file, setFile] = useState<File | null>(null),
     [libraryId, setLibraryId] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [titleError, setTitleError] = useState<string>();
   return (
-    <Modal full titleId="new-request-title" onClose={close} busy={busy} className="wide request-create-dialog">
-      <Modal.Body className="form request-create-content">
-        <Modal.Header className="request-create-header">
-          <h3 id="new-request-title">{i18n.t('New request')}</h3>
-        </Modal.Header>
+    <Modal size="medium" title={i18n.t('New request')} titleId="new-request-title" onClose={close} busy={busy}>
+      <Modal.Body>
         <form
-          className="form request-create-form"
+          className="form request-form"
+          noValidate
           onSubmit={async (event) => {
             event.preventDefault();
+            const errors = checkFields(event.currentTarget, ['title']);
+            setTitleError(errors.title);
+            if (errors.title) return;
             setBusy(true);
             setError('');
             try {
@@ -53,20 +57,19 @@ export function NewRequestDialog({
             }
           }}
         >
-          <label>
-            {i18n.t('Title')}{' '}
+          <Field label={i18n.t('Title')} error={titleError}>
             <input
+              name="title"
               required
               maxLength={120}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               autoFocus
             />
-          </label>
-          <label>
-            {i18n.t('Notes')}{' '}
+          </Field>
+          <Field label={i18n.t('Notes')}>
             <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
-          </label>
+          </Field>
           {from && sameFile ? (
             <div className="request-same-file">
               <span>
@@ -80,7 +83,7 @@ export function NewRequestDialog({
           ) : (
             <>
               {!libraryId && <FileDrop onChange={setFile} hint={i18n.t('Choose one file')} touchHint="" />}
-              <LibraryPick
+              <LibraryFileSelect
                 value={libraryId}
                 change={(id) => {
                   setLibraryId(id);
@@ -95,9 +98,7 @@ export function NewRequestDialog({
             </p>
           )}
           <Modal.Actions>
-            <Button variant="ghost" disabled={busy} onClick={close}>
-              {i18n.t('Cancel')}
-            </Button>
+            <Modal.Cancel />
             <RequestSubmitButton busy={busy}>{i18n.t('Submit for review')}</RequestSubmitButton>
           </Modal.Actions>
         </form>

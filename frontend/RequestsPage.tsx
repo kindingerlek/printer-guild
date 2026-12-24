@@ -1,7 +1,7 @@
 import i18n from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { Panel } from './components/Panel';
+import { PageHeader } from './components/PageHeader';
 import { can } from './permissions';
 import type { Queue, QueueItem, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
@@ -95,60 +95,51 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' })
   }
   return (
     <>
-      <h2 className="page-h" ref={heading} tabIndex={-1}>
-        {i18n.t(mode === 'queue' ? 'Approved requests queue' : 'Print requests')}
-      </h2>
+      <PageHeader
+        title={i18n.t(mode === 'queue' ? 'Print queue' : 'Request review')}
+        titleRef={heading}
+        description={
+          mode === 'queue' && i18n.t('The queue shows the planned order. Nothing prints until someone starts it.')
+        }
+      />
       {message && (
         <p className={error ? 'err' : 'dlg-hint'} role="status">
           {message}
         </p>
       )}
-      {mode === 'queue' && (
-        <Panel>
-          <Panel.Title>{i18n.t('Approved requests queue')}</Panel.Title>
-          <Panel.Description>
-            {i18n.t('The queue shows the planned order. Nothing prints until someone starts it.')}
-          </Panel.Description>
-          {queue && (
-            <ApprovedQueue
-              items={queue.items.map((entry) => ({
-                ...entry,
-                ...(entry.mine && user ? { ownerId: user.id, ownerName: user.username } : {}),
-                request: items.find((item) => item.id === entry.id),
-              }))}
-              notify={notify}
-              actions={(item) => (
-                <>
-                  {item.request && <PrintRequestButton request={item.request} disabled={!!pendingId} />}
-                  <WithdrawButton
-                    item={item}
-                    user={user}
-                    disabled={!!pendingId}
-                    withdraw={(entry) => void withdraw(entry)}
-                  />
-                </>
-              )}
-              canReorder={can(user, 'queue:manage')}
-              pendingId={pendingId}
-              disabled={!!pendingId}
-              onDrop={(id, target) => void move(id, target)}
-              onDragStateChange={(dragging, dropped) => {
-                draggingQueue.current = dragging;
-                if (!dragging) {
-                  if (!dropped && deferredQueue.current && !pendingQueue.current) setQueue(deferredQueue.current);
-                  deferredQueue.current = null;
-                }
-              }}
-            />
+      {mode === 'queue' && queue && (
+        <ApprovedQueue
+          items={queue.items.map((entry) => ({
+            ...entry,
+            ...(entry.mine && user ? { ownerId: user.id, ownerName: user.username } : {}),
+            request: items.find((item) => item.id === entry.id),
+          }))}
+          notify={notify}
+          actions={(item) => (
+            <>
+              {item.request && <PrintRequestButton request={item.request} disabled={!!pendingId} />}
+              <WithdrawButton
+                item={item}
+                user={user}
+                disabled={!!pendingId}
+                withdraw={(entry) => void withdraw(entry)}
+              />
+            </>
           )}
-        </Panel>
+          canReorder={can(user, 'queue:manage')}
+          pendingId={pendingId}
+          disabled={!!pendingId}
+          onDrop={(id, target) => void move(id, target)}
+          onDragStateChange={(dragging, dropped) => {
+            draggingQueue.current = dragging;
+            if (!dragging) {
+              if (!dropped && deferredQueue.current && !pendingQueue.current) setQueue(deferredQueue.current);
+              deferredQueue.current = null;
+            }
+          }}
+        />
       )}
-      {mode === 'review' && (
-        <Panel>
-          <Panel.Title>{i18n.t('Requests')}</Panel.Title>
-          {user && <RequestList items={items} user={user} refresh={refresh} notify={notify} />}
-        </Panel>
-      )}
+      {mode === 'review' && user && <RequestList items={items} user={user} refresh={refresh} notify={notify} />}
     </>
   );
 }

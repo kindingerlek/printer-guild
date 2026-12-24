@@ -26,4 +26,19 @@
   };
   apply(get());
   window.Theme = { list: LIST, get, set };
+
+  // Spacing works the same way: comfortable unless compact was chosen.
+  const applyDensity = (id) => {
+    if (id === 'compact') document.documentElement.dataset.density = id;
+    else delete document.documentElement.dataset.density;
+  };
+  const getDensity = () => {
+    try { return localStorage.getItem('density') === 'compact' ? 'compact' : 'comfortable'; } catch { return 'comfortable'; }
+  };
+  const setDensity = (id) => {
+    applyDensity(id);
+    try { if (id === 'compact') localStorage.setItem('density', id); else localStorage.removeItem('density'); } catch { /* storage unavailable */ }
+  };
+  applyDensity(getDensity());
+  window.Density = { get: getDensity, set: setDensity };
 })();

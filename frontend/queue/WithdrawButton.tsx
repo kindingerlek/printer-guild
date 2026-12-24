@@ -1,13 +1,14 @@
 import i18n from '../i18n';
 import { can } from '../permissions';
 import type { QueueItem, User } from '../types';
-import { Button } from '../components/Button';
+import { RowActions } from '../components/RowActions';
 import { askConfirm } from '../components/ConfirmDialog';
 
 // The server decides again; this only hides a button that would be refused.
 const canWithdraw = (user: User | null, item: QueueItem) =>
   !!user && !!item.id && (can(user, 'queue:withdraw') || (item.ownerId === user.id && can(user, 'print:submit')));
 
+// What a queue row keeps under ⋯.
 export function WithdrawButton({
   item,
   user,
@@ -19,27 +20,30 @@ export function WithdrawButton({
   disabled: boolean;
   withdraw: (item: QueueItem) => void;
 }) {
-  if (!canWithdraw(user, item)) return null;
   const name = item.title || i18n.t('request');
+  const remove = async () => {
+    if (
+      await askConfirm({
+        title: i18n.t('Remove “{{name}}” from the queue?', { name }),
+        message: i18n.t('It stays approved and can be added again, at the end.'),
+        action: i18n.t('Remove from queue'),
+        danger: true,
+      })
+    )
+      withdraw(item);
+  };
   return (
-    <Button
-      size="small"
-      disabled={disabled}
-      aria-label={i18n.t('Remove from queue: {{name}}', { name })}
-      onClick={async () => {
-        if (
-          await askConfirm({
-            message: i18n.t('Remove “{{name}}” from the queue? It stays approved and can be added again, at the end.', {
-              name,
-            }),
-            action: i18n.t('Remove from queue'),
-            danger: true,
-          })
-        )
-          withdraw(item);
-      }}
-    >
-      {i18n.t('Remove from queue')}
-    </Button>
+    <RowActions
+      label={i18n.t('More actions for {{name}}', { name })}
+      more={[
+        item.request && { label: i18n.t('Open request'), href: `#request/${encodeURIComponent(item.request.id)}` },
+        canWithdraw(user, item) && {
+          label: i18n.t('Remove from queue'),
+          danger: true,
+          disabled,
+          run: () => void remove(),
+        },
+      ]}
+    />
   );
 }

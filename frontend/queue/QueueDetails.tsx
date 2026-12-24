@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { DateTime } from '../components/DateTime';
 import type { QueueItem } from '../types';
 
 function Detail({ label, value }: { label: string; value?: string | null }) {
@@ -15,11 +16,12 @@ export function QueueDetails({ item }: { item: QueueItem }) {
   const { request, grams } = item;
   return (
     <span className="queue-details">
-      {request && <span>{request.fileName}</span>}
-      {request?.notes && <span>{request.notes}</span>}
+      {/* On a phone these are left to the request's own page. */}
+      {request && <span className="queue-extra">{request.fileName}</span>}
+      {request?.notes && <span className="queue-extra">{request.notes}</span>}
       {request?.decidedAt && (
-        <span>
-          {i18n.t('Approved on')}: {new Date(request.decidedAt).toLocaleString()}
+        <span className="queue-extra">
+          {i18n.t('Approved on')}: <DateTime value={request.decidedAt} />
         </span>
       )}
       <span className="queue-print">

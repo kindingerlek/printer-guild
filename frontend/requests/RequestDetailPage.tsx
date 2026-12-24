@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
+import { PageHeader } from '../components/PageHeader';
 import { RequestCard } from '../components/RequestCard';
 import { canOpen } from '../permissions';
 import type { RequestItem, User } from '../types';
@@ -36,7 +37,7 @@ export function RequestDetailPage() {
         </svg>
         {i18n.t(mine ? 'Back to my requests' : 'Back to requests')}
       </a>
-      <h2 className="page-h">{i18n.t('Request details')}</h2>
+      <PageHeader title={i18n.t('Request details')} />
       {loading && <p>{i18n.t('Loading…')}</p>}
       {message && (
         <p className="err" role="alert">
@@ -44,7 +45,7 @@ export function RequestDetailPage() {
         </p>
       )}
       {item && user && (
-        <div data-link={`#request/${item.id}`} className="request-target">
+        <div data-link={`#request/${item.id}`} className="request-target form-width">
           <RequestCard item={item} user={user} refresh={refresh} notify={setMessage} initiallyOpen />
         </div>
       )}

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { dragSource, dropTarget } from './dragging';
 import type { Move } from './dragging';
-import { RowMenu } from './RowMenu';
+import { RowMenu } from '../components/RowMenu';
 import { noInfo } from './folders';
 import type { LibraryInfo } from './folders';
 import { inScope, within } from './types';

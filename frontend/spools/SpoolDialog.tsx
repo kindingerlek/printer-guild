@@ -3,6 +3,7 @@ import type { Report } from './SpoolsPage';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { Checked, Field, FieldError } from '../components/Field';
 import { Modal } from '../components/Modal';
 import { Wizard } from '../components/Wizard';
 import type { Stage } from '../components/Wizard';
@@ -164,8 +165,7 @@ export function SpoolDialog({
     options: React.InputHTMLAttributes<HTMLInputElement> = {}
   ) {
     return (
-      <label>
-        {t(label)}
+      <Field label={t(label)}>
         <input
           name={key}
           type={type}
@@ -182,7 +182,7 @@ export function SpoolDialog({
             });
           }}
         />
-      </label>
+      </Field>
     );
   }
   const weight = { min: 0, max: 100000, step: 'any' };
@@ -290,8 +290,7 @@ export function SpoolDialog({
                   required: true,
                 })}
               {existing && byShares && (
-                <label>
-                  {t('Existing shares in total')}
+                <Field label={t('Existing shares in total')}>
                   <input
                     required
                     type="number"
@@ -301,11 +300,10 @@ export function SpoolDialog({
                     value={existingShares}
                     onChange={(e) => setExistingShares(e.target.value)}
                   />
-                </label>
+                </Field>
               )}
               {existing && !existing.cents && !byShares && (
-                <label>
-                  {t('Value of existing stock for allocation only')}
+                <Field label={t('Value of existing stock for allocation only')}>
                   <input
                     required
                     type="number"
@@ -315,7 +313,7 @@ export function SpoolDialog({
                     value={existingValue}
                     onChange={(e) => setExistingValue(e.target.value)}
                   />
-                </label>
+                </Field>
               )}
               {byShares && (
                 <>
@@ -376,19 +374,21 @@ export function SpoolDialog({
                           : '—'}
                       {byShares && cost && <small>+ {money(cost.cents)}</small>}
                     </span>
-                    <input
-                      disabled={!users.length}
-                      key={byShares ? 'shares' : 'nominal'}
-                      aria-label={u.username + ' · ' + t(byShares ? 'Shares' : 'Amount')}
-                      name={(byShares ? 'shares-' : 'paid-') + u.id}
-                      type="number"
-                      min={byShares ? 0.001 : 0.01}
-                      max="1000000"
-                      step={byShares ? 0.001 : 0.01}
-                      placeholder={byShares ? '1' : '0,00'}
-                      value={values[u.id] ?? ''}
-                      onChange={(e) => (byShares ? setQuotas : setAmounts)({ ...values, [u.id]: e.target.value })}
-                    />
+                    <Checked name={(byShares ? 'shares-' : 'paid-') + u.id}>
+                      <input
+                        disabled={!users.length}
+                        key={byShares ? 'shares' : 'nominal'}
+                        aria-label={u.username + ' · ' + t(byShares ? 'Shares' : 'Amount')}
+                        name={(byShares ? 'shares-' : 'paid-') + u.id}
+                        type="number"
+                        min={byShares ? 0.001 : 0.01}
+                        max="1000000"
+                        step={byShares ? 0.001 : 0.01}
+                        placeholder={byShares ? '1' : '0,00'}
+                        value={values[u.id] ?? ''}
+                        onChange={(e) => (byShares ? setQuotas : setAmounts)({ ...values, [u.id]: e.target.value })}
+                      />
+                    </Checked>
                     {selectBuyer && (
                       <label className="buyer-choice">
                         <input
@@ -398,6 +398,7 @@ export function SpoolDialog({
                           checked={buyerId === u.id}
                           required
                           disabled={!!created}
+                          aria-describedby="field-error-buyerId"
                           aria-label={t('Buyer') + ' · ' + u.username}
                           onChange={() => setBuyerId(u.id)}
                         />
@@ -407,6 +408,7 @@ export function SpoolDialog({
                 );
               })}
             </div>
+            {selectBuyer && <FieldError name="buyerId" message={t('Select a buyer')} />}
             <div className="contribution-total">
               <span>
                 {t(link ? (existing ? 'New contributions' : 'Total') : 'Amount paid')}{' '}
@@ -417,18 +419,20 @@ export function SpoolDialog({
                     t('Shares').toLowerCase()}
               </span>
               {!link && !byShares && !owners.length ? (
-                <input
-                  aria-label={t('Purchase price (optional)')}
-                  name="price"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100000000"
-                  value={fields.price}
-                  readOnly={!!created}
-                  placeholder="0,00"
-                  onChange={(e) => setFields({ ...fields, price: e.target.value })}
-                />
+                <Checked name="price">
+                  <input
+                    aria-label={t('Purchase price (optional)')}
+                    name="price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100000000"
+                    value={fields.price}
+                    readOnly={!!created}
+                    placeholder="0,00"
+                    onChange={(e) => setFields({ ...fields, price: e.target.value })}
+                  />
+                </Checked>
               ) : (
                 <strong aria-live="polite">{money(total)}</strong>
               )}
@@ -445,8 +449,7 @@ export function SpoolDialog({
           title: 'Filament',
           content: (
             <>
-              <label>
-                {t('Filament')}
+              <Field label={t('Filament')}>
                 <select
                   required
                   name="filamentId"
@@ -474,7 +477,7 @@ export function SpoolDialog({
                     </option>
                   ))}
                 </select>
-              </label>
+              </Field>
               {isCustom && (
                 <div className="spool-fields">
                   {(
@@ -486,8 +489,7 @@ export function SpoolDialog({
                       ['color', 'Color', 'color'],
                     ] as const
                   ).map(([key, label, type]) => (
-                    <label key={key}>
-                      {t(label)}
+                    <Field key={key} label={t(label)}>
                       <input
                         required
                         type={type}
@@ -500,7 +502,7 @@ export function SpoolDialog({
                         value={custom[key]}
                         onChange={(e) => setCustom({ ...custom, [key]: e.target.value })}
                       />
-                    </label>
+                    </Field>
                   ))}
                 </div>
               )}

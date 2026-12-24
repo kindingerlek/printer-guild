@@ -69,7 +69,7 @@ the app's top bar.
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
 - **Cost closing per print.** People who manage ownership close a finished print
-  from **Print attempt**: shared rolls are charged at what their owners paid, and
+  from **Details** in the job log: shared rolls are charged at what their owners paid, and
   energy and other material at the approved prices. Each print is charged once.
   Failed and cancelled prints, and any other amount, need a decision with a
   reason. The request shows what was charged next to the forecast.

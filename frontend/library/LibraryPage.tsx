@@ -21,7 +21,7 @@ import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryRequestDialog } from './RequestFromLibrary';
 import { fuzzyMatch } from './fuzzy';
 import { NewButton } from './NewButton';
-import type { MenuAction } from './RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 import { SendDialog } from './SendDialog';
 import { FolderShareDialog, ShareDialog } from './ShareDialog';
 import { folderWarning, moveWarning, noInfo, sharedNames, sharesOver } from './folders';

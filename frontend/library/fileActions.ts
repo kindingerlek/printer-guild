@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { askConfirm } from '../components/ConfirmDialog';
-import type { MenuAction } from './RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 import { canPrint, fit, sendItem, suggested } from './SendDialog';
 import type { LibraryItem, Printer, Slicer } from './types';
 

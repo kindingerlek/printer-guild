@@ -11,8 +11,8 @@ import { sharedNames } from './folders';
 import type { Grants, LibraryInfo } from './folders';
 import { Icon, KindIcon } from './LibrarySidebar';
 import { compact } from './LibraryRows';
-import { RowMenu } from './RowMenu';
-import type { MenuAction } from './RowMenu';
+import { RowMenu } from '../components/RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 import { bytes, folderName, sliceSummary, thumbUrl } from './types';
 import type { LibraryItem } from './types';
 

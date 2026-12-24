@@ -2,9 +2,10 @@ import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import type { QueueItem } from '../types';
 import { Thumbnail } from '../components/RequestCard';
+import { useTooltip } from '../components/Tooltip';
 import { QueueDetails } from './QueueDetails';
 
 type Drag = {
@@ -43,6 +44,29 @@ export function moveQueueItem(items: QueueItem[], id: string, target: number): Q
 export function dropIndex(midpoints: number[], y: number): number {
   const index = midpoints.findIndex((midpoint) => y < midpoint);
   return index === -1 ? midpoints.length : index;
+}
+
+function MoveButton({
+  hint,
+  onClick,
+  ...props
+}: ComponentPropsWithoutRef<'button'> & { hint: string; onClick: () => void }) {
+  const tip = useTooltip(hint);
+  return (
+    <>
+      <button
+        {...props}
+        {...tip.props}
+        type="button"
+        className="queue-move"
+        onClick={() => {
+          tip.hide();
+          onClick();
+        }}
+      />
+      {tip.tooltip}
+    </>
+  );
 }
 
 export function ApprovedQueue({
@@ -241,7 +265,7 @@ export function ApprovedQueue({
   return (
     <>
       {items.length ? (
-        <ol className="approved-queue" ref={list} aria-label={i18n.t('Approved requests queue')}>
+        <ol className="approved-queue" ref={list} aria-label={i18n.t('Print queue')}>
           {items.map((item, index) => {
             const key = item.id || `private-${item.position}`,
               isPending = !!item.id && pendingId === item.id;
@@ -325,23 +349,21 @@ export function ApprovedQueue({
                 {canReorder && items.length > 1 && (
                   <span className="queue-moves">
                     {([-1, 1] as const).map((by) => (
-                      <button
+                      <MoveButton
                         key={by}
-                        type="button"
-                        className="queue-move"
+                        hint={i18n.t(by < 0 ? 'Move up' : 'Move down')}
                         data-step={by}
                         disabled={!item.id || !items[index + by]}
                         aria-disabled={disabled || undefined}
                         aria-label={i18n.t(by < 0 ? 'Move {{name}} up' : 'Move {{name}} down', {
                           name: item.title || i18n.t('request'),
                         })}
-                        title={i18n.t(by < 0 ? 'Move up' : 'Move down')}
                         onClick={() => step(item, index, by)}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d={by < 0 ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
                         </svg>
-                      </button>
+                      </MoveButton>
                     ))}
                   </span>
                 )}

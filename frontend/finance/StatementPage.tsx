@@ -1,19 +1,26 @@
-import { PersonSelect } from '../components/PersonSelect';
-import { Person } from '../components/Avatar';
-import { StatementAmount } from './StatementAmount';
-import { ExpenseDialog } from './ExpenseDialog';
-import { SectionTabs } from '../components/SettingsTabs';
-import { AssetTransfers } from './AssetTransfers';
-import { PrinterAssets } from './PrinterAssets';
-import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { can } from '../permissions';
-import { useCurrency } from '../currency';
-import type { User } from '../types';
-import { FinanceDialog } from './FinanceDialog';
+import { Person } from '../components/Avatar';
+import { Button } from '../components/Button';
+import { checkFields, Field } from '../components/Field';
+import { PageHeader } from '../components/PageHeader';
 import { Panel } from '../components/Panel';
+import { PersonSelect } from '../components/PersonSelect';
+import { MenuItems, Popover } from '../components/RowMenu';
+import { SectionTabs } from '../components/SettingsTabs';
+import { useCurrency } from '../currency';
+import i18n from '../i18n';
+import { can } from '../permissions';
+import type { User } from '../types';
+import { AssetTransfers } from './AssetTransfers';
+import { ExpenseDialog } from './ExpenseDialog';
 import { Ledger } from './Ledger';
+import { PaymentDialog } from './PaymentDialog';
+import type { Payment } from './PaymentDialog';
+import { PrinterAssets } from './PrinterAssets';
+import { requestDone, requestId } from './requestId';
+import type { Reversal } from './ReversalDialog';
+import { StatementAmount } from './StatementAmount';
 import type { Debts, MissingParty } from './types';
 import { money } from './types';
 
@@ -29,8 +36,51 @@ const sectionFromHash = (): Section => {
   const section = (typeof location === 'undefined' ? '' : location.hash.slice(1).split('/')[1]) || '';
   return isSection(section) ? section : 'detail';
 };
-type Action = 'expense' | 'payment' | 'reversal';
-const pending: Record<string, { fingerprint: string; id: string }> = {};
+type Action = 'expense' | 'payment' | 'transfer';
+
+// A record that doesn't say who paid or received. Until someone does, it's left out of the settlement.
+function MissingPartyForm({ entry, partners, saved }: { entry: MissingParty; partners: User[]; saved: () => void }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="finance-party-row"
+      noValidate
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const found = checkFields(form, ['memberId']);
+        setError(found.memberId || '');
+        if (busy || found.memberId) return;
+        setBusy(true);
+        try {
+          const memberId = String(new FormData(form).get('memberId') || '');
+          await api('/api/debt-parties', 'POST', { kind: entry.kind, id: entry.id, memberId });
+          saved();
+        } catch (e) {
+          setError((e as Error).message);
+          setBusy(false);
+        }
+      }}
+    >
+      <p>
+        {entry.description} · {money(entry.cents)}
+      </p>
+      <Field label={i18n.t(entry.kind === 'expense' ? 'Paid by' : 'Paid to')} error={error}>
+        <PersonSelect
+          name="memberId"
+          required
+          placeholder={i18n.t('Select a member')}
+          people={partners.filter((u) => entry.kind !== 'payment' || u.id !== entry.payerId)}
+        />
+      </Field>
+      <Button type="submit" size="small" disabled={busy}>
+        {i18n.t('Save')}
+      </Button>
+    </form>
+  );
+}
+
 export function StatementPage() {
   useCurrency();
   const [tab, setTab] = useState<Section>(sectionFromHash);
@@ -107,92 +157,90 @@ export function StatementPage() {
     canPay = can(user, 'costs:payments'),
     canAssets = can(user, 'costs:assets'),
     seesAll = can(user, 'costs:view', 'all');
-  async function submit(kind: 'payment' | 'reversal', values: Record<string, unknown>) {
-    const fingerprint = JSON.stringify(values);
-    if (!pending[kind] || pending[kind].fingerprint !== fingerprint)
-      pending[kind] = { fingerprint, id: crypto.randomUUID() };
-    try {
-      await api('/api/financial-entries', 'POST', {
-        ...values,
-        requestId: pending[kind].id,
-      });
-      delete pending[kind];
-      setMessage(i18n.t('Entry recorded'));
-      reload();
-      return true;
-    } catch (error) {
-      setMessage((error as Error).message);
-      return false;
-    }
+  // Throws what went wrong, for the dialog to show.
+  async function record(values: Payment | Reversal) {
+    await api('/api/financial-entries', 'POST', { ...values, requestId: requestId(values.kind, values) });
+    requestDone(values.kind);
+    recorded();
   }
+  function recorded() {
+    setMessage(i18n.t('Entry recorded'));
+    reload();
+  }
+  function start(next: Action) {
+    setMessage('');
+    setAction(next);
+  }
+  const entries = [
+    canExpense && { label: i18n.t('Shared expense'), run: () => start('expense') },
+    canPay && { label: i18n.t('Payment'), run: () => start('payment') },
+  ].filter((entry) => !!entry);
+  const transferring = tab === 'transfers' && canAssets;
+  const primary = transferring ? '' : ' primary';
   return (
     <>
-      <header className="finance-heading">
-        <div>
-          <h2 className="page-h">{i18n.t('Statement')}</h2>
-          <p>{i18n.t('Track shared costs, payments and account activity.')}</p>
-        </div>
-        {(canExpense || canPay) && (
-          <details className="finance-add">
-            <summary className="btn primary" aria-label={i18n.t('Add financial entry')}>
-              + <span>{i18n.t('Add entry')}</span>
-            </summary>
-            <div className="finance-add-menu">
-              {(['expense', 'payment', 'reversal'] as const)
-                .filter((k) => (k === 'expense' ? canExpense : canPay))
-                .map((kind) => (
-                  <button
-                    type="button"
-                    key={kind}
-                    onClick={(e) => {
-                      (e.currentTarget.closest('details') as HTMLDetailsElement).open = false;
-                      setAction(kind);
-                    }}
-                  >
-                    {kind === 'expense'
-                      ? i18n.t('Shared expense')
-                      : kind === 'payment'
-                        ? i18n.t('Payment')
-                        : i18n.t('Reverse an entry')}
-                  </button>
-                ))}
-            </div>
-          </details>
-        )}
-      </header>
+      <PageHeader
+        title={i18n.t('Statement')}
+        description={i18n.t('Track shared costs, payments and account activity.')}
+        actions={
+          (transferring || !!entries.length) && (
+            <>
+              {entries.length > 1 ? (
+                <Popover label={i18n.t('Add entry')} content={`+ ${i18n.t('Add entry')}`} className={`btn${primary}`}>
+                  {(close) => <MenuItems actions={entries} close={close} />}
+                </Popover>
+              ) : (
+                entries.map((entry) => (
+                  <Button key={entry.label} variant={transferring ? 'default' : 'primary'} onClick={entry.run}>
+                    + {entry.label}
+                  </Button>
+                ))
+              )}
+              {transferring && (
+                <Button variant="primary" onClick={() => start('transfer')}>
+                  {i18n.t('New ownership transfer')}
+                </Button>
+              )}
+            </>
+          )
+        }
+        tabs={
+          <SectionTabs
+            current={tab}
+            tabs={sections.filter(([id]) => id !== 'general' || seesAll)}
+            label="Statement sections"
+            hrefFor={(id) => `#statement/${id}`}
+          />
+        }
+      />
       {message && (
         <p role="status" className="finance-caption">
           {message}
         </p>
       )}
-      <SectionTabs
-        current={tab}
-        tabs={sections.filter(([id]) => id !== 'general' || seesAll)}
-        label="Statement sections"
-        hrefFor={(id) => `#statement/${id}`}
-      />
       {canExpense && action === 'expense' && (
         <ExpenseDialog
           close={() => setAction(null)}
           registered={() => {
             setAction(null);
-            setMessage(i18n.t('Entry recorded'));
-            reload();
+            recorded();
           }}
         />
       )}
-      {canPay && action && action !== 'expense' && (
-        <FinanceDialog
-          key={action}
-          action={action}
-          users={action === 'payment' ? partners : users}
-          close={() => setAction(null)}
-          submit={submit}
-        />
+      {canPay && action === 'payment' && (
+        <PaymentDialog users={partners} close={() => setAction(null)} submit={record} />
       )}
       {tab === 'transfers' ? (
         user && (
-          <AssetTransfers admin={canAssets} canPay={canPay} users={partners} revision={revision} reload={reload} />
+          <AssetTransfers
+            admin={canAssets}
+            canPay={canPay}
+            users={partners}
+            revision={revision}
+            reload={reload}
+            creating={canAssets && action === 'transfer'}
+            close={() => setAction(null)}
+          />
         )
       ) : tab === 'assets' ? (
         user && (
@@ -205,7 +253,15 @@ export function StatementPage() {
           />
         )
       ) : tab === 'general' ? (
-        seesAll && <Ledger general partners={partners} revision={revision} />
+        seesAll && (
+          <Ledger
+            general
+            partners={partners}
+            members={users}
+            revision={revision}
+            reverse={canPay ? record : undefined}
+          />
+        )
       ) : (
         <>
           <div className="finance-section-title">
@@ -227,6 +283,7 @@ export function StatementPage() {
                 )}
               </p>
               <p className="finance-caption">
+                {i18n.t('What others owe you minus what you owe them, after the payments recorded.')}{' '}
                 {i18n.t('Negative means you owe money. Positive means you are owed money.')}
               </p>
             </Panel>
@@ -264,54 +321,27 @@ export function StatementPage() {
               )}
             </Panel>
           </div>
-          <Ledger balance={balance} revision={revision} />
+          <Ledger balance={balance} members={users} revision={revision} reverse={canPay ? record : undefined} />
           {canPay && !!missing.length && (
-            <div className="finance-admin">
-              <Panel className="finance-review-card">
-                <div className="finance-card-head">
-                  <div>
-                    <h3>{i18n.t('Identify missing members')}</h3>
-                    <p>{i18n.t('These records are excluded from member transfers until identified.')}</p>
-                  </div>
+            <Panel>
+              <div className="finance-card-head">
+                <div>
+                  <h3>{i18n.t('Identify missing members')}</h3>
+                  <p>{i18n.t('These records are excluded from member transfers until identified.')}</p>
                 </div>
-                {missing.map((entry) => (
-                  <form
-                    key={`${entry.kind}:${entry.id}`}
-                    className="finance-party-row"
-                    onSubmit={async (event) => {
-                      event.preventDefault();
-                      const form = event.currentTarget;
-                      const memberId = String(new FormData(form).get('memberId') || '');
-                      try {
-                        await api('/api/debt-parties', 'POST', { kind: entry.kind, id: entry.id, memberId });
-                        setMessage(i18n.t('Member identified'));
-                        reload();
-                      } catch (error) {
-                        setMessage((error as Error).message);
-                      }
-                    }}
-                  >
-                    <label>
-                      {entry.description} · {money(entry.cents)} ·{' '}
-                      {entry.kind === 'expense' ? i18n.t('Paid by') : i18n.t('Paid to')}
-                      <PersonSelect name="memberId" required defaultValue="">
-                        <option value="">{i18n.t('Select a member')}</option>
-                        {partners
-                          .filter((u) => entry.kind !== 'payment' || u.id !== entry.payerId)
-                          .map((u) => (
-                            <option data-person-name={u.username} data-person-id={u.id} value={u.id} key={u.id}>
-                              {u.username}
-                            </option>
-                          ))}
-                      </PersonSelect>
-                    </label>
-                    <button type="submit" className="btn small">
-                      {i18n.t('Save')}
-                    </button>
-                  </form>
-                ))}
-              </Panel>
-            </div>
+              </div>
+              {missing.map((entry) => (
+                <MissingPartyForm
+                  key={`${entry.kind}:${entry.id}`}
+                  entry={entry}
+                  partners={partners}
+                  saved={() => {
+                    setMessage(i18n.t('Member identified'));
+                    reload();
+                  }}
+                />
+              ))}
+            </Panel>
           )}
         </>
       )}

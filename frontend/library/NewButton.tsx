@@ -1,7 +1,7 @@
 import i18n from '../i18n';
 import { Button } from '../components/Button';
-import { MenuItems, Popover } from './RowMenu';
-import type { MenuAction } from './RowMenu';
+import { MenuItems, Popover } from '../components/RowMenu';
+import type { MenuAction } from '../components/RowMenu';
 
 // Uploads with one click; the arrow has the rest. Someone who can only make
 // folders gets a button for that.
