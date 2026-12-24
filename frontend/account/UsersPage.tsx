@@ -6,6 +6,7 @@ import { checkFields, Field } from '../components/Field';
 import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
 import { compareValues, SortHeader } from '../components/SortHeader';
+import { SortPicker } from '../components/SortPicker';
 import type { Sort } from '../components/SortHeader';
 import { useStored } from '../components/useStored';
 import i18n from '../i18n';
@@ -32,7 +33,13 @@ const target = () => {
 };
 
 type Column = 'user' | 'role' | 'partner' | 'created' | 'login';
-const columns: Column[] = ['user', 'role', 'partner', 'created', 'login'];
+const columns: { by: Column; label: string; startsDesc?: boolean }[] = [
+  { by: 'user', label: 'User' },
+  { by: 'role', label: 'Profile' },
+  { by: 'partner', label: 'Partner' },
+  { by: 'created', label: 'Created', startsDesc: true },
+  { by: 'login', label: 'Last sign-in', startsDesc: true },
+];
 const sortValue: Record<Column, (u: AccountUser) => string | number | null> = {
   user: (u) => u.username,
   role: (u) => i18n.t(labels[u.role]),
@@ -152,7 +159,7 @@ export function UsersPage() {
   const [{ id, section }, setTarget] = useState(target);
   const [adding, setAdding] = useState(false);
   const [sort, setSort] = useStored<Sort<Column>>('users-sort', { by: 'user', desc: false }, (saved) =>
-    columns.includes(saved.by)
+    columns.some(({ by }) => by === saved.by)
   );
   const [me, setMe] = useState<User | null>(null),
     [users, setUsers] = useState<AccountUser[]>([]),
@@ -235,9 +242,7 @@ export function UsersPage() {
     (a, b) =>
       compareValues(sortValue[sort.by](a), sortValue[sort.by](b), sort.desc) || compareValues(a.username, b.username)
   );
-  const header = (by: Column, label: string, startsDesc = false) => (
-    <SortHeader by={by} label={i18n.t(label)} sort={sort} setSort={setSort} startsDesc={startsDesc} />
-  );
+  const headers = columns.map((column) => ({ ...column, label: i18n.t(column.label) }));
   return (
     <>
       {manages && (
@@ -266,15 +271,14 @@ export function UsersPage() {
           }}
         />
       )}
+      <SortPicker columns={headers} sort={sort} setSort={setSort} />
       <div className="table-wrap">
         <table className="table card-table users-table" role="table">
           <thead role="rowgroup">
             <tr role="row">
-              {header('user', 'User')}
-              {header('role', 'Profile')}
-              {header('partner', 'Partner')}
-              {header('created', 'Created', true)}
-              {header('login', 'Last sign-in', true)}
+              {headers.map((column) => (
+                <SortHeader key={column.by} {...column} sort={sort} setSort={setSort} />
+              ))}
               <th role="columnheader"></th>
             </tr>
           </thead>

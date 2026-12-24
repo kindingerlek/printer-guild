@@ -47,11 +47,12 @@ const fieldsOf = (dialog: HTMLDialogElement) =>
 // Opening focuses the first control, which would be the button that closes.
 function focusContent(dialog: HTMLDialogElement) {
   if (!document.activeElement?.hasAttribute('data-modal-close')) return;
-  if (matchMedia('(pointer: coarse)').matches) return; // it would open the keyboard
   const usable = (element: HTMLElement) => !element.matches(':disabled') && element.getClientRects().length > 0;
-  const target =
-    fieldsOf(dialog).find(usable) || [...dialog.querySelectorAll<HTMLElement>('.dlg-actions .btn')].find(usable);
-  target?.focus();
+  const field = fieldsOf(dialog).find(usable),
+    // On a touch screen a field would open the keyboard.
+    skipped = field && matchMedia('(pointer: coarse)').matches,
+    action = [...dialog.querySelectorAll<HTMLElement>('.dlg-actions .btn')].find(usable);
+  ((skipped ? null : field || action) || dialog).focus();
 }
 
 export function isOutsideDialog(rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>, x: number, y: number) {
@@ -141,6 +142,7 @@ function ModalRoot({
   const labelId = titleId || ownId;
   return (
     <dialog
+      tabIndex={-1}
       ref={dialog}
       className={['modal', full && 'modal-full', size && `modal-${size}`, title != null && 'modal-titled', className]
         .filter(Boolean)

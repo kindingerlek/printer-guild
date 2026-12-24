@@ -310,11 +310,16 @@ test('a changed dialog asks before it closes', { skip, timeout: 60000 }, async (
 
   await t.test('on a phone, a small one is a sheet and the others fill the screen', async () => {
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true });
     await press(one('#new'));
+    // Neither the field, which opens the keyboard, nor ✕, whose tooltip covers the content.
+    assert.equal(await run('document.activeElement.tagName'), 'DIALOG');
+    assert.equal(await run("document.querySelectorAll('[role=tooltip]').length"), 0);
     const box = (n) => run(`(() => { const r = document.querySelectorAll('dialog')[${n}].getBoundingClientRect(); return [r.left, r.width, r.bottom, r.height]; })()`);
     assert.deepEqual(await box(0), [0, 390, 800, 800]);
     await type('Z');
     await press(one('[data-modal-close]'));
+    assert.equal(await run('document.activeElement.textContent'), 'Keep editing');
     const [left, width, bottom, height] = await box(1);
     assert.deepEqual([left, width, bottom], [0, 390, 800]);
     assert.ok(height < 400, `${height}`);

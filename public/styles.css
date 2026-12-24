@@ -2998,10 +2998,12 @@ th[aria-sort] > .sort-by > span { opacity: 1; }
   .hub-check.bare { justify-content: center; min-width: 44px; }
 }
 .sort-picker { display: none; }
-@media (max-width: 600px) {
+dialog[tabindex="-1"]:focus { outline: none; }
+@media (max-width: 760px) { /* where .card-table hides its column titles */
   .sort-picker { display: flex; gap: var(--space-inline); }
   .sort-picker > .select { flex: 1; min-width: 0; }
   .sort-picker > .btn { min-width: 44px; justify-content: center; }
+  .acct-devices + .sort-picker { margin-top: var(--space-field); }
 }
 /* A Field inside a Wizard step gets its spacing from the step's grid. */
 .wizard-stage .hub-field { margin-bottom: 0; }
