@@ -25,6 +25,10 @@ the app's top bar.
   instead of the version. The header no longer repeats the connection and printers.
   It also shows the print queue, and when there are any: requests to review, overdue
   maintenance, uploads and slicing under way, little disk space and Spoolman offline.
+  The connection and version are on the left, and warnings, prints, the queue and the
+  slicer on the right. How a command on the control page went shows in the space
+  between them for a few seconds, and nothing else moves; a long one hides what
+  matters less while it shows.
 - **Slice in the background.** Close the slicing window while it works and carry on;
   a message says when the file is ready.
 - **Pin or lock the library's details.** They close when you go to another folder. A
