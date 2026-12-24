@@ -7,7 +7,7 @@ import { Panel } from '../components/Panel';
 import { currencySymbol, useCurrency } from '../currency';
 import { decimalInput } from '../number';
 import { parseDecimal } from '../requests/costText';
-import { useLeaveGuard } from './useLeaveGuard';
+import { useLeaveGuard } from '../components/useLeaveGuard';
 
 interface CostSettings {
   energyTariff: string | null;

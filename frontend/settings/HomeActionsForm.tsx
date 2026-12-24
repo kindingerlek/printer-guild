@@ -10,7 +10,7 @@ import { RowActions } from '../components/RowActions';
 import { Select } from '../components/Select';
 import { isChanged, problems, toDraft } from './homeActions';
 import type { Automation, Draft, HomeActionsInfo, Plug, Source, Target, Via } from './homeActions';
-import { useLeaveGuard } from './useLeaveGuard';
+import { useLeaveGuard } from '../components/useLeaveGuard';
 
 export type { HomeActionsInfo } from './homeActions';
 type PrinterName = { id: string; name: string };

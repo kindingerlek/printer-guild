@@ -256,7 +256,7 @@ All in `frontend/components/`, unless noted.
 | Tooltip, **?** button | `Hint`, `useTooltip`; `HelpTip`, or `help` in `Field` |
 | Dialog | `Modal` with `Modal.Body`, `Modal.Actions` and `Modal.Cancel`; `Wizard` for steps |
 | Confirmation | `askConfirm` |
-| Unsaved changes | Built into `Modal`; `leaveGuard.ts` for a form on a page |
+| Unsaved changes | Built into `Modal`; `useLeaveGuard` for a form on a page |
 | Select | `Select`; `SearchPicker`, `SpoolSelect`, `PersonSelect`, `PersonPicker` |
 | Field and its errors | `Field`, `checkFields`; `Checkbox` |
 | Page header, views | `PageHeader`, `SectionTabs`, `SegmentedControl` |

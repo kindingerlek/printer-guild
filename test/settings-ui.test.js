@@ -95,13 +95,20 @@ const page = `
   import { GeneralSettings } from './frontend/settings/GeneralSettings';
   import { HomeAssistantPage } from './frontend/settings/HomeAssistantPage';
   import { PrinterDialog, PrinterSettings } from './frontend/settings/PrinterSettings';
+  import { AccountPage } from './frontend/account/AccountPage';
   import { ConfirmDialogHost } from './frontend/components/ConfirmDialog';
   const user = { id: 'u', username: 'ana', role: 'admin' };
   window.sent = [];
-  window.HubChrome = { snapshot: () => ({ user }) };
+  window.HubChrome = { snapshot: () => ({ user }), update: () => {} };
+  window.Theme = { list: [], get: () => '' };
+  window.Density = { get: () => 'comfortable' };
   window.PrinterDashboard = { list: () => [{ id: 'a', name: 'Ada', online: true, status: 'printing' }, { id: 'b', name: 'Voron', online: false, error: 'The printer did not answer at 192.168.1.61' }] };
   const answers = window.answers = {
     '/api/auth/me': { user },
+    '/api/auth/sessions': [],
+    '/api/auth/profile': { user: { ...user, name: 'Ana Lima' } },
+    '/api/auth/password': {},
+    '/api/notifications/settings': { publicKey: '', types: [] },
     '/api/slicer': { available: false, printers: [] },
     '/api/printers': [],
     '/api/display-settings': { currency: 'BRL' },
@@ -133,6 +140,7 @@ const page = `
     '#printers': () => <PrinterSettings />,
     '#home-assistant': () => <HomeAssistantPage />,
     '#storage': () => <StoragePage />,
+    '#account': () => <AccountPage />,
     '#printer': () => <PrinterDialog printer={null} machines={null} close={() => { location.hash = '#closed'; }} saved={() => {}} types={[
       { type: 'mock', label: 'Simulator', fields: [] },
       { type: 'moonraker', label: 'Klipper', help: 'Any Klipper printer.', fields: [{ key: 'host', label: 'Address', type: 'text', required: true, help: 'Its IP address.' }] },
@@ -325,6 +333,51 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await size(1280);
       await click("document.querySelector('[data-modal-close]')");
       await until("document.body.innerText.includes('Discard changes?')");
+    });
+
+    await t.test('the account page asks before losing what was typed', async () => {
+      const asked = "document.body.innerText.includes('Discard changes?')", ready = "document.querySelector('[name=username]')";
+      const leave = () => run("location.hash = '#storage'");
+      const left = "document.body.innerText.includes('zoe')";
+      await go('#account', ready);
+      await leave();
+      await until(left);
+
+      await go('#account', ready);
+      await type("document.querySelector('[name=name]')", ' Lima');
+      await leave();
+      await until(asked);
+      await click(button('Keep editing'));
+      await until(`!${asked} && location.hash === '#account'`);
+      assert.match(await run("return document.querySelector('[name=name]').value"), / Lima$/);
+      // Signing out would lose it too.
+      await click(button('Sign out'));
+      await until(asked);
+      await click(button('Keep editing'));
+      await until(`!${asked}`);
+      assert.equal(await run('return sent.length'), 0);
+      await click(button('Save'));
+      await until("document.body.innerText.includes('Profile updated')");
+      assert.match(JSON.stringify(await run('return sent[0]')), /"name":"[^"]* Lima[^"]*","username":"ana"/);
+      assert.equal(await run("return document.querySelector('[name=name]').value"), 'Ana Lima');
+      await leave();
+      await until(left);
+
+      // The current password alone may have been filled in by the browser.
+      await go('#account', ready);
+      await type("document.querySelector('[name=current]')", 'old-password');
+      await type("document.querySelector('[name=password]')", 'new-password');
+      await leave();
+      await until(asked);
+      await click(button('Keep editing'));
+      await until(`!${asked}`);
+      await type("document.querySelector('[name=password2]')", 'new-password');
+      await click(button('Change password'));
+      await until("document.body.innerText.includes('Password changed')");
+      await type("document.querySelector('[name=current]')", 'old-password');
+      await leave();
+      await until(left);
+      assert.equal(await run(`return ${asked}`), false);
     });
   } finally {
     await browser.stop();

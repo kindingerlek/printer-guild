@@ -7,10 +7,12 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
 import { checkFields, Field } from '../components/Field';
+import { askDiscard } from '../components/leaveGuard';
 import { PageHeader } from '../components/PageHeader';
 import { Panel } from '../components/Panel';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { Select } from '../components/Select';
+import { useLeaveGuard } from '../components/useLeaveGuard';
 import { NotificationSettings } from '../notifications/NotificationSettings';
 import { Avatar } from '../components/Avatar';
 import { SessionsTable } from './SessionsTable';
@@ -46,7 +48,14 @@ export function AccountPage() {
       {}
     ),
     [profileError, setProfileError] = useState(''),
-    [passwordError, setPasswordError] = useState('');
+    [passwordError, setPasswordError] = useState(''),
+    // What was typed and not saved yet.
+    [draft, setDraft] = useState<{ name: string; username: string } | null>(null),
+    [passwordTyped, setPasswordTyped] = useState(false);
+  const stored = { name: user?.name || user?.username || '', username: user?.username || '' },
+    profile = draft || stored,
+    changed = passwordTyped || profile.name !== stored.name || profile.username !== stored.username;
+  useLeaveGuard(changed, busy && changed);
   async function updatePhoto(file: File | null) {
     setBusy(true);
     setError('');
@@ -113,6 +122,7 @@ export function AccountPage() {
               <Button
                 size="small"
                 onClick={async () => {
+                  if (changed && !(await askDiscard())) return;
                   await api('/api/auth/logout', 'POST', {}).catch(() => {});
                   await forgetPreviews();
                   location.replace('/login');
@@ -136,18 +146,16 @@ export function AccountPage() {
               noValidate
               onSubmit={async (event) => {
                 event.preventDefault();
-                const data = new FormData(event.currentTarget);
                 const found = checkFields(event.currentTarget, ['name', 'username'] as const);
                 setErrors(found);
                 setProfileError('');
                 if (Object.keys(found).length) return;
                 setBusy(true);
                 try {
-                  const result = await api<{ user: User }>('/api/auth/profile', 'PATCH', {
-                    name: data.get('name'),
-                    username: data.get('username'),
-                  });
+                  const result = await api<{ user: User }>('/api/auth/profile', 'PATCH', profile);
                   setUser(result.user);
+                  // Unless something else was typed meanwhile.
+                  setDraft((now) => (now === draft ? null : now));
                   window.HubChrome.update({ user: result.user });
                   setError('');
                   setNotice(t('Profile updated'));
@@ -159,12 +167,19 @@ export function AccountPage() {
               }}
             >
               <Field label={t('Name')} error={errors.name}>
-                <input name="name" defaultValue={user.name || user.username} maxLength={100} required />
+                <input
+                  name="name"
+                  value={profile.name}
+                  maxLength={100}
+                  required
+                  onChange={(event) => setDraft({ ...profile, name: event.target.value })}
+                />
               </Field>
               <Field label={t('Username')} error={errors.username}>
                 <input
                   name="username"
-                  defaultValue={user.username}
+                  value={profile.username}
+                  onChange={(event) => setDraft({ ...profile, username: event.target.value })}
                   autoCapitalize="none"
                   autoComplete="off"
                   minLength={3}
@@ -275,6 +290,11 @@ export function AccountPage() {
           <form
             className="form"
             noValidate
+            // Not the current one, which the browser may fill in by itself.
+            onChange={(event) => {
+              const data = new FormData(event.currentTarget);
+              setPasswordTyped(!!(data.get('password') || data.get('password2')));
+            }}
             onSubmit={async (event) => {
               event.preventDefault();
               const form = event.currentTarget,
@@ -294,6 +314,7 @@ export function AccountPage() {
                   password: data.get('password'),
                 });
                 form.reset();
+                setPasswordTyped(false);
                 setError('');
                 setNotice(t('Password changed. Other devices were signed out.'));
                 reload();

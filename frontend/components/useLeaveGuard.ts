@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { guardLeaving } from '../components/leaveGuard';
+import { guardLeaving } from './leaveGuard';
 
 // For a form on a page: leaving it with something unsaved asks first, as a dialog does.
 export function useLeaveGuard(changed: boolean, busy = false) {

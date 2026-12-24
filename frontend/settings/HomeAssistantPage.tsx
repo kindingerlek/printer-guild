@@ -10,7 +10,7 @@ import { Checkbox } from '../components/Checkbox';
 import { Field, checkFields } from '../components/Field';
 import { Panel } from '../components/Panel';
 import { HomeActionsPanel } from './HomeActionsForm';
-import { useLeaveGuard } from './useLeaveGuard';
+import { useLeaveGuard } from '../components/useLeaveGuard';
 
 type Settings = {
   enabled: boolean;
