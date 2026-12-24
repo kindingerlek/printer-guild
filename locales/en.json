@@ -2147,5 +2147,7 @@
   "Add photo": "Add photo",
   "Change photo": "Change photo",
   "Show all ({{count}})": "Show all ({{count}})",
-  "Show fewer": "Show fewer"
+  "Show fewer": "Show fewer",
+  "by": "by",
+  "Print button": "Print"
 }

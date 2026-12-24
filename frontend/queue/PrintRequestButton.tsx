@@ -63,7 +63,7 @@ export function PrintRequestButton({ request, disabled }: { request: RequestItem
         aria-label={i18n.t('Print {{name}}', { name: request.title })}
         onClick={() => void open()}
       >
-        {i18n.t('Print…')}
+        {i18n.t('Print button')}
       </Button>
       {printers && (
         <Modal size="small" title={i18n.t('Choose a printer')} subtitle={request.title} onClose={close}>

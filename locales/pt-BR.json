@@ -2406,5 +2406,7 @@
   "Add photo": "Adicionar foto",
   "Change photo": "Trocar foto",
   "Show all ({{count}})": "Ver todos ({{count}})",
-  "Show fewer": "Ver menos"
+  "Show fewer": "Ver menos",
+  "by": "por",
+  "Print button": "Imprimir"
 }

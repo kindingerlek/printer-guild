@@ -630,7 +630,7 @@ test('queue rows say what a print takes, and offer removal only to those allowed
     [{ position: 1, mine: false, ownerName: 'Ana Lima', estimate: '1h', material: 'PLA', grams: 12.345, filament: 'Acme PLA' }],
     false
   );
-  assert.match(row, /Another member’s request.*Ana Lima.*1h.*PLA · Acme PLA.*12\.35 g/);
+  assert.match(row, /Another member’s request.*by .*Ana Lima.*1h.*PLA · Acme PLA.*12\.35 g/);
   const item = { id: 'a', title: 'First', position: 1, ownerId: 'ana', version: 1 };
   const user = (id, role) => ({ id, username: id, role });
   assert.match(renderWithdraw(item, user('ana', 'member')), /aria-label="More actions for First"/);
