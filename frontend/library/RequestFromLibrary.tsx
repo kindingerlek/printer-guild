@@ -1,7 +1,6 @@
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api, encodeFile } from '../api';
-import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import type { RequestItem } from '../types';
@@ -15,26 +14,6 @@ export async function requestFile(file: File | null, libraryId: string) {
   }
   if (!file) throw new Error(i18n.t('Choose a non-empty file'));
   return { fileName: file.name, fileBase64: await encodeFile(file) };
-}
-
-export function LibraryPick({ value, change }: { value: string; change: (id: string) => void }) {
-  if (typeof window === 'undefined' || !may('library:view')) return null;
-  const items = window.LibraryBridge?.snapshot().library || [];
-  if (!items.length) return null;
-  return (
-    <label>
-      {i18n.t('Or use a file from the library')}{' '}
-      <select value={value} onChange={(event) => change(event.target.value)}>
-        <option value="">{i18n.t('None, upload a file')}</option>
-        {items.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name}
-            {item.version && item.version > 1 ? ` · v${item.version}` : ''}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
 
 export function LibraryRequestDialog({
