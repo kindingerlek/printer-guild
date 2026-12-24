@@ -4,8 +4,13 @@ import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
+import { DateTime } from '../components/DateTime';
+import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
 import { Panel } from '../components/Panel';
+import { RowActions } from '../components/RowActions';
+import { Select } from '../components/Select';
+import { SlicerServicePanel } from './SlicerServicePanel';
 
 type Preset = { name: string | null; filamentId: string };
 type Slot = {
@@ -68,13 +73,17 @@ function PresetDialog({
   }, [printerId]);
   const listed = presets.some((entry) => entry.name === chosen.name);
   return (
-    <Modal titleId="slicer-preset-title" onClose={close} busy={busy} closeOnBackdrop>
+    <Modal
+      size="small"
+      title={i18n.t('Preset for {{filament}}', { filament: filamentName(slot) })}
+      onClose={close}
+      busy={busy}
+      dirty={chosen.filamentId !== (slot.preset?.filamentId || '')}
+    >
       <Modal.Body className="form">
-        <Modal.Header>
-          <h3 id="slicer-preset-title">{i18n.t('Preset for {{filament}}', { filament: filamentName(slot) })}</h3>
-        </Modal.Header>
         <form
           className="form"
+          noValidate
           onSubmit={async (event) => {
             event.preventDefault();
             setBusy(true);
@@ -89,25 +98,25 @@ function PresetDialog({
           }}
         >
           {!!presets.length && (
-            <label>
-              {i18n.t('Preset')}
-              <select
+            <Field label={i18n.t('Preset')}>
+              <Select
                 value={listed ? chosen.name || '' : ''}
-                onChange={(event) =>
-                  setChosen(
-                    presets.find((entry) => entry.name === event.target.value) || { name: null, filamentId: '' }
-                  )
+                pick={(name) =>
+                  setChosen(presets.find((entry) => entry.name === name) || { name: null, filamentId: '' })
                 }
-              >
-                <option value="">{chosen.filamentId ? i18n.t('Type the ID') : i18n.t('By material')}</option>
-                {presets.map((entry) => (
-                  <option key={entry.name}>{entry.name}</option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { id: '', text: chosen.filamentId ? i18n.t('Type the ID') : i18n.t('By material') },
+                  ...presets.map((entry) => ({ id: entry.name || '', text: entry.name || '' })),
+                ]}
+              />
+            </Field>
           )}
-          <label>
-            {i18n.t('Filament ID')}
+          <Field
+            label={i18n.t('Filament ID')}
+            help={i18n.t(
+              'The slicer matches presets by this ID, such as GFL99. It’s the filament_id in an exported preset.'
+            )}
+          >
             <input
               value={chosen.filamentId}
               maxLength={64}
@@ -115,14 +124,8 @@ function PresetDialog({
               spellCheck={false}
               onChange={(event) => setChosen({ name: null, filamentId: event.target.value })}
             />
-          </label>
-          <p className="dlg-hint">
-            {i18n.t(
-              'The slicer matches presets by this ID, such as GFL99. It’s the filament_id in an exported preset.'
-            )}
-          </p>
-          <label>
-            {i18n.t('Read from a preset file')}
+          </Field>
+          <Field label={i18n.t('Read from a preset file')}>
             <input
               type="file"
               accept=".json"
@@ -137,16 +140,14 @@ function PresetDialog({
                 }
               }}
             />
-          </label>
+          </Field>
           {error && (
             <p className="err" role="alert">
               {error}
             </p>
           )}
           <Modal.Actions>
-            <Button variant="ghost" disabled={busy} onClick={close}>
-              {i18n.t('Cancel')}
-            </Button>
+            <Modal.Cancel />
             <Button variant="primary" type="submit" disabled={busy}>
               {i18n.t('Save')}
             </Button>
@@ -158,6 +159,17 @@ function PresetDialog({
 }
 
 export function SlicerConnectionPage() {
+  // Changing the slicer changes the presets offered below.
+  const [round, setRound] = useState(0);
+  return (
+    <div className="page-sections">
+      {may('settings:manage') && <SlicerServicePanel changed={() => setRound((n) => n + 1)} />}
+      {(may('library:upload') || may('slicer:manage')) && <DesktopSlicers key={round} />}
+    </div>
+  );
+}
+
+function DesktopSlicers() {
   const [printers, setPrinters] = useState<Printer[]>([]),
     [issued, setIssued] = useState<{ printerId: string; key: string } | null>(null),
     [editing, setEditing] = useState<{ printerId: string; slot: Slot } | null>(null),
@@ -188,7 +200,7 @@ export function SlicerConnectionPage() {
     <>
       <Panel>
         <Panel.Header>
-          <Panel.Title>{i18n.t('Connection')}</Panel.Title>
+          <Panel.Title>{i18n.t('Connect your slicer')}</Panel.Title>
         </Panel.Header>
         <Panel.Description>
           {i18n.t(
@@ -214,11 +226,13 @@ export function SlicerConnectionPage() {
               <div className="ps-info">
                 <strong>{printer.name}</strong>
                 <span className="ps-where">
-                  {printer.key
-                    ? i18n.t('Key created {{date}}', {
-                        date: new Date(printer.key.createdAt).toLocaleDateString(i18n.language),
-                      })
-                    : i18n.t('No key yet')}
+                  {printer.key ? (
+                    <>
+                      {i18n.t('Key created')} <DateTime value={printer.key.createdAt} />
+                    </>
+                  ) : (
+                    i18n.t('No key yet')
+                  )}
                 </span>
                 {issued?.printerId === printer.id && (
                   <span role="status">
@@ -231,7 +245,15 @@ export function SlicerConnectionPage() {
               <Button
                 disabled={busy}
                 onClick={async () => {
-                  if (printer.key && !(await askConfirm({ message: warning, action: i18n.t('Replace key') }))) return;
+                  if (
+                    printer.key &&
+                    !(await askConfirm({
+                      title: i18n.t('Replace the key for {{name}}?', { name: printer.name }),
+                      message: warning,
+                      action: i18n.t('Replace key'),
+                    }))
+                  )
+                    return;
                   await run(async () => {
                     const { key } = await api<{ key: string }>(keyUrl(printer.id), 'POST');
                     setIssued({ printerId: printer.id, key });
@@ -241,19 +263,30 @@ export function SlicerConnectionPage() {
                 {printer.key ? i18n.t('Replace key') : i18n.t('Create key')}
               </Button>
               {printer.key && (
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (!(await askConfirm({ message: warning, action: i18n.t('Remove key') }))) return;
-                    await run(async () => {
-                      await api(keyUrl(printer.id), 'DELETE');
-                      setIssued(null);
-                    });
-                  }}
-                >
-                  {i18n.t('Remove key')}
-                </Button>
+                <RowActions
+                  label={i18n.t('More actions for {{name}}', { name: printer.name })}
+                  more={[
+                    {
+                      label: i18n.t('Remove key'),
+                      danger: true,
+                      run: async () => {
+                        if (
+                          !(await askConfirm({
+                            title: i18n.t('Remove the key for {{name}}?', { name: printer.name }),
+                            message: warning,
+                            action: i18n.t('Remove key'),
+                            danger: true,
+                          }))
+                        )
+                          return;
+                        await run(async () => {
+                          await api(keyUrl(printer.id), 'DELETE');
+                          setIssued(null);
+                        });
+                      },
+                    },
+                  ]}
+                />
               )}
             </li>
           ))}

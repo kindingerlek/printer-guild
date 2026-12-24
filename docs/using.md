@@ -307,6 +307,43 @@ printer must be idle to receive files.
   tick before printing. Filament is charged to the slots you choose.
 - Painting colors onto a model and placing parts by hand still need a desktop slicer.
 
+## Choosing the slicer
+
+The hub slices with OrcaSlicer in its own container, or with
+[PancakeSlicer](https://github.com/zimengxiong/pancakeslicer), a slicer based on
+OrcaSlicer that runs in the browser. Pick one under **Settings → Slicer connection**
+(needs **Manage settings**). `SLICER_URL` on the hub container takes priority.
+
+- **Address:** where the hub finds it. PancakeSlicer can be on any machine. The hub's
+  OrcaSlicer container has to share the hub's data folder, so another address only
+  works for one that does. Neither is the desktop OrcaSlicer app.
+- **Address for browsers:** where people open PancakeSlicer, if it isn't the same. In
+  Docker the hub may use `http://pancakeslicer:6868` and browsers
+  `http://192.168.1.20:6868`.
+- **Slicing** works from the same Slice dialog, with the presets saved in PancakeSlicer
+  first. Automatic orientation works with one object at a time, and a `.3mf` project
+  can't share a plate or have copies; open those in PancakeSlicer instead.
+- **Open in PancakeSlicer**, in a model's **⋯** menu, opens it in a new tab. Each person
+  gets their own project, and opens it again until the model has a new version. Add your
+  printer in PancakeSlicer first: the model then opens on its plate, with its filaments.
+  Without one, it stays hidden until you pick a printer there. The
+  colors of a `.3mf` project aren't carried over there.
+- **G-code sliced in that tab** comes back through [a key](#connecting-a-slicer), to the
+  library of the person who made the key.
+- **Presets:** those imported in the hub are sent to PancakeSlicer when you choose it,
+  and later imports go straight there. If it has one with other values, the hub asks
+  before replacing it. **Download** under Settings → Slicer profiles gives a `.json` to
+  import in the desktop app.
+
+**Access token.** If PancakeSlicer asks for a token, use one with the `admin` scope;
+changing presets needs it. **The hub hands this token to the browser of everyone who
+opens a model there.** They could then use PancakeSlicer without the hub, including its
+projects, presets and any printers added to it, and blocking them in the hub doesn't stop
+that until the token is changed. Only use this among people you trust.
+
+This was made for PancakeSlicer 0.6.0. A later version may change how projects are
+stored, and opening models with it.
+
 ## Connecting a slicer
 
 OrcaSlicer and PancakeSlicer can use the hub as if it were a Klipper printer. Under
@@ -319,6 +356,8 @@ address, such as `http://192.168.1.20:3000`, with that key as the API key.
 - **Filament in each slot:** OrcaSlicer reads the material, color and temperatures when
   you sync filaments. A roll assigned in the hub counts before what the printer says.
   PancakeSlicer only sends files; it doesn't read slots.
+- **PancakeSlicer's first setup has no place for the key** with Klipper. Press **Skip**
+  there, then enter it in the printer's **Connection** tab in PancakeSlicer's library.
 - **Presets:** without one, OrcaSlicer picks a generic preset for the material. **Set
   preset** ties a brand and material to a preset by its filament ID: pick one of the
   slicer container's presets, read it from a preset exported as `.json`, or type it.

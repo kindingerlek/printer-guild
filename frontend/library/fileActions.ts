@@ -4,6 +4,7 @@ import { api } from '../api';
 import { may } from '../permissions';
 import { askConfirm } from '../components/ConfirmDialog';
 import type { MenuAction } from '../components/RowMenu';
+import { openInPancake } from './openInPancake';
 import { canPrint, fit, sendItem, suggested } from './SendDialog';
 import type { LibraryItem, Printer, Slicer } from './types';
 
@@ -76,6 +77,14 @@ export function useFileActions(item: LibraryItem, context: FileContext) {
   const label = model ? i18n.t('Slice…') : i18n.t('Print…');
   const actions: MenuAction[] = [
     ...(allowed ? [{ label, run: start }] : []),
+    ...(model && allowed && slicer.available && slicer.engine === 'pancake'
+      ? [
+          {
+            label: i18n.t('Open in PancakeSlicer'),
+            run: () => void openInPancake(item.id).catch((err: Error) => report(err.message, true)),
+          },
+        ]
+      : []),
     { label: i18n.t('Preview'), run: preview },
     { label: i18n.t('View details'), run: () => details(item) },
     { label: i18n.t('Download'), href: `/api/library/${encodeURIComponent(item.id)}/download` },

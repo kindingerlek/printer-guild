@@ -7,7 +7,8 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { ProfileStore } = require('./profiles');
-const { applyOptions } = require('./options');
+const { applyOptions, BED_TYPES } = require('./options');
+const { gcodeStats, injectPaintInfo } = require('./gcode');
 const { usedColors, projectFilamentPresets } = require('./colors');
 const { addThumbnails } = require('./thumbnail');
 const { importPresets, removePreset } = require('./imports');
@@ -20,15 +21,6 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || '/data');
 const ORCA_HOME = process.env.ORCA_HOME || '/tmp/orca-home';
 const TIMEOUT_MS = Number(process.env.SLICE_TIMEOUT_MS) || 20 * 60 * 1000;
 const MODEL_EXT = /\.(stl|obj|3mf|step|stp|amf)$/i;
-// Orca's curr_bed_type values and their GUI labels.
-const BED_TYPES = [
-  { value: 'Textured PEI Plate', label: 'Textured PEI Plate' },
-  { value: 'High Temp Plate', label: 'Smooth PEI / High Temp Plate' },
-  { value: 'Cool Plate', label: 'Smooth Cool Plate' },
-  { value: 'Textured Cool Plate', label: 'Textured Cool Plate' },
-  { value: 'Engineering Plate', label: 'Engineering Plate' },
-  { value: 'Supertack Plate', label: 'Cool Plate (SuperTack)' },
-];
 
 // Presets imported in Settings → Slicer profiles live on the data volume, so they survive updates.
 const USER_PROFILES_DIR = path.join(DATA_DIR, 'slicer-profiles');
@@ -54,51 +46,6 @@ function insideData(p) {
   const abs = path.resolve(p);
   if (!abs.startsWith(DATA_DIR + path.sep)) throw new Error('Input must be on the shared data volume');
   return abs;
-}
-
-function rgbFromHex(hex) {
-  const m = /^#?([0-9a-f]{6})/i.exec(String(hex || ''));
-  if (!m) return [128, 128, 128];
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-// Reads the stats Orca writes into the G-code header/footer.
-function gcodeStats(file) {
-  const fd = fs.openSync(file, 'r');
-  const size = fs.fstatSync(fd).size;
-  const read = (pos, len) => { const b = Buffer.alloc(Math.min(len, size)); fs.readSync(fd, b, 0, b.length, pos); return b.toString('latin1'); };
-  const text = read(0, 64 * 1024) + '\n' + read(Math.max(0, size - 256 * 1024), 256 * 1024);
-  fs.closeSync(fd);
-  const pick = (re) => (text.match(re) || [])[1]?.trim() || null;
-  return {
-    grams: Number(pick(/; total filament used \[g\] = ([\d.]+)/)) || null,
-    time: pick(/; estimated printing time \(normal mode\) = (.+)/),
-    layers: Number(pick(/; total layer(?:s count| number)\s*[:=]\s*(\d+)/)) || null,
-    material: pick(/; filament_type = (.+)/),
-    color: pick(/; filament_colour = (.+)/),
-    gramsPerFilament: pick(/; filament used \[g\] = (.+)/),
-    layerHeight: Number(pick(/; layer_height = ([\d.]+)/)) || null,
-    bedType: pick(/; curr_bed_type = (.+)/),
-    bedTemp: Number(pick(/; first_layer_bed_temperature = (\d+)/)) || 0,
-    nozzleTemp: Number(pick(/; first_layer_temperature = (\d+)/)) || 0,
-  };
-}
-
-// Anycubic Slicer Next writes a "; paint_info" line that the Kobra X reads to
-// report a file's colors; Orca doesn't, so add an equivalent one.
-function injectPaintInfo(file, stats) {
-  const info = usedColors(stats).map((c) => ({
-    paint_index: c.index,
-    paint_color: rgbFromHex(c.color),
-    material_type: c.material,
-    filament_used: c.grams,
-  }));
-  const line = `; paint_info = ${JSON.stringify(info)}\n`;
-  const data = fs.readFileSync(file);
-  const marker = data.indexOf('; HEADER_BLOCK_END');
-  const at = marker >= 0 ? marker : 0;
-  fs.writeFileSync(file, Buffer.concat([data.subarray(0, at), Buffer.from(line), data.subarray(at)]));
 }
 
 function run(bin, args, cwd) {

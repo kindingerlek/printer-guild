@@ -51,7 +51,7 @@ case "$(uname -m)" in
   x86_64 | amd64) rm -f docker-compose.override.yml ;;
   *)
     say "This is a $(uname -m) machine: slicing needs x86-64, so the slicer is left out."
-    say "Everything else works, and you can upload G-code sliced on your computer."
+    say "Everything else works. To slice here, add PancakeSlicer: docker compose --profile pancake up -d"
     cat > docker-compose.override.yml <<'EOF'
 # Written by install.sh: no slicer on this (non-x86) machine.
 services:
@@ -59,7 +59,7 @@ services:
     profiles: ["no-slicer"]
   printer-hub:
     environment:
-      SLICER_URL: ""
+      SLICER_DEFAULT_URL: ""
 EOF
     ;;
 esac

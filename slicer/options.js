@@ -41,4 +41,14 @@ function applyOptions(processCfg, options = {}) {
   return processCfg;
 }
 
-module.exports = { applyOptions };
+// Orca's curr_bed_type values and their GUI labels.
+const BED_TYPES = [
+  { value: 'Textured PEI Plate', label: 'Textured PEI Plate' },
+  { value: 'High Temp Plate', label: 'Smooth PEI / High Temp Plate' },
+  { value: 'Cool Plate', label: 'Smooth Cool Plate' },
+  { value: 'Textured Cool Plate', label: 'Textured Cool Plate' },
+  { value: 'Engineering Plate', label: 'Engineering Plate' },
+  { value: 'Supertack Plate', label: 'Cool Plate (SuperTack)' },
+];
+
+module.exports = { applyOptions, BED_TYPES };

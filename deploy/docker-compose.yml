@@ -14,7 +14,10 @@ services:
     ports:
       - "${HUB_PORT:-3000}:3000"
     environment:
-      SLICER_URL: http://slicer:8080
+      # Used until another slicer is chosen in Settings → Slicer connection.
+      SLICER_DEFAULT_URL: http://slicer:8080
+      # Set this only to fix the address; it can't be changed in the hub then.
+      SLICER_URL: ${SLICER_URL:-}
       TZ: ${TZ:-UTC}
       # Home Assistant over MQTT, set up in Settings → Home Assistant,
       # or here, which takes priority (docs/home-assistant.md).
@@ -29,7 +32,7 @@ services:
       - printer-hub-data:/data
 
   # Slicing (OrcaSlicer). x86-64 only: on a Raspberry Pi or other ARM machine,
-  # delete this service and the SLICER_URL line above; everything else works.
+  # delete this service and the SLICER_DEFAULT_URL line above, or use PancakeSlicer below; everything else works.
   slicer:
     image: ghcr.io/shawman511/printer-hub-slicer:${HUB_VERSION:-latest}
     container_name: printer-hub-slicer
@@ -41,6 +44,30 @@ services:
     volumes:
       - printer-hub-data:/data
 
+  # PancakeSlicer, a slicer that runs in the browser (x86-64 and ARM). Optional:
+  #   docker compose --profile pancake up -d
+  # Then pick it in Settings → Slicer connection: http://pancakeslicer:6868 for the
+  # hub, and http://<this machine>:6868 for browsers. Use it on your own network only.
+  pancakeslicer:
+    image: zimengxiong/pancakeslicer:${PANCAKE_VERSION:-0.6.0}
+    container_name: printer-hub-pancake
+    profiles: [pancake]
+    restart: unless-stopped
+    mem_limit: ${PANCAKE_MEMORY:-8g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${PANCAKE_PORT:-6868}:6868"
+    environment:
+      TZ: ${TZ:-UTC}
+      # Asks for this token when set. Without one, anyone on the network can use it.
+      ORCA_WEB_BEARER_TOKEN: ${PANCAKE_TOKEN:-}
+      # Names it can be opened by, besides IP addresses. The first is for the hub.
+      ORCA_WEB_ALLOWED_HOSTS: pancakeslicer,${PANCAKE_HOSTS:-localhost}
+    volumes:
+      - pancakeslicer-data:/data
+
 volumes:
   printer-hub-data:
     name: ${HUB_VOLUME:-printer-hub-data}
+  pancakeslicer-data:

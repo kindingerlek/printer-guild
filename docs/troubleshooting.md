@@ -76,8 +76,13 @@ Turn on LAN Mode on the printer (Settings → Network).
 
 **"Slicer offline" in the library.**
 The `printer-hub-slicer` container isn't running or the hub can't reach it.
-Check `docker ps` and its log. On a Raspberry Pi or other ARM machine there is
-no slicer (OrcaSlicer only runs on x86-64).
+Check `docker ps` and its log. **Settings → Slicer connection** says why the hub can't
+reach it. OrcaSlicer only runs on x86-64: on a Raspberry Pi or other ARM machine, use
+[PancakeSlicer](installation.md#pancakeslicer).
+
+**"PancakeSlicer didn't allow this".**
+The token needs the `admin` scope. Without a token, PancakeSlicer only answers to IP
+addresses and the names in `ORCA_WEB_ALLOWED_HOSTS` (`PANCAKE_HOSTS` in this compose file).
 
 **"No slicer profile for …", or the printer is missing from the Slice dialog.**
 Edit the printer under Settings → Printers and pick its **Slice with**

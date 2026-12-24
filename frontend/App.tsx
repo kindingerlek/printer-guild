@@ -47,7 +47,7 @@ type Hub = { version: string; released?: string; development?: { branch: string;
 type ChromeState = {
   user: User | null;
   hub: Hub | null;
-  slicer: { available: boolean; version?: string; step?: boolean; error?: string | null } | null;
+  slicer: { available: boolean; engine?: string; version?: string; step?: boolean; error?: string | null } | null;
   live: boolean;
 };
 type Notice = { id: number; message: string; bad: boolean; persistent?: boolean };
@@ -97,10 +97,12 @@ function useHubDetails(state: ChromeState) {
     ? ''
     : !state.slicer.available
       ? t('Slicer: not reachable')
-      : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
-          version: state.slicer.version || '?',
-          support: t(state.slicer.step ? 'supported' : 'not supported (old slicer image)'),
-        });
+      : state.slicer.engine === 'pancake'
+        ? t('Slicer: PancakeSlicer')
+        : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
+            version: state.slicer.version || '?',
+            support: t(state.slicer.step ? 'supported' : 'not supported (old slicer image)'),
+          });
   const roleLabels: Record<string, string> = {
     admin: 'Admin',
     operator: 'Operator',

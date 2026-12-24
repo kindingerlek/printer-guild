@@ -44,9 +44,9 @@ const denied = (html) => html.includes('class="no-access"');
 
 test('each settings tab shows only to those who may use it', () => {
   const tabs = (...claims) => settingsViews.filter((view) => canOpenPage(userWith(...claims), view));
-  assert.deepEqual(tabs('settings:manage'), ['general']);
+  assert.deepEqual(tabs('settings:manage'), ['general', 'slicer-bridge']); // which slicer the hub uses
   assert.deepEqual(tabs('printers:manage'), ['settings']);
-  assert.deepEqual(tabs('settings:manage', 'printers:manage', 'storage:view'), ['general', 'settings', 'storage']);
+  assert.deepEqual(tabs('settings:manage', 'printers:manage', 'storage:view'), ['general', 'settings', 'storage', 'slicer-bridge']);
   assert.deepEqual(tabs(), []);
 });
 
