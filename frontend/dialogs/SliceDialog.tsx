@@ -1,10 +1,16 @@
 import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { Select } from '../components/Select';
+import { Hint, IconButton } from '../components/Tooltip';
+import { Note } from '../printing/Note';
 import type { LibraryItem } from '../library/types';
 
 type Profiles = {
@@ -90,6 +96,10 @@ function savedSettings(): Saved {
     return {};
   }
 }
+// Whether an advanced option differs, taking a missing one as "From the preset".
+const optionsDiffer = (a: Record<string, string>, b: Record<string, string>) =>
+  Object.keys({ ...a, ...b }).some((key) => (a[key] || '') !== (b[key] || ''));
+
 export function SliceDialog({
   model,
   preferredPrinter,
@@ -127,25 +137,37 @@ export function SliceDialog({
     [slicing, setSlicing] = useState(false),
     [error, setError] = useState(''),
     [result, setResult] = useState<Result | null>(null);
+  // What the dialog filled in by itself, to tell what the person changed.
+  const [filled, setFilled] = useState({
+    ...{ printerId, copies, infill, supports, walls, brim, orient, more },
+    ...{ process: '', filament: '', bedType: '' },
+  });
+  const reasonId = useId();
   useEffect(() => {
     if (!printerId) return;
     let active = true;
     setProfiles(null);
     setProcess('');
     setFilament('');
+    setFilled((old) => ({ ...old, process: '', filament: '' }));
     setProfileError('');
     api<Profiles>(`/api/slicer/profiles?printerId=${encodeURIComponent(printerId)}`)
       .then((data) => {
         if (!active) return;
         const memory = saved.byPrinter?.[printerId];
         setProfiles(data);
-        setProcess(memory && data.processes.includes(memory.process) ? memory.process : data.defaults.process);
-        setFilament(memory && data.filaments.includes(memory.filament) ? memory.filament : data.defaults.filament);
-        setBedType(
-          memory?.bedType && data.bedTypes?.some((b) => b.value === memory.bedType)
-            ? memory.bedType
-            : data.defaults.bedType || data.bedTypes?.[0]?.value || ''
-        );
+        const chosen = {
+          process: memory && data.processes.includes(memory.process) ? memory.process : data.defaults.process,
+          filament: memory && data.filaments.includes(memory.filament) ? memory.filament : data.defaults.filament,
+          bedType:
+            memory?.bedType && data.bedTypes?.some((b) => b.value === memory.bedType)
+              ? memory.bedType
+              : data.defaults.bedType || data.bedTypes?.[0]?.value || '',
+        };
+        setProcess(chosen.process);
+        setFilament(chosen.filament);
+        setBedType(chosen.bedType);
+        setFilled((old) => ({ ...old, ...chosen }));
       })
       .catch((err: Error) => {
         if (active) setProfileError(err.message);
@@ -162,6 +184,7 @@ export function SliceDialog({
         if (active && colors.length) {
           setProject(colors);
           setCopies(1);
+          setFilled((old) => ({ ...old, copies: 1 }));
           setVase(false);
           // Its colors need the plate as it was saved.
           if (colors.length > 1) setExtras([]);
@@ -185,47 +208,48 @@ export function SliceDialog({
     .filter((item) => item.kind === 'model' && item.id !== model.id && !extras.some((extra) => extra.id === item.id))
     .sort((a, b) => a.name.localeCompare(b.name));
   const setOption = (key: string, value: string) => setMore((old) => ({ ...old, [key]: value }));
-  const options = (list: string[]) => {
+  const changed =
+    !result &&
+    (printerId !== filled.printerId ||
+      process !== filled.process ||
+      filament !== filled.filament ||
+      bedType !== filled.bedType ||
+      copies !== filled.copies ||
+      infill !== filled.infill ||
+      supports !== filled.supports ||
+      walls !== filled.walls ||
+      brim !== filled.brim ||
+      orient !== filled.orient ||
+      vase ||
+      extras.length > 0 ||
+      optionsDiffer(more, filled.more));
+  const profileName = (value: string) => value.replace(/ @.*$/, '');
+  // The imported ones first, each kind under its title.
+  const profileOptions = (list: string[] = []) => {
     const imported = new Set(profiles?.imported || []),
       mine = list.filter((value) => imported.has(value)),
       stock = list.filter((value) => !imported.has(value)),
-      entries = (names: string[]) =>
-        names.map((value) => (
-          <option key={value} value={value}>
-            {value.replace(/ @.*$/, '')}
-          </option>
-        ));
-    return mine.length ? (
-      <>
-        <optgroup label={i18n.t('Imported')}>{entries(mine)}</optgroup>
-        <optgroup label={i18n.t('Stock')}>{entries(stock)}</optgroup>
-      </>
-    ) : (
-      entries(stock)
-    );
+      entries = (names: string[], group: string) =>
+        names.map((id) => ({ id, text: profileName(id), group: mine.length ? i18n.t(group) : undefined }));
+    return [...entries(mine, 'Imported'), ...entries(stock, 'Stock')];
   };
   const field = (key: string) =>
     choices[key] ? (
-      <label key={key}>
-        {i18n.t(labels[key])}
-        <select
+      <Field key={key} label={i18n.t(labels[key])}>
+        <Select
           value={more[key] || ''}
           disabled={
             (vase && ['ironing', 'supportWhere'].includes(key)) || (key === 'supportWhere' && supports === 'off')
           }
-          onChange={(event) => setOption(key, event.target.value)}
-        >
-          <option value="">{i18n.t('From the preset')}</option>
-          {choices[key].map(([value, label]) => (
-            <option key={value} value={value}>
-              {i18n.t(label)}
-            </option>
-          ))}
-        </select>
-      </label>
+          pick={(value) => setOption(key, value)}
+          options={[
+            { id: '', text: i18n.t('From the preset') },
+            ...choices[key].map(([id, label]) => ({ id, text: i18n.t(label) })),
+          ]}
+        />
+      </Field>
     ) : (
-      <label key={key}>
-        {i18n.t(numberFields[key][0])}
+      <Field key={key} label={i18n.t(numberFields[key][0])}>
         <input
           type="number"
           min={numberFields[key][1]}
@@ -239,7 +263,7 @@ export function SliceDialog({
           value={more[key] || ''}
           onChange={(event) => setOption(key, event.target.value)}
         />
-      </label>
+      </Field>
     );
   // Closed while slicing, the outcome is told in a message instead.
   const left = useRef(false);
@@ -305,12 +329,32 @@ export function SliceDialog({
       setBusy(false);
     }
   };
+  // Why it can't be sliced yet.
+  const reason = !printerId
+    ? i18n.t('No printer is set up for slicing.')
+    : profileError
+      ? i18n.t('The slicing profiles could not be loaded.')
+      : projectLoading
+        ? i18n.t('Reading the project…')
+        : !profiles
+          ? i18n.t('Loading the slicing profiles…')
+          : !process
+            ? i18n.t('Choose a quality.')
+            : !filament
+              ? i18n.t('Choose a filament.')
+              : total > MAX_OBJECTS
+                ? i18n.t('At most 64 objects fit on one plate.')
+                : null;
   return (
-    <Modal full titleId="slice-title" onClose={close} busy={busy} className="slice-dialog">
+    <Modal
+      size="medium"
+      title={`${i18n.t('Slice')} ${model.name}`}
+      onClose={close}
+      dirty={changed}
+      busy={busy}
+      className="slice-dialog"
+    >
       <Modal.Body className="form">
-        <h3 id="slice-title">
-          {i18n.t('Slice')} {model.name}
-        </h3>
         {!result && (
           <>
             <div className="seg seg-full" role="tablist" aria-label={i18n.t('Slice settings')}>
@@ -328,54 +372,54 @@ export function SliceDialog({
             </div>
             <div className="sd-panel" hidden={tab !== 'basics'}>
               <div className="form-row">
-                <label>
-                  {i18n.t('Printer')}{' '}
-                  <select value={printerId} onChange={(event) => setPrinterId(event.target.value)}>
-                    {printers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {i18n.t('Quality')}{' '}
-                  <select value={process} onChange={(event) => setProcess(event.target.value)}>
-                    {profiles ? (
-                      options(profiles.processes)
-                    ) : (
-                      <option value="">{profileError || i18n.t('Loading…')}</option>
-                    )}
-                  </select>
-                </label>
+                <Field label={i18n.t('Printer')}>
+                  <Select
+                    value={printerId}
+                    pick={setPrinterId}
+                    options={printers.map((p) => ({ id: p.id, text: p.name }))}
+                  />
+                </Field>
+                <Field label={i18n.t('Quality')} error={profileError}>
+                  <Select
+                    value={process}
+                    pick={setProcess}
+                    disabled={!profiles}
+                    placeholder={profileName(process) || (profiles || profileError ? undefined : i18n.t('Loading…'))}
+                    options={profileOptions(profiles?.processes)}
+                  />
+                </Field>
               </div>
               <div className="form-row">
-                <label hidden={keepProject}>
-                  {i18n.t('Filament')}{' '}
-                  <select value={filament} onChange={(event) => setFilament(event.target.value)}>
-                    {profiles && options(profiles.filaments)}
-                  </select>
-                </label>
-                <label>
-                  {i18n.t('Build plate')}{' '}
-                  <select value={bedType} onChange={(event) => setBedType(event.target.value)}>
-                    {profiles?.bedTypes?.map((bed) => (
-                      <option key={bed.value} value={bed.value}>
-                        {bed.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {!keepProject && (
+                  <Field label={i18n.t('Filament')}>
+                    <Select
+                      value={filament}
+                      pick={setFilament}
+                      disabled={!profiles}
+                      placeholder={profileName(filament) || (profiles || profileError ? undefined : i18n.t('Loading…'))}
+                      options={profileOptions(profiles?.filaments)}
+                    />
+                  </Field>
+                )}
+                <Field label={i18n.t('Build plate')}>
+                  <Select
+                    value={bedType}
+                    pick={setBedType}
+                    disabled={!profiles?.bedTypes?.length}
+                    placeholder={bedType || i18n.t('From the preset')}
+                    options={(profiles?.bedTypes || []).map((bed) => ({ id: bed.value, text: bed.label }))}
+                  />
+                </Field>
               </div>
               {keepProject && (
                 <div className="sd-project">
-                  <p className="pd-section">{i18n.t('Colors from this project')}</p>
+                  <h4>{i18n.t('Colors from this project')}</h4>
                   <div className="sd-project-colors">
                     {project.map((color) => (
-                      <span key={color.index} className="sd-color" title={color.preset || ''}>
+                      <Hint key={color.index} className="sd-color" text={color.preset || ''}>
                         <span className="swatch" style={{ background: color.color }} />
                         {color.index + 1} · {color.type || i18n.t('Filament')}
-                      </span>
+                      </Hint>
                     ))}
                   </div>
                   <p className="dlg-hint">
@@ -386,8 +430,7 @@ export function SliceDialog({
                 </div>
               )}
               <div className="form-row">
-                <label>
-                  {i18n.t('Copies on the plate')}{' '}
+                <Field label={i18n.t('Copies on the plate')}>
                   <input
                     type="number"
                     min="1"
@@ -396,9 +439,8 @@ export function SliceDialog({
                     disabled={vase || keepProject}
                     onChange={(event) => setCopies(Number(event.target.value))}
                   />
-                </label>
-                <label>
-                  {i18n.t('Infill')} {infill}%
+                </Field>
+                <Field label={`${i18n.t('Infill')} ${infill}%`}>
                   <input
                     type="range"
                     min="0"
@@ -408,18 +450,18 @@ export function SliceDialog({
                     disabled={vase}
                     onChange={(event) => setInfill(Number(event.target.value))}
                   />
-                </label>
+                </Field>
               </div>
               {project.length < 2 && !vase && (
                 <div className="sd-plate">
-                  <p className="pd-section">{i18n.t('Also on this plate')}</p>
+                  <h4>{i18n.t('Also on this plate')}</h4>
                   {!!extras.length && (
                     <ul className="sd-plate-list">
                       {extras.map((extra) => (
                         <li key={extra.id} className="sd-plate-row">
-                          <span className="sd-plate-name" title={extra.name}>
-                            {extra.name}
-                          </span>
+                          <Hint className="sd-plate-name" text={extra.name} whenCut>
+                            <span>{extra.name}</span>
+                          </Hint>
                           <input
                             type="number"
                             min="1"
@@ -431,39 +473,34 @@ export function SliceDialog({
                               setExtras((old) => old.map((e) => (e.id === extra.id ? { ...e, copies: value } : e)));
                             }}
                           />
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            title={i18n.t('Remove from the plate')}
-                            aria-label={i18n.t('Remove {{name}} from the plate', { name: extra.name })}
+                          <IconButton
+                            label={i18n.t('Remove {{name}} from the plate', { name: extra.name })}
+                            hint={i18n.t('Remove from the plate')}
                             onClick={() => setExtras((old) => old.filter((e) => e.id !== extra.id))}
                           >
-                            ✕
-                          </Button>
+                            <path d="M6 6l12 12M18 6 6 18" />
+                          </IconButton>
                         </li>
                       ))}
                     </ul>
                   )}
-                  <select
+                  <Select
+                    label={i18n.t('Add another model to the plate')}
                     value=""
-                    aria-label={i18n.t('Add another model to the plate')}
                     disabled={projectLoading || !addable.length || extras.length >= MAX_MODELS - 1}
-                    onChange={(event) => {
-                      const item = addable.find((entry) => entry.id === event.target.value);
+                    pick={(id) => {
+                      const item = addable.find((entry) => entry.id === id);
                       if (item) setExtras((old) => [...old, { id: item.id, name: item.name, copies: 1 }]);
                     }}
-                  >
-                    <option value="">
-                      {addable.length ? i18n.t('Choose from the library…') : i18n.t('No other models in the library')}
-                    </option>
-                    {addable.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.access && item.access !== 'owner' && item.ownerName
-                          ? `${item.name} · ${item.ownerName}`
-                          : item.name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder={
+                      addable.length ? i18n.t('Choose from the library…') : i18n.t('No other models in the library')
+                    }
+                    options={addable.map((item) => ({
+                      id: item.id,
+                      text: item.name,
+                      detail: (item.access && item.access !== 'owner' && item.ownerName) || undefined,
+                    }))}
+                  />
                   {!!extras.length && (
                     <p className={`dlg-hint sd-plate-total${total > MAX_OBJECTS ? ' err' : ''}`} role="status">
                       {total > MAX_OBJECTS
@@ -477,16 +514,19 @@ export function SliceDialog({
                 </div>
               )}
               <div className="form-row">
-                <label>
-                  {i18n.t('Supports')}{' '}
-                  <select value={supports} disabled={vase} onChange={(event) => setSupports(event.target.value)}>
-                    <option value="off">{i18n.t('Off')}</option>
-                    <option value="normal">{i18n.t('Normal (auto)')}</option>
-                    <option value="tree">{i18n.t('Tree (auto)')}</option>
-                  </select>
-                </label>
-                <label>
-                  {i18n.t('Walls')}{' '}
+                <Field label={i18n.t('Supports')}>
+                  <Select
+                    value={supports}
+                    disabled={vase}
+                    pick={setSupports}
+                    options={[
+                      { id: 'off', text: i18n.t('Off') },
+                      { id: 'normal', text: i18n.t('Normal (auto)') },
+                      { id: 'tree', text: i18n.t('Tree (auto)') },
+                    ]}
+                  />
+                </Field>
+                <Field label={i18n.t('Walls')}>
                   <input
                     type="number"
                     min="1"
@@ -495,16 +535,14 @@ export function SliceDialog({
                     disabled={vase}
                     onChange={(event) => setWalls(Number(event.target.value))}
                   />
-                </label>
+                </Field>
               </div>
-              <label className="check">
-                <input type="checkbox" checked={brim} onChange={(event) => setBrim(event.target.checked)} />{' '}
-                {i18n.t('Brim')}
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={orient} onChange={(event) => setOrient(event.target.checked)} />{' '}
-                {i18n.t('Auto-orient the model')}
-              </label>
+              <Checkbox label={i18n.t('Brim')} checked={brim} onChange={(event) => setBrim(event.target.checked)} />
+              <Checkbox
+                label={i18n.t('Auto-orient the model')}
+                checked={orient}
+                onChange={(event) => setOrient(event.target.checked)}
+              />
               {vase && (
                 <p className="dlg-hint">
                   {i18n.t("Vase mode is on, so copies, infill, walls and supports don't apply.")}
@@ -517,15 +555,12 @@ export function SliceDialog({
                 {groups[name].map(field)}
                 {name === 'surface' && (
                   <>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={vase}
-                        disabled={!!extras.length}
-                        onChange={(event) => setVase(event.target.checked)}
-                      />{' '}
-                      {i18n.t('Vase mode: one continuous spiral wall, open top')}
-                    </label>
+                    <Checkbox
+                      label={i18n.t('Vase mode: one continuous spiral wall, open top')}
+                      checked={vase}
+                      disabled={!!extras.length}
+                      onChange={(event) => setVase(event.target.checked)}
+                    />
                     <p className="dlg-hint">
                       {extras.length
                         ? i18n.t('Vase mode prints one model at a time. Slice the other models separately.')
@@ -537,28 +572,26 @@ export function SliceDialog({
             ))}
           </>
         )}
-        {busy && (
-          <p className="sd-status">
-            {i18n.t('Slicing for')} {printer?.name}
-            {i18n.t('. Large models can take a few minutes.')}
-          </p>
-        )}
         {error && (
-          <p className="sd-status bad" role="alert">
+          <Note key={error} tone="danger" reveal>
             {error}
-          </p>
+          </Note>
         )}
         {result && (
-          <div className="sd-status ok">
-            <strong>{i18n.t('Sliced')}</strong>{' '}
-            {[
-              result.estimate,
-              result.grams && `${Math.round(result.grams)} g`,
-              i18n.t(result.plate ? '{{count}} objects' : '{{count}} copies', { count: result.copies || 1 }),
-              result.colors && result.colors.length > 1 && i18n.t('{{count}} colors', { count: result.colors.length }),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+          <div className="sd-result">
+            <Badge tone="ok">{i18n.t('Sliced')}</Badge>
+            <span>
+              {[
+                result.estimate,
+                result.grams && `${Math.round(result.grams)} g`,
+                i18n.t(result.plate ? '{{count}} objects' : '{{count}} copies', { count: result.copies || 1 }),
+                result.colors &&
+                  result.colors.length > 1 &&
+                  i18n.t('{{count}} colors', { count: result.colors.length }),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
             <span className="lib-sub">
               {[
                 result.bedTemp != null && i18n.t('Bed {{temp}}°C', { temp: result.bedTemp }),
@@ -570,15 +603,59 @@ export function SliceDialog({
             </span>
             <span className="lib-sub">{result.name}</span>
             {result.bedTemp != null && result.bedTemp < 45 && (
-              <span className="err">
+              <Note tone="warn">
                 {i18n.t('Heads up: the bed only heats to')} {result.bedTemp}
                 {i18n.t('°C on this plate setting.')}
-              </span>
+              </Note>
             )}
-            {may('print:start') && (
+          </div>
+        )}
+        {(!result || may('print:start')) && (
+          <Modal.Actions>
+            {(busy || (result ? !canPrint : reason)) && (
+              <p id={reasonId} className="dlg-reason" role="status">
+                {slicing
+                  ? `${i18n.t('Slicing for')} ${printer?.name}${i18n.t('. Large models can take a few minutes.')}`
+                  : busy
+                    ? i18n.t('Sending…')
+                    : result
+                      ? i18n.t('{{name}} can’t take a print now. The sliced file is in the library.', {
+                          name: printer?.name,
+                        })
+                      : reason}
+              </p>
+            )}
+            {!result && (Object.values(more).some(Boolean) || vase) && (
+              <Button
+                variant="ghost"
+                className="grow-left"
+                disabled={busy}
+                onClick={() => {
+                  setMore({});
+                  setVase(false);
+                }}
+              >
+                {i18n.t('Reset to preset')}
+              </Button>
+            )}
+            {slicing ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  left.current = true;
+                  close();
+                }}
+              >
+                {i18n.t('Continue in the background')}
+              </Button>
+            ) : (
+              <Modal.Cancel>{result ? i18n.t('Done') : i18n.t('Cancel')}</Modal.Cancel>
+            )}
+            {result ? (
               <Button
                 variant="primary"
                 disabled={!canPrint || busy}
+                aria-describedby={reasonId}
                 onClick={async () => {
                   setBusy(true);
                   try {
@@ -593,48 +670,18 @@ export function SliceDialog({
               >
                 {i18n.t('Send & print…')}
               </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={busy || projectLoading || !profiles || !process || !filament || total > MAX_OBJECTS}
+                aria-describedby={reasonId}
+                onClick={() => void slice()}
+              >
+                {i18n.t('Slice')}
+              </Button>
             )}
-          </div>
+          </Modal.Actions>
         )}
-        <Modal.Actions>
-          {!result && (Object.values(more).some(Boolean) || vase) && (
-            <Button
-              variant="ghost"
-              className="grow-left"
-              disabled={busy}
-              onClick={() => {
-                setMore({});
-                setVase(false);
-              }}
-            >
-              {i18n.t('Reset to preset')}
-            </Button>
-          )}
-          {slicing ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                left.current = true;
-                close();
-              }}
-            >
-              {i18n.t('Continue in the background')}
-            </Button>
-          ) : (
-            <Button variant="ghost" disabled={busy} onClick={close}>
-              {result ? i18n.t('Done') : i18n.t('Cancel')}
-            </Button>
-          )}
-          {!result && (
-            <Button
-              variant="primary"
-              disabled={busy || projectLoading || !profiles || !process || !filament || total > MAX_OBJECTS}
-              onClick={() => void slice()}
-            >
-              {i18n.t('Slice')}
-            </Button>
-          )}
-        </Modal.Actions>
       </Modal.Body>
     </Modal>
   );

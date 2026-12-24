@@ -1,6 +1,5 @@
 import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { PrintLoading } from '../components/PrintLoading';
 import type { LibraryItem } from '../library/types';
@@ -106,14 +105,8 @@ function PreviewDialog({ item, close }: { item: LibraryItem; close: () => void }
     });
   }, [item]);
   return (
-    <Modal full titleId="preview-title" onClose={close} className="preview-dialog">
+    <Modal size="media" title={item.name} onClose={close} dirty={false}>
       <Modal.Body>
-        <Modal.Header className="finance-dialog-head">
-          <h3 id="preview-title">{item.name}</h3>
-          <Button variant="ghost" size="small" onClick={close} aria-label={i18n.t('Close')}>
-            ✕
-          </Button>
-        </Modal.Header>
         {chestnut ? (
           <ChestnutPreview item={item} />
         ) : (

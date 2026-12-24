@@ -451,7 +451,7 @@ test('slicing dialog offers the other models of the library for the same plate',
   try {
     const html = componentModule.exports.renderSliceDialog();
     assert.match(html, /Also on this plate/);
-    assert.match(html, /<option value="c">clip.stl · ana<\/option>/);
+    assert.match(html, /role="option"[^>]*><span class="select-text"><span>clip.stl<\/span><small>ana<\/small>/);
     assert.doesNotMatch(html, /clip.gcode/);
   } finally {
     delete global.window;

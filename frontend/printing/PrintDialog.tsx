@@ -1,11 +1,14 @@
 import i18n from '../i18n';
 import { formatNumber } from '../number';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
-import { Modal } from '../components/Modal';
+import { Checkbox } from '../components/Checkbox';
+import { Modal, useModalClose } from '../components/Modal';
+import { Select } from '../components/Select';
 import { SpoolSelect } from '../components/SpoolSelect';
+import { Note } from './Note';
 import { UnconfirmedStart } from './UnconfirmedStart';
 
 interface Color {
@@ -105,6 +108,36 @@ export function shortageDetails(options: Options, mapping: Record<number, string
     );
 }
 
+// Why a print can't start yet, in the order a person would fix it.
+export function startBlock({
+  options,
+  mapping,
+  confirmed,
+  failed = false,
+  unconfirmed = false,
+}: {
+  options: Options | null;
+  mapping: Record<number, string>;
+  confirmed: boolean;
+  failed?: boolean;
+  unconfirmed?: boolean;
+}): string | null {
+  if (unconfirmed) return i18n.t('First answer whether the last start worked.');
+  if (!options) return failed ? i18n.t('The print options could not be loaded.') : null; // the dialog says it is loading
+  if (!options.colors.length) return i18n.t('Cannot determine the model filament and colors');
+  const slotOf = (color: Color) => options.slots.find((slot) => String(slot.index) === mapping[color.index]);
+  if (options.colors.some((color) => !slotOf(color))) return i18n.t('Pick a slot for every color.');
+  const wrong = options.colors.find((color) => !validSlot(color, slotOf(color)));
+  if (wrong) return i18n.t('Fix the slot of color {{number}} first.', { number: wrong.index + 1 });
+  const loaded = options.slots.flatMap((slot) => (slot.roll?.spoolmanId ? [slot.roll.spoolmanId] : []));
+  if (new Set(loaded).size !== loaded.length) return i18n.t('A roll cannot be assigned to more than one slot');
+  const used = new Set(options.colors.map((color) => mapping[color.index]));
+  if (used.size === 1 && shortageDetails(options, mapping).length)
+    return i18n.t('The chosen roll does not have enough filament.');
+  if (options.colors.length > 1 && !confirmed) return i18n.t('Check the colors and slots, then tick the box.');
+  return null;
+}
+
 export function SlotRow({
   color,
   slots,
@@ -125,6 +158,7 @@ export function SlotRow({
   const expected = family(color.material);
   const rollMaterial = family(slot?.roll?.material);
   const printerMaterial = family(slot?.type);
+  // These keep the print from starting. A different color only asks for attention.
   const problems = [
     !expected && i18n.t('The material required by the file is not recognized. Check the sliced file.'),
     slot &&
@@ -152,10 +186,6 @@ export function SlotRow({
         actual: slot.type,
         expected: color.material,
       }),
-    slot?.ready &&
-      slot.roll &&
-      far &&
-      i18n.t('The roll color looks different from the model color. Check your selection.'),
   ].filter(Boolean);
   return (
     <>
@@ -166,33 +196,43 @@ export function SlotRow({
           {color.grams ? ` · ${color.grams.toFixed(1)} g` : ''}
         </span>
         <span className="map-arrow">→</span>
-        <span className="swatch slot-swatch" style={{ background: rgb(slotColor) }} />
-        <select
-          aria-label={i18n.t('Slot for color {{number}}', { number: color.index + 1 })}
-          className={slot && !slot.ready ? 'warn' : ''}
+        <Select
+          label={i18n.t('Slot for color {{number}}', { number: color.index + 1 })}
+          invalid={!!slot && problems.length > 0}
+          placeholder={i18n.t('Pick a slot')}
           value={selected}
-          onChange={(event) => change(event.target.value)}
-        >
-          <option value="" disabled>
-            {i18n.t('Pick a slot')}
-          </option>
-          {slots.map((item) => (
-            <option key={item.index} value={item.index}>
-              {i18n.t('Slot')} {item.index + 1} · {item.roll?.material || item.type || i18n.t('Unknown')}
-              {!item.roll ? ` · ${i18n.t('Roll not set')}` : ''}
-              {item.ready ? '' : i18n.t(' (not loaded)')}
-            </option>
-          ))}
-        </select>
+          pick={change}
+          options={slots.map((item) => ({
+            id: String(item.index),
+            text: `${i18n.t('Slot')} ${item.index + 1} · ${item.roll?.material || item.type || i18n.t('Unknown')}${
+              item.roll ? '' : ` · ${i18n.t('Roll not set')}`
+            }${item.ready ? '' : i18n.t(' (not loaded)')}`,
+            icon: <span className="swatch slot-swatch" style={{ background: rgb(item.roll?.color || item.color) }} />,
+            trailing: item.roll?.remainingGrams != null && `${formatNumber(item.roll.remainingGrams)} g`,
+          }))}
+        />
       </div>
       {problems.length > 0 && (
-        <div className="map-note" role="status">
+        <Note tone="danger" role="status">
           {problems.map((problem, index) => (
             <p key={index}>{problem}</p>
           ))}
-        </div>
+        </Note>
+      )}
+      {slot?.ready && slot.roll && far && (
+        <Note tone="warn">{i18n.t('The roll color looks different from the model color. Check your selection.')}</Note>
       )}
     </>
+  );
+}
+
+// Leaves the roll choices without closing the dialog, asking first if one changed.
+function CancelRolls({ changed, disabled, leave }: { changed: boolean; disabled: boolean; leave: () => void }) {
+  const ask = useModalClose();
+  return (
+    <Button variant="ghost" disabled={disabled} onClick={() => (changed ? ask(leave) : leave())}>
+      {i18n.t('Cancel')}
+    </Button>
   );
 }
 
@@ -420,53 +460,29 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
       setBusy(false);
     }
   };
-  const confirmationPanel = (kind: 'rolls' | 'print') =>
-    confirmation === kind &&
-    options && (
-      <div className="print-confirm-popover" role="status">
-        <div className="print-confirm-heading">
-          <strong>{i18n.t(kind === 'rolls' ? 'Confirm loaded rolls' : 'Confirm print')}</strong>
-          <button
-            type="button"
-            className="print-confirm-close"
-            aria-label={i18n.t('Close confirmation')}
-            disabled={busy}
-            onClick={() => setConfirmation(null)}
-          >
-            ×
-          </button>
-        </div>
-        <p>
-          {i18n.t(
-            kind === 'rolls'
-              ? 'Check that these rolls match the ones physically loaded in the printer.'
-              : 'Check the selected rolls and make sure the bed is clear before starting.'
-          )}
-        </p>
-        {kind === 'print' && shortages.length > 0 && (
-          <p>
-            {i18n.t(
-              'Some rolls may run out. Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.'
-            )}
-          </p>
-        )}
-      </div>
-    );
+  const reason = startBlock({ options, mapping, confirmed, failed: !!error, unconfirmed });
+  // Only what the person changed: the slots and options the hub filled in don't count.
+  const rollsChanged = editingRolls && Object.values(rollChoices).some((choice) => choice && choice !== 'current');
+  const changed =
+    rollsChanged ||
+    confirmed ||
+    !!options?.colors.some(
+      (color) => (mapping[color.index] ?? '') !== (color.slot == null ? '' : String(color.slot))
+    ) ||
+    !!options?.options.some((option) => !!checks[option.key] !== !!option.default);
+  const reasonId = useId();
   return (
     <Modal
-      titleId="print-confirm-title"
+      size="medium"
+      title={`${i18n.t('Print on')} ${request.printerName}`}
+      subtitle={[request.queued?.title, fileName].filter(Boolean).join(' · ')}
       onClose={() => (confirmation ? setConfirmation(null) : close())}
+      dirty={confirmation ? false : changed}
       busy={busy}
       className="print-dialog"
-      full
     >
       <Modal.Body>
-        <h3 id="print-confirm-title">
-          {i18n.t('Print on')} {request.printerName}
-        </h3>
-        {request.queued && <p className="dlg-hint">{request.queued.title}</p>}
-        <p className="pd-file">{fileName}</p>
-        <div className="pd-body">
+        <div className="print-sections">
           <UnconfirmedStart
             printerId={request.printerId}
             check={attempts}
@@ -483,10 +499,8 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
             </p>
           )}
           {error && (
-            <>
-              <p className="err" role="alert">
-                {error}
-              </p>
+            <Note key={error} tone="danger" reveal>
+              <p>{error}</p>
               {request.queued && !options && (
                 <Button disabled={busy} onClick={() => setRevision((n) => n + 1)}>
                   {i18n.t('Try again')}
@@ -513,291 +527,308 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
                   {i18n.t('Send from library first')}
                 </Button>
               )}
-            </>
+            </Note>
           )}
           {options && (
             <>
-              <div className="print-rolls-heading">
-                <p className="pd-section">{i18n.t('Loaded rolls')}</p>
-                {!editingRolls && may('spools:manage') && (
-                  <Button
-                    size="small"
-                    variant="ghost"
-                    disabled={busy || !options.slots.length}
-                    onClick={async () => {
-                      setEditingRolls(true);
-                      setLoadingRolls(true);
-                      setError('');
-                      setConfirmed(false);
-                      setRollChoices(
-                        Object.fromEntries(options.slots.map((slot) => [slot.index, slot.roll ? 'current' : '']))
-                      );
-                      try {
-                        const result = await api<{ configured: boolean; spools: CatalogRoll[] }>('/api/spoolman');
-                        if (!result.configured) throw new Error(i18n.t('Spoolman is not configured'));
-                        setCatalogRolls(result.spools);
-                      } catch (err) {
-                        setError((err as Error).message);
-                      } finally {
-                        setLoadingRolls(false);
-                      }
-                    }}
-                  >
-                    {i18n.t('Change rolls')}
-                  </Button>
-                )}
-              </div>
-              {options.slots.length ? (
-                <div className="print-loaded-rolls">
-                  {options.slots.map((slot) =>
-                    editingRolls ? (
-                      <div className="print-roll-select" key={slot.index}>
-                        <span>
-                          <strong>
-                            {i18n.t('Slot')} {slot.index + 1}
-                          </strong>
-                          {!slot.ready ? ` · ${i18n.t('Empty')}` : ''}
-                        </span>
-                        <SpoolSelect
-                          label={`${i18n.t('Roll for slot')} ${slot.index + 1}`}
-                          value={rollChoices[slot.index] || ''}
-                          disabled={busy || loadingRolls}
-                          change={(value) => {
-                            setConfirmation(null);
-                            setRollChoices({ ...rollChoices, [slot.index]: value });
-                          }}
-                          options={[
-                            ...(!slot.roll
-                              ? [{ value: '', name: i18n.t('Roll not set') }]
-                              : [
-                                  {
-                                    value: 'current',
-                                    name: `${i18n.t('Current')}: ${slot.roll.material || i18n.t('Unknown')}`,
-                                    detail: [
-                                      slot.roll.brand,
-                                      slot.roll.spoolmanId ? `Spoolman #${slot.roll.spoolmanId}` : i18n.t('Local'),
-                                    ]
-                                      .filter(Boolean)
-                                      .join(' · '),
-                                    color: slot.roll.color
-                                      ? `#${slot.roll.color.map((v) => v.toString(16).padStart(2, '0')).join('')}`
-                                      : null,
-                                    remaining: slot.roll.remainingGrams,
-                                  },
-                                ]),
-                            ...catalogRolls
-                              .filter((item) => item.id !== slot.roll?.spoolmanId)
-                              .map((item) => ({
-                                value: String(item.id),
-                                name: item.filament?.name || item.filament?.material || i18n.t('Filament'),
-                                detail: [`#${item.id}`, item.filament?.vendor?.name, item.filament?.material]
-                                  .filter(Boolean)
-                                  .join(' · '),
-                                color: item.filament?.color_hex,
-                                remaining: item.remaining_weight,
-                              })),
-                          ]}
-                        />
-                      </div>
-                    ) : (
-                      <div className="print-roll-select" key={slot.index}>
-                        <span>
-                          <strong>
-                            {i18n.t('Slot')} {slot.index + 1}
-                          </strong>
-                          {!slot.ready ? ` · ${i18n.t('Empty')}` : ''}
-                        </span>
-                        <div className="print-roll-card">
-                          <span
-                            className="roll-swatch"
-                            style={{ background: slot.roll?.color ? rgb(slot.roll.color) : undefined }}
-                          />
-                          <span className="roll-result-name">
-                            <strong>{slot.roll?.material || i18n.t('Roll not set')}</strong>
-                            {slot.roll && (
-                              <small>
-                                {[
-                                  slot.roll.brand,
-                                  slot.roll.spoolmanId ? `Spoolman #${slot.roll.spoolmanId}` : i18n.t('Local'),
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </small>
-                            )}
-                          </span>
-                          {slot.roll?.remainingGrams != null && (
-                            <span className="roll-result-meta">
-                              {formatNumber(slot.roll.remainingGrams)} g
-                              <small>
-                                {i18n.t('read at {{time}}', {
-                                  time: new Date(
-                                    (slot.roll.spoolmanId && slot.roll.spoolmanUpdatedAt) || readAt
-                                  ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                                })}
-                              </small>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  )}
-                </div>
-              ) : (
-                <p className="dlg-hint">{i18n.t('No printer slots are available.')}</p>
-              )}
-              {!editingRolls && duplicateLoadedRolls && (
-                <p className="err" role="alert">
-                  {i18n.t('A roll cannot be assigned to more than one slot')}
-                </p>
-              )}
-              {editingRolls && duplicateRolls && (
-                <p className="err" role="alert">
-                  {i18n.t('A roll cannot be assigned to more than one slot')}
-                </p>
-              )}
-              {missingRollChoice && (
-                <p className="err" role="alert">
-                  {i18n.t('The selected Spoolman roll is no longer available. Choose another roll.')}
-                </p>
-              )}
-              <div className="print-roll-actions">
-                {editingRolls && (
-                  <>
+              <section className="print-section">
+                <div className="print-rolls-heading">
+                  <h4>{i18n.t('Loaded rolls')}</h4>
+                  {!editingRolls && may('spools:manage') && (
                     <Button
                       size="small"
                       variant="ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        if (confirmation) {
-                          setConfirmation(null);
-                          return;
-                        }
-                        setEditingRolls(false);
+                      disabled={busy || !options.slots.length}
+                      onClick={async () => {
+                        setEditingRolls(true);
+                        setLoadingRolls(true);
                         setError('');
+                        setConfirmed(false);
+                        setRollChoices(
+                          Object.fromEntries(options.slots.map((slot) => [slot.index, slot.roll ? 'current' : '']))
+                        );
+                        try {
+                          const result = await api<{ configured: boolean; spools: CatalogRoll[] }>('/api/spoolman');
+                          if (!result.configured) throw new Error(i18n.t('Spoolman is not configured'));
+                          setCatalogRolls(result.spools);
+                        } catch (err) {
+                          setError((err as Error).message);
+                        } finally {
+                          setLoadingRolls(false);
+                        }
                       }}
                     >
-                      {i18n.t('Cancel')}
+                      {i18n.t('Change rolls')}
                     </Button>
-                    <span className="print-action-anchor">
-                      {confirmationPanel('rolls')}
-                      <Button
-                        size="small"
-                        variant="primary"
-                        className={confirmation === 'rolls' ? 'confirm-warning' : ''}
-                        disabled={busy || loadingRolls || duplicateRolls || missingRollChoice}
-                        onClick={() => (confirmation === 'rolls' ? void saveRolls() : setConfirmation('rolls'))}
-                      >
-                        {i18n.t(confirmation === 'rolls' ? 'Confirm' : 'Save rolls')}
-                      </Button>
-                    </span>
-                  </>
+                  )}
+                </div>
+                {options.slots.length ? (
+                  <div className="print-loaded-rolls">
+                    {options.slots.map((slot) =>
+                      editingRolls ? (
+                        <div className="print-roll-select" key={slot.index}>
+                          <span>
+                            <strong>
+                              {i18n.t('Slot')} {slot.index + 1}
+                            </strong>
+                            {!slot.ready ? ` · ${i18n.t('Empty')}` : ''}
+                          </span>
+                          <SpoolSelect
+                            label={`${i18n.t('Roll for slot')} ${slot.index + 1}`}
+                            value={rollChoices[slot.index] || ''}
+                            disabled={busy || loadingRolls}
+                            change={(value) => {
+                              setConfirmation(null);
+                              setRollChoices({ ...rollChoices, [slot.index]: value });
+                            }}
+                            options={[
+                              ...(!slot.roll
+                                ? [{ value: '', name: i18n.t('Roll not set') }]
+                                : [
+                                    {
+                                      value: 'current',
+                                      name: `${i18n.t('Current')}: ${slot.roll.material || i18n.t('Unknown')}`,
+                                      detail: [
+                                        slot.roll.brand,
+                                        slot.roll.spoolmanId ? `Spoolman #${slot.roll.spoolmanId}` : i18n.t('Local'),
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · '),
+                                      color: slot.roll.color
+                                        ? `#${slot.roll.color.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+                                        : null,
+                                      remaining: slot.roll.remainingGrams,
+                                    },
+                                  ]),
+                              ...catalogRolls
+                                .filter((item) => item.id !== slot.roll?.spoolmanId)
+                                .map((item) => ({
+                                  value: String(item.id),
+                                  name: item.filament?.name || item.filament?.material || i18n.t('Filament'),
+                                  detail: [`#${item.id}`, item.filament?.vendor?.name, item.filament?.material]
+                                    .filter(Boolean)
+                                    .join(' · '),
+                                  color: item.filament?.color_hex,
+                                  remaining: item.remaining_weight,
+                                })),
+                            ]}
+                          />
+                        </div>
+                      ) : (
+                        <div className="print-roll-select" key={slot.index}>
+                          <span>
+                            <strong>
+                              {i18n.t('Slot')} {slot.index + 1}
+                            </strong>
+                            {!slot.ready ? ` · ${i18n.t('Empty')}` : ''}
+                          </span>
+                          <div className="print-roll-card">
+                            <span
+                              className="roll-swatch"
+                              style={{ background: slot.roll?.color ? rgb(slot.roll.color) : undefined }}
+                            />
+                            <span className="roll-result-name">
+                              <strong>{slot.roll?.material || i18n.t('Roll not set')}</strong>
+                              {slot.roll && (
+                                <small>
+                                  {[
+                                    slot.roll.brand,
+                                    slot.roll.spoolmanId ? `Spoolman #${slot.roll.spoolmanId}` : i18n.t('Local'),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </small>
+                              )}
+                            </span>
+                            {slot.roll?.remainingGrams != null && (
+                              <span className="roll-result-meta">
+                                {formatNumber(slot.roll.remainingGrams)} g
+                                <small>
+                                  {i18n.t('read at {{time}}', {
+                                    time: new Date(
+                                      (slot.roll.spoolmanId && slot.roll.spoolmanUpdatedAt) || readAt
+                                    ).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
+                                  })}
+                                </small>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                ) : (
+                  <p className="dlg-hint">{i18n.t('No printer slots are available.')}</p>
                 )}
-              </div>
-              {!options.colors.length && (
-                <p className="err" role="alert">
-                  {i18n.t('Cannot determine the model filament and colors')}
-                </p>
-              )}
-              {options.colors.length > 0 && (
-                <>
-                  <p className="pd-section">
+                {duplicateLoadedRolls && !editingRolls && (
+                  <Note tone="danger">{i18n.t('A roll cannot be assigned to more than one slot')}</Note>
+                )}
+                {editingRolls && duplicateRolls && (
+                  <Note tone="danger">{i18n.t('A roll cannot be assigned to more than one slot')}</Note>
+                )}
+                {missingRollChoice && (
+                  <Note tone="danger">
+                    {i18n.t('The selected Spoolman roll is no longer available. Choose another roll.')}
+                  </Note>
+                )}
+              </section>
+              <section className="print-section">
+                {!options.colors.length && (
+                  <Note tone="danger">{i18n.t('Cannot determine the model filament and colors')}</Note>
+                )}
+                {options.colors.length > 0 && (
+                  <h4>
                     {options.colors.length > 1
                       ? i18n.t('Check these {{count}} colors', { count: options.colors.length })
                       : i18n.t('Filament for each color')}
+                  </h4>
+                )}
+                {options.colors.length > 1 && (
+                  <p className="dlg-hint">
+                    {i18n.t('Each color prints from the slot beside it. Check they match what is loaded.')}
                   </p>
-                  {options.colors.length > 1 && (
-                    <p className="dlg-hint">
-                      {i18n.t('Each color prints from the slot beside it. Check they match what is loaded.')}
-                    </p>
-                  )}
-                  {options.colors.map((color) => (
-                    <SlotRow
-                      key={color.index}
-                      color={color}
-                      slots={options.slots}
-                      selected={mapping[color.index] ?? ''}
-                      change={(value) => {
-                        setConfirmation(null);
-                        setMapping({ ...mapping, [color.index]: value });
-                        setConfirmed(false);
-                      }}
-                    />
-                  ))}
-                </>
-              )}
-              {shortages.map((shortage) => (
-                <p
-                  key={shortage.slot}
-                  className={singleShortage ? 'err print-balance-note' : 'map-note print-balance-note'}
-                  role="alert"
-                >
-                  {i18n.t('Slot {{slot}} needs {{needed}} g, but the roll has {{available}} g.', {
-                    slot: shortage.slot + 1,
-                    needed: formatNumber(shortage.requiredGrams, 6),
-                    available: formatNumber(shortage.remainingGrams, 6),
-                  })}{' '}
-                  {i18n.t(
-                    singleShortage
-                      ? 'Choose a roll with enough filament.'
-                      : 'Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.'
-                  )}
-                </p>
-              ))}
-              {(weightUnknown || balanceUnknown) && (
-                <p className="dlg-hint">
-                  {i18n.t('The required weight or available balance is unknown; sufficiency could not be checked.')}
-                </p>
-              )}
-              {options.colors.length > 1 && (
-                <label className="check pd-colors-ok">
-                  <input
-                    type="checkbox"
+                )}
+                {options.colors.map((color) => (
+                  <SlotRow
+                    key={color.index}
+                    color={color}
+                    slots={options.slots}
+                    selected={mapping[color.index] ?? ''}
+                    change={(value) => {
+                      setConfirmation(null);
+                      setMapping({ ...mapping, [color.index]: value });
+                      setConfirmed(false);
+                    }}
+                  />
+                ))}
+                {shortages.map((shortage) => (
+                  <Note key={shortage.slot} tone={singleShortage ? 'danger' : 'warn'} role="alert">
+                    {i18n.t('Slot {{slot}} needs {{needed}} g, but the roll has {{available}} g.', {
+                      slot: shortage.slot + 1,
+                      needed: formatNumber(shortage.requiredGrams, 6),
+                      available: formatNumber(shortage.remainingGrams, 6),
+                    })}{' '}
+                    {i18n.t(
+                      singleShortage
+                        ? 'Choose a roll with enough filament.'
+                        : 'Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.'
+                    )}
+                  </Note>
+                ))}
+                {(weightUnknown || balanceUnknown) && (
+                  <Note tone="warn">
+                    {i18n.t('The required weight or available balance is unknown; sufficiency could not be checked.')}
+                  </Note>
+                )}
+                {options.colors.length > 1 && (
+                  <Checkbox
+                    className="print-colors-ok"
+                    label={i18n.t('I checked the colors and slots')}
                     checked={confirmed}
                     onChange={(event) => {
                       setConfirmation(null);
                       setConfirmed(event.target.checked);
                     }}
-                  />{' '}
-                  {i18n.t('I checked the colors and slots')}
-                </label>
-              )}
-              {options.options.map((option) => (
-                <label className="check" key={option.key}>
-                  <input
-                    type="checkbox"
+                  />
+                )}
+              </section>
+              <section className="print-section">
+                {options.options.length > 0 && <h4>{i18n.t('Print options')}</h4>}
+                {options.options.map((option) => (
+                  <Checkbox
+                    key={option.key}
+                    label={i18n.t(option.label)}
                     checked={!!checks[option.key]}
                     onChange={(event) => {
                       setConfirmation(null);
                       setChecks({ ...checks, [option.key]: event.target.checked });
                     }}
-                  />{' '}
-                  {i18n.t(option.label)}
-                </label>
-              ))}
-              {options.unknownPrinter && (
-                <p className="map-note" role="note">
-                  {i18n.t('Target printer unknown, check before printing')}
-                </p>
-              )}
-              <p className="dlg-hint">{i18n.t('Make sure the bed is clear before starting.')}</p>
+                  />
+                ))}
+                {options.unknownPrinter && (
+                  <Note tone="warn" role="note">
+                    {i18n.t('Target printer unknown, check before printing')}
+                  </Note>
+                )}
+                <Note tone="warn" role="note">
+                  {i18n.t('Make sure the bed is clear before starting.')}
+                </Note>
+              </section>
             </>
           )}
         </div>
         <Modal.Actions>
-          <Button variant="ghost" disabled={busy} onClick={() => (confirmation ? setConfirmation(null) : close())}>
-            {i18n.t('Cancel')}
-          </Button>
-          <span className="print-action-anchor">
-            {confirmationPanel('print')}
-            <Button
-              variant="primary"
-              className={confirmation === 'print' ? 'confirm-warning' : ''}
-              disabled={!ready || busy}
-              onClick={() => (confirmation === 'print' ? void startPrint() : setConfirmation('print'))}
-            >
-              {i18n.t(confirmation === 'print' ? 'Confirm' : 'Start print')}
-            </Button>
-          </span>
+          {confirmation && options && (
+            <Note tone="warn">
+              <strong>{i18n.t(confirmation === 'rolls' ? 'Confirm loaded rolls' : 'Confirm print')}</strong>
+              <p>
+                {i18n.t(
+                  confirmation === 'rolls'
+                    ? 'Check that these rolls match the ones physically loaded in the printer.'
+                    : 'Check the selected rolls and make sure the bed is clear before starting.'
+                )}
+              </p>
+              {confirmation === 'print' && shortages.length > 0 && (
+                <p>
+                  {i18n.t(
+                    'Some rolls may run out. Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.'
+                  )}
+                </p>
+              )}
+            </Note>
+          )}
+          {editingRolls ? (
+            <>
+              {(duplicateRolls || missingRollChoice || loadingRolls) && (
+                <p id={reasonId} className="dlg-reason" role="status">
+                  {loadingRolls
+                    ? i18n.t('Loading the rolls…')
+                    : duplicateRolls
+                      ? i18n.t('Choose a different roll for each slot.')
+                      : i18n.t('Choose another roll for the one that is gone.')}
+                </p>
+              )}
+              {confirmation ? (
+                <Modal.Cancel>{i18n.t('Back')}</Modal.Cancel>
+              ) : (
+                <CancelRolls
+                  changed={rollsChanged}
+                  disabled={busy}
+                  leave={() => {
+                    setEditingRolls(false);
+                    setError('');
+                  }}
+                />
+              )}
+              <Button
+                variant="primary"
+                className={confirmation ? 'confirm-warning' : ''}
+                disabled={busy || loadingRolls || duplicateRolls || missingRollChoice}
+                aria-describedby={reasonId}
+                onClick={() => (confirmation === 'rolls' ? void saveRolls() : setConfirmation('rolls'))}
+              >
+                {i18n.t(confirmation === 'rolls' ? 'Confirm' : 'Save rolls')}
+              </Button>
+            </>
+          ) : (
+            <>
+              {(busy || reason) && (
+                <p id={reasonId} className="dlg-reason" role="status">
+                  {busy ? i18n.t('Waiting for the printer…') : reason}
+                </p>
+              )}
+              <Modal.Cancel>{confirmation ? i18n.t('Back') : i18n.t('Cancel')}</Modal.Cancel>
+              <Button
+                variant="primary"
+                className={confirmation === 'print' ? 'confirm-warning' : ''}
+                disabled={!ready || busy}
+                aria-describedby={reasonId}
+                onClick={() => (confirmation === 'print' ? void startPrint() : setConfirmation('print'))}
+              >
+                {i18n.t(confirmation === 'print' ? 'Confirm' : 'Start print')}
+              </Button>
+            </>
+          )}
         </Modal.Actions>
       </Modal.Body>
     </Modal>
