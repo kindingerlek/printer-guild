@@ -3566,7 +3566,7 @@ setInterval(checkDisk, 10 * 60 * 1000).unref();
 setInterval(() => notifications.purge(), 6 * 3600 * 1000).unref();
 
 server.listen(port, async () => {
-  console.log(`Printer Hub running at http://localhost:${port}`);
+  console.log(`Printer Guild running at http://localhost:${port}`);
   await resetFromEnv().catch((err) => console.error('Password reset failed:', err.message));
   if (auth.needsSetup())
     console.log(`

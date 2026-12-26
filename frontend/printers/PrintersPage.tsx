@@ -289,7 +289,7 @@ export function PrintersPage() {
             <h2>{i18n.t('Connect your first printer')}</h2>
             <p>
               {i18n.t(
-                'Printer Hub works with Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers on your network.'
+                'Printer Guild works with Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers on your network.'
               )}
             </p>
             <a className="btn primary" href="#settings/add">

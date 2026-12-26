@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Printer Hub",
-  "short_name": "Printer Hub",
+  "name": "Printer Guild",
+  "short_name": "Printer Guild",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -70,7 +70,7 @@ test('the catalog is complete: claims, roles, words and translations', () => {
       const t = (key) => { if (!pt[key] && key !== 'x') unknown.push(key); return key; };
       describeNotification({ type, params: { ...params, ...byType.get(type).example } }, { t, today: '2026-12-21', locale: 'pt-BR' });
       const { title } = describeNotification({ type, params: { ...params, ...more } }, { t, today: '2026-12-21', locale: 'pt-BR' });
-      assert.notEqual(title, 'Printer Hub', type);
+      assert.notEqual(title, 'Printer Guild', type);
     }
     assert.deepEqual(unknown, [], type);
   }

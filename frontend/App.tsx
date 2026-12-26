@@ -476,12 +476,12 @@ export function Header({ view, state }: { view: string; state: ChromeState }) {
       <div className="brand">
         <span className="logo" aria-hidden="true" />
         <div className="brand-text">
-          <h1>Printer Hub</h1>
+          <h1>Printer Guild</h1>
           <StatusItem
             className="version"
             tip={
               state.hub
-                ? [`Printer Hub ${state.hub.version}`, date && t('released {{date}}', { date }), slicer]
+                ? [`Printer Guild ${state.hub.version}`, date && t('released {{date}}', { date }), slicer]
                     .filter(Boolean)
                     .join('\n')
                 : ''

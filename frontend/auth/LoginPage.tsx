@@ -46,7 +46,7 @@ export function LoginPage() {
     <main className="auth-card">
       <div className="brand">
         <span className="logo" aria-hidden="true" />
-        <h1>Printer Hub</h1>
+        <h1>Printer Guild</h1>
       </div>
       {setup === null ? (
         error && (
@@ -115,9 +115,9 @@ export function LoginPage() {
                   "Welcome! Enter the one-time setup code to create your admin account. The installer showed it; otherwise it's in the hub's log:"
                 )}
               </p>
-              <code className="setup-cmd">docker logs printer-hub 2&gt;&amp;1 | grep "setup code" | tail -n 1</code>
+              <code className="setup-cmd">docker logs printer-guild 2&gt;&amp;1 | grep "setup code" | tail -n 1</code>
               <p className="dlg-hint">
-                {i18n.t('On Windows, run')} <code>docker logs printer-hub</code>{' '}
+                {i18n.t('On Windows, run')} <code>docker logs printer-guild</code>{' '}
                 {i18n.t('and use the last code it shows. Restarting the hub makes a new code.')}
               </p>
               <Field label={t('Setup code')} error={errors.code}>

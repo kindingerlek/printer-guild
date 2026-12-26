@@ -368,7 +368,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                           : []),
                         {
                           value: 'local',
-                          name: i18n.t('Local roll (Printer Hub only)'),
+                          name: i18n.t('Local roll (Printer Guild only)'),
                           detail: i18n.t('Other options'),
                         },
                       ]}
@@ -387,7 +387,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                   {externalId === 'local' && (
                     <p className="roll-local-note">
                       <Trans
-                        i18nKey="Local rolls are tracked only in Printer Hub and are not synced with Spoolman. We recommend using <spoolman>Spoolman</spoolman> to manage inventory."
+                        i18nKey="Local rolls are tracked only in Printer Guild and are not synced with Spoolman. We recommend using <spoolman>Spoolman</spoolman> to manage inventory."
                         components={{
                           spoolman:
                             configured && may('inventory:manage') ? (

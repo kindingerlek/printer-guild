@@ -181,7 +181,7 @@ async function startHub(env) {
   let log = '';
   child.stdout.on('data', (d) => { log += d; });
   child.stderr.on('data', (d) => { log += d; });
-  await until(() => log.includes('Printer Hub running'), 10000, 'hub start');
+  await until(() => log.includes('Printer Guild running'), 10000, 'hub start');
   const base = `http://127.0.0.1:${port}`;
   const status = (p, opts = {}) => fetch(base + p, opts).then(async (r) => { await r.body?.cancel(); return r.status; });
   return {
