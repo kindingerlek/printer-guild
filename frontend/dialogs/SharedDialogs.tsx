@@ -13,6 +13,7 @@ import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
 import { SpoolSelect } from '../components/SpoolSelect';
 import type { ControlPrinter, Slot, Spool } from '../control/types';
+import { RichText } from '../richtext/RichText';
 
 type Confirm = { name: string; file: string; confirm: () => void };
 type Picture = { name: string; id: string };
@@ -731,7 +732,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                           </Field>
                         </div>
                         <Field label={i18n.t('Comment')} error={errors.comment}>
-                          <textarea name="comment" maxLength={850} />
+                          <RichText name="comment" maxLength={850} />
                         </Field>
                       </section>
                     </>

@@ -1,7 +1,7 @@
 // Print requests: asking, reviewing and the queue.
 const { When } = require('@cucumber/cucumber');
 const { buildForecast } = require('../../../lib/cost-forecast');
-const { story, name, money, quote, get, post, put, dayStart, dayOf, now, event } = require('../hub');
+const { story, name, money, rich, words, get, post, put, dayStart, dayOf, now, event } = require('../hub');
 const { gcode } = require('../shapes');
 const { printOf, slotsOf, photoOf } = require('../prints');
 
@@ -15,9 +15,9 @@ const onlyRow = (table) => {
 };
 
 const ask = (who, title, notes, table) =>
-  event(`${name(who)} requested “${title}”${notes ? `, noting: ${quote(notes)}` : '.'}`, async () => {
+  event(`${name(who)} requested “${title}”${notes ? `, noting: ${words(notes)}` : '.'}`, async () => {
     const row = onlyRow(table), print = printOf(row);
-    const item = await post(who, '/api/print-requests', { title, notes, fileName: row.file, fileBase64: base64(print) });
+    const item = await post(who, '/api/print-requests', { title, notes: rich(notes), fileName: row.file, fileBase64: base64(print) });
     requests[title] = { ...item, title, file: row.file, print };
   });
 When('{person} requests {string}:', (who, title, table) => ask(who, title, '', table));
@@ -31,10 +31,10 @@ When('{person} requests {string} with the file {string} from the library', (who,
 const withPhoto = (photo) => (photo ? ', with a photo' : '');
 const photosOf = async (who, r, photo) => (photo ? [await photoOf(who, r.print)] : []);
 const revise = (who, title, message, table, photo) =>
-  event(`${name(who)} sent a new file for “${title}”${withPhoto(photo)}: ${quote(message)}`, async () => {
+  event(`${name(who)} sent a new file for “${title}”${withPhoto(photo)}: ${words(message)}`, async () => {
     const r = requests[title], { file } = onlyRow(table), print = printOf(onlyRow(table));
     const photos = await photosOf(who, { print }, photo);
-    update(r, await put(who, `/api/print-requests/${r.id}/file`, { version: r.version, message, photos, fileName: file, fileBase64: base64(print) }));
+    update(r, await put(who, `/api/print-requests/${r.id}/file`, { version: r.version, message: rich(message), photos, fileName: file, fileBase64: base64(print) }));
     Object.assign(r, { file, print });
   });
 When('{person} sends a new file for {string}, saying {string}:', (who, title, message, table) => revise(who, title, message, table));
@@ -58,8 +58,8 @@ async function approve(who, title, energy, enqueue, reason = '', photo = false) 
     return { index: color.index, roll: chosen.key, manualPrice };
   });
   const forecast = buildForecast({ colors: options.colors, choices, energy: { kwh, tariff: options.energyTariff, source: 'default' } });
-  await event(`${name(who)} approved “${title}” with an expected cost of ${money(forecast.totalCents)}${enqueue ? ' and put it in the queue' : ''}${withPhoto(photo)}${reason ? `: ${quote(reason)}` : '.'}`, async () =>
-    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'approved', reason, photos: await photosOf(who, r, photo), version: r.version, enqueue,
+  await event(`${name(who)} approved “${title}” with an expected cost of ${money(forecast.totalCents)}${enqueue ? ' and put it in the queue' : ''}${withPhoto(photo)}${reason ? `: ${words(reason)}` : '.'}`, async () =>
+    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'approved', reason: rich(reason), photos: await photosOf(who, r, photo), version: r.version, enqueue,
       cost: { colors, energy: { kwh, tariff: null }, expectedCents: forecast.totalCents, pending: false } })));
 }
 When('{person} approves {string} at {float} kWh and puts it in the queue', (who, title, kwh) => approve(who, title, kwh, true));
@@ -68,9 +68,9 @@ When('{person} approves {string} at {float} kWh and puts it in the queue, with a
 When('{person} approves {string} at {float} kWh, without queueing it', (who, title, kwh) => approve(who, title, kwh, false));
 When('{person} approves {string} at {float} kWh, without queueing it: {string}', (who, title, kwh, reason) => approve(who, title, kwh, false, reason));
 const reject = (who, title, reason, photo) =>
-  event(`${name(who)} rejected “${title}”${withPhoto(photo)}: ${quote(reason)}`, async () => {
+  event(`${name(who)} rejected “${title}”${withPhoto(photo)}: ${words(reason)}`, async () => {
     const r = requests[title];
-    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'rejected', reason, photos: await photosOf(who, r, photo), version: r.version }));
+    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'rejected', reason: rich(reason), photos: await photosOf(who, r, photo), version: r.version }));
   });
 When('{person} rejects {string}: {string}', (who, title, reason) => reject(who, title, reason));
 When('{person} rejects {string} with a photo: {string}', (who, title, reason) => reject(who, title, reason, true));

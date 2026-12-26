@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { fieldProblem } from '../components/Field';
 import { Select } from '../components/Select';
 import type { Vendor } from './SpoolDialog';
+import { RichText } from '../richtext/RichText';
 
 type InputOptions = {
   required?: boolean;
@@ -49,13 +50,16 @@ export function useInlineFields<Field extends string>(
   function editable(key: Field, label: string, display?: ReactNode, type = 'text', options: InputOptions = {}) {
     const name = i18n.t(label);
     const editing = active === key;
+    const long = type === 'textarea';
     const measurement = key === 'diameter' || key === 'density';
     const props = { 'aria-label': name, value: editing ? draft : original[key], disabled: !editing || busy };
     return (
-      <div className="filament-field" data-editing={editing}>
+      <div className={long ? 'filament-field long-field' : 'filament-field'} data-editing={editing}>
+        {/* Its links have to work, so only the button edits it. */}
+        {long && (display || '—')}
         <button
           type="button"
-          className="filament-value"
+          className={long ? 'btn small' : 'filament-value'}
           disabled={busy || disabled}
           aria-label={i18n.t('Edit') + ' · ' + name}
           onClick={(e) => {
@@ -63,7 +67,7 @@ export function useInlineFields<Field extends string>(
             start(key);
           }}
         >
-          {display || '—'}
+          {long ? i18n.t('Edit') : display || '—'}
         </button>
         <form
           hidden={!editing}
@@ -115,8 +119,11 @@ export function useInlineFields<Field extends string>(
                 ...(choices ?? []).map((item) => ({ id: String(item.id), text: item.name })),
               ]}
             />
-          ) : key === 'comment' || type === 'textarea' ? (
-            <textarea {...props} rows={3} maxLength={1024} {...options} onChange={(e) => setDraft(e.target.value)} />
+          ) : long ? (
+            // Only once it's open: each one brings an editor.
+            editing && (
+              <RichText {...props} rows={3} maxLength={1024} {...options} onChange={(e) => setDraft(e.target.value)} />
+            )
           ) : (
             <input
               {...props}

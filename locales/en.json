@@ -2284,5 +2284,16 @@
   "You don’t have permission to send photos": "You don’t have permission to send photos",
   "The comment stays with the file. If the file isn’t in your library yet, it’s saved there and uses your space.": "The comment stays with the file. If the file isn’t in your library yet, it’s saved there and uses your space.",
   "General information": "General information",
-  "Consumption and shares": "Consumption and shares"
+  "Consumption and shares": "Consumption and shares",
+  "Formatting": "Formatting",
+  "Bold": "Bold",
+  "Italic": "Italic",
+  "Strikethrough": "Strikethrough",
+  "Bulleted list": "Bulleted list",
+  "Numbered list": "Numbered list",
+  "Quote": "Quote",
+  "Code": "Code",
+  "Link": "Link",
+  "Link address": "Link address",
+  "Apply": "Apply"
 }

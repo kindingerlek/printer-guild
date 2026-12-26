@@ -15,6 +15,7 @@ import type { RequestItem } from '../types';
 import { currencySymbol, formatMoney, useCurrency } from '../currency';
 import { decimalInput, formatNumber } from '../number';
 import { originOf, parseDecimal } from './costText';
+import { RichText } from '../richtext/RichText';
 
 export interface CostOptions {
   version: number;
@@ -254,7 +255,7 @@ export function ApprovalDialog({
   const comment = (
     <>
       <Field label={i18n.t('Comment (optional)')}>
-        <textarea
+        <RichText
           name="note"
           rows={2}
           maxLength={1000}

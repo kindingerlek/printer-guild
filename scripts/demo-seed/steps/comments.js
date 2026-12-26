@@ -1,13 +1,13 @@
 // Comments and photos: on library files, on printed requests, on filaments and on rolls.
 const { When } = require('@cucumber/cucumber');
-const { story, roll, name, quote, call, post, patch, put, event } = require('../hub');
+const { story, roll, name, rich, words, call, post, patch, put, event } = require('../hub');
 const { photoOf } = require('../prints');
 
 // "that comment" is the last one written. `everyone` is only asked on files.
 async function comment(who, kind, id, place, text, { photo, everyone } = {}) {
-  await event(`${name(who)} commented on ${place}${photo ? ' with a photo' : ''}${everyone === false ? ', only for its owner' : ''}: ${quote(text)}`, async () => {
+  await event(`${name(who)} commented on ${place}${photo ? ' with a photo' : ''}${everyone === false ? ', only for its owner' : ''}: ${words(text)}`, async () => {
     const photos = photo ? [await photoOf(who, photo)] : [];
-    const { comments } = await post(who, `/api/comments/${kind}/${id}`, { text, photos, everyone });
+    const { comments } = await post(who, `/api/comments/${kind}/${id}`, { text: rich(text), photos, everyone });
     story.comment = { id: comments[0].id, who, place };
   });
 }
@@ -32,6 +32,6 @@ When('{person} comments on the {string} roll: {string}', (who, filament, text) =
 When('{person} comments on the {string} roll with a photo of it: {string}', (who, filament, text) => onRoll(who, filament, text, story.print.print));
 
 When('{person} changes that comment to {string}', (who, text) =>
-  event(`${name(who)} changed that comment to ${quote(text)}`, () => patch(who, `/api/comments/${story.comment.id}`, { text })));
+  event(`${name(who)} changed that comment to ${words(text)}`, () => patch(who, `/api/comments/${story.comment.id}`, { text: rich(text) })));
 When('Admin deletes that comment because {string}', (reason) =>
   event(`Admin deleted ${name(story.comment.who)}’s comment on ${story.comment.place}: ${reason}.`, () => call('admin', 'DELETE', `/api/comments/${story.comment.id}`)));

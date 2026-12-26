@@ -272,6 +272,7 @@ All in `frontend/components/`, unless noted.
 | Select | `Select`; `SearchPicker`, `SpoolSelect`, `PersonSelect`, `PersonPicker` |
 | A print in a list, with its actions | `CardHead`, `CardActions`, `CardText` in `PrintCard.tsx` |
 | What a print takes | `PrintFacts`, `shortTime` |
+| Long text and how it's shown | `RichText`, used like a `<textarea>`; `Markdown`, or `plainText` where it has to fit in a line |
 | Text field with suggestions | `SuggestInput`: any text is fine, earlier ones are offered |
 | Field and its errors | `Field`, `checkFields`; `Checkbox` |
 | Page header, views | `PageHeader`, `SectionTabs`, `SegmentedControl` |

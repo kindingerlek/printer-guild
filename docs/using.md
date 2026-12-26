@@ -216,6 +216,17 @@ Kobra X uploads and starts follow the format validated on firmware 2.0.2.2
 by [kobra-lan-cli](https://github.com/eduardobittencourt/kobra-lan-cli). The
 printer must be idle to receive files.
 
+### Formatted text
+
+Comments, review texts, request and maintenance notes, and a spool's notes can have bold,
+italic, strikethrough, titles, lists, quotes, code and links. Use the buttons above the text,
+or type or paste [markdown](https://commonmark.org/help/), such as `**bold**` or `- ` for a list.
+From the keyboard, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes to the buttons and the arrows move between them.
+
+They are saved as markdown, also in Spoolman, whose own page shows the symbols. The symbols
+count toward the length limit. Links must start with `http://` or `https://`, and images in the
+text aren't loaded: attach photos instead.
+
 ### Comments and photos
 
 A file's details have a **Comments** tab. Whoever printed the file can comment there:

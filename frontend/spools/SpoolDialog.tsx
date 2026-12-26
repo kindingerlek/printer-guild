@@ -17,6 +17,7 @@ import { useLeaveGuard } from '../components/useLeaveGuard';
 import { FilamentColor } from './FilamentInventory';
 import type { User } from '../types';
 import { formatMoney as money, moneyInput } from '../currency';
+import { RichText } from '../richtext/RichText';
 
 export type Vendor = { id: number; name: string; comment?: string; empty_spool_weight?: number };
 export type Filament = {
@@ -545,7 +546,7 @@ export function SpoolDialog({
                 {field('firstUsed', 'First used', 'date', { max: fields.lastUsed })}
                 {field('lastUsed', 'Last used', 'date', { min: fields.firstUsed })}
                 <Field label={t('Notes')} className="spool-comment">
-                  <textarea
+                  <RichText
                     maxLength={900}
                     value={fields.comment}
                     onChange={(e) => setFields({ ...fields, comment: e.target.value })}

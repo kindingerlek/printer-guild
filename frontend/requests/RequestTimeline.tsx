@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar';
 import { DateTime } from '../components/DateTime';
 import { PhotoGrid } from '../components/Photos';
 import type { RequestItem } from '../types';
+import { Markdown } from '../richtext/Markdown';
 
 export interface TimelineEvent {
   kind: string;
@@ -83,7 +84,7 @@ function Decision({ event }: { event: TimelineEvent }) {
       {event.kind !== 'cancelled' && (
         <div className="request-verdict-why">
           <span>{i18n.t('Reason')}</span>
-          <p>{event.note || i18n.t('No reason given')}</p>
+          {event.note ? <Markdown text={event.note} /> : <p>{i18n.t('No reason given')}</p>}
           <PhotoGrid photos={event.photos} />
         </div>
       )}
@@ -118,7 +119,7 @@ export function TimelineList({ events }: { events: TimelineEvent[] }) {
                   · <DateTime value={sent.at} focusable />
                   {sent.file && ` · ${sent.file}`}
                 </p>
-                {sent.note && <p className="request-sent-note">{sent.note}</p>}
+                {sent.note && <Markdown text={sent.note} />}
                 <PhotoGrid photos={sent.photos} />
               </>
             )}

@@ -23,6 +23,9 @@ as they are.
   comment. Up to 10 photos each, made smaller and without their location before they are
   sent. You can change or delete a comment for 2 hours; admins can always delete those
   they see.
+- **Formatted text in comments and notes.** Bold, lists, links and more, written as they will
+  look, in comments, reviews, request and maintenance notes, and a spool's notes. It is saved
+  as markdown, in Spoolman too.
 - **Photos in request reviews**, when rejecting, approving or sending a new version.
 - **Prints with a filament**, in its details, with a search by file, person or outcome.
 - **Where it was bought**, on each spool: a link or an address, kept in Spoolman in a

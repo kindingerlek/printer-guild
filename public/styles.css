@@ -3110,3 +3110,45 @@ dialog[tabindex="-1"]:focus { outline: none; }
 .filament-prints a { color: var(--accent); overflow-wrap: anywhere; }
 .filament-prints small { display: block; color: var(--muted); font-size: 12px; }
 .filament-prints .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Formatted text, and the editor that writes it.
+   Doubled, so a list or card that holds it keeps its own layout to itself. */
+.markdown { min-width: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: normal; }
+.markdown.markdown :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6, hr) { margin: 0 0 var(--space-inline); }
+.markdown.markdown :is(ul, ol) { padding-left: 1.6em; }
+.markdown.markdown li { display: list-item; margin: 0; padding: 0; border: 0; }
+.markdown.markdown strong { color: inherit; white-space: inherit; }
+.markdown.markdown ul { list-style: disc; }
+.markdown.markdown li > :is(p, ul, ol) { margin-bottom: 2px; }
+.markdown.markdown > :last-child, .markdown.markdown > .ProseMirror > :last-child { margin-bottom: 0; }
+.markdown.markdown :is(h1, h2, h3, h4, h5, h6) { color: inherit; font-size: 1.05em; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.markdown.markdown a { color: var(--accent); text-decoration: underline; }
+.markdown.markdown p { color: inherit; font-size: inherit; white-space: inherit; line-height: inherit; }
+.markdown.markdown blockquote { padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.markdown.markdown code { padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 10%, transparent); font-size: .92em; }
+.markdown.markdown pre { padding: 8px 10px; border-radius: var(--r); background: color-mix(in srgb, var(--text) 10%, transparent); white-space: pre-wrap; }
+.markdown.markdown pre code { padding: 0; background: none; }
+.markdown.markdown hr { border: 0; border-top: 1px solid var(--border); }
+.rich-text { position: relative; min-width: 0; width: 100%; }
+.rich-text[data-ready] { box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.rich-text[data-ready]:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 0; }
+.rich-text:has([aria-invalid="true"]) { border-color: var(--danger); }
+.rich-text[data-disabled] { opacity: .6; }
+.rich-tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-bottom: 1px solid var(--border); }
+.rich-tools .btn { margin: 0; border-color: transparent; }
+@media (pointer: coarse) { .rich-tools .btn { min-width: 44px; } }
+.rich-tools .btn[aria-pressed="true"] { background: var(--surface-2); color: var(--accent); }
+.rich-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-inline); padding: 6px; border-bottom: 1px solid var(--border); }
+.rich-link input { flex: 1; min-width: 140px; }
+.rich-link .btn { margin: 0; }
+.rich-link [role="alert"] { flex-basis: 100%; color: var(--danger); font-size: 12px; }
+.rich-area { position: relative; max-height: 50dvh; overflow-y: auto; color: var(--text); font-size: 14px; font-weight: 400; cursor: text; }
+.rich-area .ProseMirror { box-sizing: border-box; min-height: calc(var(--rows) * 1.5em + 18px); padding: 9px 11px; outline: none; white-space: pre-wrap; }
+.rich-area[data-placeholder]::before { content: attr(data-placeholder); position: absolute; padding: 9px 11px; color: var(--muted); pointer-events: none; }
+.rich-full { margin: 0; padding: 4px 11px 8px; color: var(--danger); font-size: 12px; }
+@media (max-width: 600px), (pointer: coarse) { .rich-area { font-size: 16px; } } /* or phones zoom in */
+.long-field { padding: 3px 5px; }
+.long-field > .btn { margin: var(--space-inline) 0 0; }
+.long-field[data-editing="true"] > :not(form) { display: none; }
+.long-field .filament-editor { position: static; }
+.long-field .filament-actions { position: static; justify-content: start; margin-top: var(--space-inline); padding: 0; border: 0; background: none; box-shadow: none; }

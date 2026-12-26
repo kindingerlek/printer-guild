@@ -1,6 +1,6 @@
 // The filament catalog and the rolls, with who paid for each.
 const { When } = require('@cucumber/cucumber');
-const { PRINTERS, story, ids, roll, personOf, name, money, centsOf, list, key, spoolman, get, post, date, dayOf, now, event } = require('../hub');
+const { PRINTERS, story, ids, roll, personOf, name, money, rich, centsOf, list, key, spoolman, get, post, date, dayOf, now, event } = require('../hub');
 
 const vendors = {};
 When('Admin adds these filaments to the catalog:', async (table) => {
@@ -27,7 +27,7 @@ When('these rolls are bought:', async (table) => {
       : `${name(who)} bought ${size} of ${filament} for ${money(price)}${shop ? ` at ${shop}` : ''}${by === who ? '' : `, and ${name(by)} registered it`}.`;
     await event(text, async () => {
       const { id } = await post(by, '/api/spoolman/spools', { filamentId: story.filaments[filament].id, initialWeight: 1000, remainingWeight: grams, price: price / 100,
-        location: row.location, lotNumber: row.lot, spoolWeight: 190, comment: row.comment || undefined, purchase: shop, buyerId: ids[who] });
+        location: row.location, lotNumber: row.lot, spoolWeight: 190, comment: rich(row.comment) || undefined, purchase: shop, buyerId: ids[who] });
       story.rolls.push({ id, filament, price, bought: await now() });
     });
     // Such as "Admin $12.50, Alice $12.49".

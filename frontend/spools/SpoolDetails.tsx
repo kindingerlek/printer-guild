@@ -14,6 +14,7 @@ import { DetailSections } from './DetailSections';
 import { SpoolDialog, spoolFields, type InventorySpool } from './SpoolDialog';
 import type { Report } from './SpoolsPage';
 import { SpoolReserves } from './SpoolReserves';
+import { Markdown } from '../richtext/Markdown';
 
 type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'> & Partial<Pick<Report, 'usage'>>;
 // The address to open, when what was typed is a link.
@@ -207,7 +208,7 @@ export function SpoolDetails({
     ['firstUsed', 'First used', 'date', spool.first_used],
     ['lastUsed', 'Last used', 'date', spool.last_used],
     ['purchase', 'Where it was bought', 'text', spool.purchase],
-    ['comment', 'Notes', 'text', spool.comment],
+    ['comment', 'Notes', 'textarea', spool.comment],
   ] as const;
   const general = (
     <>
@@ -241,6 +242,8 @@ export function SpoolDetails({
                   number(value)
                 ) : type === 'date' && value ? (
                   <DateTime value={value.slice(0, 10)} />
+                ) : type === 'textarea' && value ? (
+                  <Markdown text={value} />
                 ) : (
                   value
                 ),

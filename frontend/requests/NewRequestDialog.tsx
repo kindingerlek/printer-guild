@@ -9,6 +9,7 @@ import { FileDrop } from '../components/FileDrop';
 import { Modal } from '../components/Modal';
 import { RequestSubmitButton } from '../components/RequestSubmitButton';
 import type { RequestItem } from '../types';
+import { RichText } from '../richtext/RichText';
 
 export function NewRequestDialog({
   close,
@@ -68,7 +69,7 @@ export function NewRequestDialog({
             />
           </Field>
           <Field label={i18n.t('Notes')}>
-            <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <RichText rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </Field>
           {from && sameFile ? (
             <div className="request-same-file">

@@ -2543,5 +2543,16 @@
   "You don’t have permission to send photos": "Você não tem permissão para enviar fotos",
   "The comment stays with the file. If the file isn’t in your library yet, it’s saved there and uses your space.": "O comentário fica junto do arquivo. Se o arquivo ainda não estiver na sua biblioteca, ele é salvo nela e usa o seu espaço.",
   "General information": "Informações gerais",
-  "Consumption and shares": "Consumo e cotas"
+  "Consumption and shares": "Consumo e cotas",
+  "Formatting": "Formatação",
+  "Bold": "Negrito",
+  "Italic": "Itálico",
+  "Strikethrough": "Riscado",
+  "Bulleted list": "Lista com marcadores",
+  "Numbered list": "Lista numerada",
+  "Quote": "Citação",
+  "Code": "Código",
+  "Link": "Link",
+  "Link address": "Endereço do link",
+  "Apply": "Aplicar"
 }

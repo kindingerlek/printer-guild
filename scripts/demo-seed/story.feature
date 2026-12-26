@@ -56,7 +56,7 @@ Feature: The demo's story
     When these rolls are bought:
       | buyer | filament           | grams | price  | location      | lot      | comment                       | paid by                    | bought at                                    |
       | Admin | Snow White PLA     | 1000  | $24.99 | Kobra X       | A2610-11 |                               | Admin $12.50, Alice $12.49 | https://shop.example/aurora-snow-white       |
-      | Alice | Matte Pink PLA     | 260   | $27.99 | Kobra X       | A2609-32 | Almost empty: buy another one | Alice $7.28                | Filament Corner, 12 Mill Street              |
+      | Alice | Matte Pink PLA     | 260   | $27.99 | Kobra X       | A2609-32 | **Almost empty:** buy another one | Alice $7.28                | Filament Corner, 12 Mill Street              |
       | Ben   | Graphite Gray PLA+ | 1000  | $25.99 | Kobra X       | P7781    |                               | Ben $13.00, Admin $12.99   | https://shop.example/polyprint-graphite-gray |
       | Admin | Sunset Orange PLA  | 1000  | $21.99 | Adventurer 5M | P7802    |                               | Admin $21.99               |                                              |
     And Alice loads "Snow White PLA" into slot 1 of the Kobra X
@@ -88,7 +88,7 @@ Feature: The demo's story
     Given it is 12:00 on day 4
     When this maintenance is planned:
       | by    | task                       | printer       | repeats                           | first on day | notes                                               |
-      | Admin | Lubricate the linear rails | Adventurer 5M | every 30 days                     | 10           | Clean with isopropyl alcohol, then apply light oil. |
+      | Admin | Lubricate the linear rails | Adventurer 5M | every 30 days                     | 10           | 1. Clean with **isopropyl alcohol**\n2. Apply *light* oil |
       | Admin | Replace the 0.4 mm nozzle  | Adventurer 5M | every 40 printing hours           |              | Check for wear after PETG.                          |
       | Ben   | Check the belt tension     | Kobra X       | every 2 weeks                     | 14           |                                                     |
       | Ben   | Clean the filament path    | Kobra X       | every 60 days                     | 62           | Blow out the 4-color hub.                           |
@@ -122,7 +122,7 @@ Feature: The demo's story
     And the print finishes and Alice clears the plate
     And Alice notes it was printed for Alice: "A vase for the living room"
     And Admin closes its cost
-    And Alice comments on the file "Spiral vase_AD5M_PLA.gcode" with a photo: "Printed in vase mode. Holds water after a coat of clear varnish."
+    And Alice comments on the file "Spiral vase_AD5M_PLA.gcode" with a photo: "Printed in **vase mode**. Holds water after a coat of *clear varnish*."
     And Alice lets everyone who can open "Spiral vase_AD5M_PLA.gcode" comment on it
     Given it is 19:00 on day 8
     When Emma comments on the file "Spiral vase_AD5M_PLA.gcode": "Lovely! Would it fit a bigger bouquet?"
@@ -131,7 +131,7 @@ Feature: The demo's story
     When Admin records $43.80 paid by Admin for "Workshop electricity, first bill" under "Electricity", shared by all partners
 
     Given it is 17:00 on day 10
-    When Alice does "Lubricate the linear rails": "Cleaned and oiled the X and Y rails.", with these costs under "Preventive maintenance", shared by the printer’s owners:
+    When Alice does "Lubricate the linear rails": "Cleaned and oiled:\n\n- the X rails\n- the Y rails", with these costs under "Preventive maintenance", shared by the printer’s owners:
       | part                      | quantity | each  |
       | Light machine oil, 100 ml | 1        | $8.90 |
 
@@ -149,7 +149,7 @@ Feature: The demo's story
     Given it is 18:00 on day 11
     When Daniel comments on the filament "Snow White PLA" with a photo of it: "The keychains came out very clean. Does it yellow in the sun?"
     And Alice comments on the filament "Snow White PLA": "Mine has been by the window for a year and is still white."
-    And Admin comments on the filament "Snow White PLA": "210 °C is enough. Hotter than that and it gets shiny."
+    And Admin comments on the filament "Snow White PLA": "**210 °C** is enough. Hotter than that and it gets shiny."
 
     Given it is 16:00 on day 12
     When Alice does "Level the bed": "Front left corner was 0.1 mm low."
@@ -167,10 +167,10 @@ Feature: The demo's story
     And Ben turns off the heaters of the Adventurer 5M
     And Ben notes it was printed for Ben: "Spare gear for the drill press"
     And Admin closes its cost
-    And Ben comments on the filament "Black PETG" with a photo of it: "Strings at 240 °C. 235 °C and less fan work better."
+    And Ben comments on the filament "Black PETG" with a photo of it: "~~240 °C~~ strings. These work better:\n\n- **235 °C**\n- less fan"
     And Ben comments on the "Black PETG" roll: "Opened today. Keep it in the dry box."
     And 30 minutes go by
-    And Ben changes that comment to "Opened today. Keep it in the dry box, with the silica gel bag."
+    And Ben changes that comment to "Opened today. Keep it in the **dry box**, with the silica gel bag."
 
     Given it is 09:00 on day 14
     When Ben does "Check the belt tension": "The Y belt was slightly loose. Tightened it."
@@ -192,7 +192,7 @@ Feature: The demo's story
     And Admin closes its cost
     And Ben comments on the print of "Stepper motor mount": "This one held. Washing the plate with soap first made the difference."
     Given it is 17:00 on day 15
-    When Admin comments on the filament "Black PETG": "Agreed about the 235 °C. The bed needs all of its 75 °C, or corners lift."
+    When Admin comments on the filament "Black PETG": "> 235 °C\n\nAgreed. The bed needs all of its **75 °C**, or corners lift."
     And Alice comments on the filament "Black PETG": "Use the textured plate. It sticks too well to the smooth one."
     And Alice comments on the "Black PETG" roll: "Half of what I paid for is for the garden clips, so please leave me 300 g."
     And Ben comments on the "Black PETG" roll: "Sure. My next parts are small."
@@ -247,7 +247,7 @@ Feature: The demo's story
     And 20 minutes go by
     And Admin closes its cost
     And Alice comments on the filament "Matte Pink PLA" with a photo of it: "The matte finish hides the layer lines. Great for cake toppers."
-    And Alice comments on the "Matte Pink PLA" roll with a photo of it: "Only about 215 g left. Weigh it before a long print."
+    And Alice comments on the "Matte Pink PLA" roll with a photo of it: "Only about **215 g** left. Weigh it before a long print."
     Given it is 09:00 on day 24
     When Chloe comments on the filament "Matte Pink PLA": "Love this color! Is it strong enough for a phone stand?"
     And Ben comments on the filament "Matte Pink PLA": "Not really, matte PLA is brittle. Use Graphite Gray PLA+ for that."
@@ -261,13 +261,13 @@ Feature: The demo's story
       | file            | looks like | grams | time | printer | filament           |
       | trophy_v1.gcode | vase       | 240.5 | 13 h | Kobra X | Graphite Gray PLA+ |
     Given it is 15:00 on day 25
-    When Alice rejects "Trophy replica" with a photo: "It uses too much filament. Could you scale it down to 50%?"
+    When Alice rejects "Trophy replica" with a photo: "It uses **too much filament**. Could you:\n\n1. scale it down to *50%*\n2. send the new file here"
     Given it is 12:00 on day 26
-    When Daniel sends a new file for "Trophy replica" with a photo, saying "Scaled down to 50%":
+    When Daniel sends a new file for "Trophy replica" with a photo, saying "Scaled down to **50%**":
       | file            | looks like | grams | time       | printer | filament           |
       | trophy_v2.gcode | vase       | 58.7  | 3 h 20 min | Kobra X | Graphite Gray PLA+ |
     Given it is 14:00 on day 26
-    When Alice approves "Trophy replica" at 0.33 kWh and puts it in the queue, with a photo: "Much better!"
+    When Alice approves "Trophy replica" at 0.33 kWh and puts it in the queue, with a photo: "**Much better!**"
     And Alice starts printing "Trophy replica"
     And the print finishes and Alice clears the plate
     And 20 minutes go by
@@ -296,7 +296,7 @@ Feature: The demo's story
 
   Scenario: Keeping the printers healthy
     Given it is 09:00 on day 30
-    When Ben does "Replace the 0.4 mm nozzle": "Fitted a new brass nozzle and calibrated the Z offset.", with these costs under "Spare parts", shared by the printer’s owners:
+    When Ben does "Replace the 0.4 mm nozzle": "1. Fitted a new brass nozzle\n2. Calibrated the *Z offset*", with these costs under "Spare parts", shared by the printer’s owners:
       | part                 | quantity | each  |
       | Brass nozzle, 0.4 mm | 2        | $4.50 |
       | Other costs          |          | $3.00 |
@@ -323,7 +323,7 @@ Feature: The demo's story
     Given it is 09:00 on day 34
     When these rolls are bought:
       | buyer | filament           | grams | price  | location  | lot   | comment                         | paid by      | bought at                             |
-      | Admin | Signal Red TPU 95A | 730   | $34.99 | Dry box 1 | P5520 | Dry for 6 h at 50 °C before use | Admin $25.54 | https://flexparts.example/tpu-95a-red |
+      | Admin | Signal Red TPU 95A | 730   | $34.99 | Dry box 1 | P5520 | **Dry for 6 h** at 50 °C before use | Admin $25.54 | https://flexparts.example/tpu-95a-red |
     And Admin loads "Signal Red TPU 95A" into the Adventurer 5M
     And Chloe requests "Soft phone case", noting "Flexible, please.":
       | file                 | looks like | grams | time       | printer       | filament           |
@@ -334,7 +334,7 @@ Feature: The demo's story
     And the print finishes and Admin clears the plate
     And 20 minutes go by
     And Admin closes its cost
-    And Admin comments on the filament "Signal Red TPU 95A" with a photo of it: "Print it slowly, at 30 mm/s, and never through the 4-color hub."
+    And Admin comments on the filament "Signal Red TPU 95A" with a photo of it: "### How to print it\n\n- slowly, at **30 mm/s**\n- *never* through the 4-color hub\n\nMore in [the maker’s guide](https://flexparts.example/tpu-95a-guide)."
     And Admin comments on the "Signal Red TPU 95A" roll with a photo of it: "Dried for 6 h before this case. No bubbles."
     And Admin loads "Sunset Orange PLA" into the Adventurer 5M
     Given it is 18:00 on day 34
@@ -474,7 +474,7 @@ Feature: The demo's story
       | file               | looks like | grams | time       | printer | filament           |
       | bike_bracket.gcode | hex        | 24.6  | 1 h 20 min | Kobra X | Graphite Gray PLA+ |
     Given it is 11:00 on day 53
-    When Ben rejects "Bike light bracket" with a photo: "The clamp would snap along the layers. Turn it on its side and use 4 walls."
+    When Ben rejects "Bike light bracket" with a photo: "The clamp would **snap along the layers**. Please:\n\n- turn it on its side\n- use *4 walls*"
 
     Given it is 10:00 on day 54
     When Chloe requests "Phone stand":
@@ -500,7 +500,7 @@ Feature: The demo's story
     Given it is 14:00 on day 55
     When Ben skips this week’s "Check the belt tension": "The printer is busy, so this waits for the next date."
     Given it is 16:00 on day 55
-    When Chloe requests "Dragon miniature", noting "With tree supports, if possible.":
+    When Chloe requests "Dragon miniature", noting "With **tree supports**, if possible.":
       | file                   | looks like | grams | time       | printer | filament       |
       | dragon_miniature.gcode | cone       | 22.6  | 2 h 45 min | Kobra X | Matte Pink PLA |
     Given it is 17:00 on day 55

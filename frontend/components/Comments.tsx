@@ -10,6 +10,8 @@ import { DateTime } from './DateTime';
 import { Field } from './Field';
 import { PhotoGrid, PhotoPicker } from './Photos';
 import { RowMenu } from './RowMenu';
+import { RichText } from '../richtext/RichText';
+import { Markdown } from '../richtext/Markdown';
 
 export type CommentEntry = {
   id: string;
@@ -82,7 +84,7 @@ function CommentForm({
       }}
     >
       <Field label={i18n.t('Comment')} error={error}>
-        <textarea
+        <RichText
           name="comment"
           rows={3}
           maxLength={2000}
@@ -161,7 +163,7 @@ export function CommentList({
             />
           ) : (
             <>
-              {comment.text && <p>{comment.text}</p>}
+              {comment.text && <Markdown text={comment.text} />}
               <PhotoGrid photos={comment.photos} />
             </>
           )}

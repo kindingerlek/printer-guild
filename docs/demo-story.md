@@ -119,7 +119,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 
 ### Day 10
 
-82. `17:00` Alice did “Lubricate the linear rails” on the Adventurer 5M, spending $8.90, shared by the printer’s owners: “Cleaned and oiled the X and Y rails.”
+82. `17:00` Alice did “Lubricate the linear rails” on the Adventurer 5M, spending $8.90, shared by the printer’s owners: “Cleaned and oiled: the X rails, the Y rails.”
 
 ### Day 11
 
@@ -151,7 +151,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 100. `10:15` Ben turned off the heaters of the Adventurer 5M.
 101. `10:15` Ben noted that “12-tooth gear_AD5M_PETG.gcode” was printed for Ben: “Spare gear for the drill press”.
 102. `10:15` Admin closed the cost of “12-tooth gear_AD5M_PETG.gcode” and charged it to Ben.
-103. `10:15` Ben commented on the filament Black PETG with a photo: “Strings at 240 °C. 235 °C and less fan work better.”
+103. `10:15` Ben commented on the filament Black PETG with a photo: “240 °C strings. These work better: 235 °C, less fan.”
 104. `10:15` Ben commented on the Black PETG roll: “Opened today. Keep it in the dry box.”
 105. `10:45` Ben changed that comment to “Opened today. Keep it in the dry box, with the silica gel bag.”
 
@@ -173,7 +173,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 116. `12:50` “Stepper motor mount” finished after 3 h 50 min, using 66.9 g. Admin cleared the plate.
 117. `13:10` Admin closed the cost of “Stepper motor mount” and charged it to Ben, with $0.07 of energy owed to Admin.
 118. `13:10` Ben commented on the print of “Stepper motor mount”: “This one held. Washing the plate with soap first made the difference.”
-119. `17:00` Admin commented on the filament Black PETG: “Agreed about the 235 °C. The bed needs all of its 75 °C, or corners lift.”
+119. `17:00` Admin commented on the filament Black PETG: “235 °C Agreed. The bed needs all of its 75 °C, or corners lift.”
 120. `17:00` Alice commented on the filament Black PETG: “Use the textured plate. It sticks too well to the smooth one.”
 121. `17:00` Alice commented on the Black PETG roll: “Half of what I paid for is for the garden clips, so please leave me 300 g.”
 122. `17:00` Ben commented on the Black PETG roll: “Sure. My next parts are small.”
@@ -247,7 +247,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 ### Day 25
 
 158. `12:00` Daniel requested “Trophy replica”.
-159. `15:00` Alice rejected “Trophy replica”, with a photo: “It uses too much filament. Could you scale it down to 50%?”
+159. `15:00` Alice rejected “Trophy replica”, with a photo: “It uses too much filament. Could you: scale it down to 50%, send the new file here.”
 
 ### Day 26
 
@@ -279,7 +279,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 
 ### Day 30
 
-177. `09:00` Ben did “Replace the 0.4 mm nozzle” on the Adventurer 5M, spending $12.00, shared by the printer’s owners: “Fitted a new brass nozzle and calibrated the Z offset.”
+177. `09:00` Ben did “Replace the 0.4 mm nozzle” on the Adventurer 5M, spending $12.00, shared by the printer’s owners: “Fitted a new brass nozzle, Calibrated the Z offset.”
 
 ### Day 31
 
@@ -313,7 +313,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 194. `10:00` Admin started printing “Soft phone case” on the Adventurer 5M with Signal Red TPU 95A.
 195. `12:55` “Soft phone case” finished after 2 h 55 min, using 33.4 g. Admin cleared the plate.
 196. `13:15` Admin closed the cost of “Soft phone case” and charged it to Chloe, with $0.04 of energy owed to Admin.
-197. `13:15` Admin commented on the filament Signal Red TPU 95A with a photo: “Print it slowly, at 30 mm/s, and never through the 4-color hub.”
+197. `13:15` Admin commented on the filament Signal Red TPU 95A with a photo: “How to print it: slowly, at 30 mm/s, never through the 4-color hub. More in the maker’s guide.”
 198. `13:15` Admin commented on the Signal Red TPU 95A roll with a photo: “Dried for 6 h before this case. No bubbles.”
 199. `13:15` Admin loaded Sunset Orange PLA into the Adventurer 5M.
 200. `18:00` Chloe commented on the filament Signal Red TPU 95A: “The case fits perfectly and survived its first fall.”
@@ -441,7 +441,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 ### Day 53
 
 272. `09:00` Daniel requested “Bike light bracket”, noting: “For a 32 mm handlebar.”
-273. `11:00` Ben rejected “Bike light bracket”, with a photo: “The clamp would snap along the layers. Turn it on its side and use 4 walls.”
+273. `11:00` Ben rejected “Bike light bracket”, with a photo: “The clamp would snap along the layers. Please: turn it on its side, use 4 walls.”
 
 ### Day 54
 

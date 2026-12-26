@@ -6,6 +6,7 @@ import { Field, checkFields } from '../components/Field';
 import { Modal } from '../components/Modal';
 import type { RequestItem } from '../types';
 import type { LibraryItem } from './types';
+import { RichText } from '../richtext/RichText';
 
 // What to send for a request's file: a library file's current version, or an upload.
 export async function requestFile(file: File | null, libraryId: string) {
@@ -74,7 +75,7 @@ export function LibraryRequestDialog({
             />
           </Field>
           <Field label={i18n.t('Notes')} error={errors.notes}>
-            <textarea name="notes" rows={3} maxLength={4000} />
+            <RichText name="notes" rows={3} maxLength={4000} />
           </Field>
           {error && (
             <p className="err" role="alert">

@@ -6,6 +6,7 @@ import { Button } from './Button';
 import { DateTime } from './DateTime';
 import { PrintFacts, shortTime } from './PrintFacts';
 import { MenuItems, Popover } from './RowMenu';
+import { Markdown } from '../richtext/Markdown';
 
 // The parts a request in review and a print in the queue share, so both read the same:
 // a line with the title, who asked and the actions; the picture and what it
@@ -154,13 +155,13 @@ export function CardText({
         )}
       </div>
       {notes && (
-        <p className="card-comment">
+        <div className="card-comment">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 5h14v11H11l-5 4v-4H5z" />
           </svg>
           <span className="visually-hidden">{i18n.t('Comment')}: </span>
-          <span className="card-comment-text">{notes}</span>
-        </p>
+          <Markdown className="card-comment-text" text={notes} />
+        </div>
       )}
       {children}
     </div>

@@ -24,6 +24,8 @@ import { ApprovalDialog } from '../requests/ApprovalDialog';
 import { NewRequestDialog } from '../requests/NewRequestDialog';
 import { RequestTimeline } from '../requests/RequestTimeline';
 import { RequestForecast, isPrintReady } from '../requests/RequestForecast';
+import { RichText } from '../richtext/RichText';
+import { plainText } from '../../lib/markdown';
 
 export const stageLabels = {
   pending: 'In review',
@@ -479,8 +481,8 @@ export function RequestCard({
               <p key={version.version}>
                 {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
                 {i18n.t(version.decision ? stageLabels[version.decision] : 'No decision')}
-                {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`}{' '}
-                · SHA-256 {version.fileSha256}
+                {version.decisionReason && ` · ${plainText(version.decisionReason)}`}{' '}
+                {version.message && ` · ${plainText(version.message)}`} · SHA-256 {version.fileSha256}
               </p>
             ))}
           </details>
@@ -504,7 +506,7 @@ export function RequestCard({
             >
               <div className="request-reason-highlight">
                 <Field label={i18n.t('Reason for rejection')} error={reasonError}>
-                  <textarea
+                  <RichText
                     ref={reasonInput}
                     name="reason"
                     rows={3}
@@ -564,7 +566,7 @@ export function RequestCard({
                 }}
               />
               <Field label={i18n.t('Revision message')} error={messageError}>
-                <textarea
+                <RichText
                   name="message"
                   required
                   maxLength={1000}
