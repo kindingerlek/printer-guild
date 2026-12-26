@@ -30,6 +30,7 @@
     "predemo": "npm run build:frontend",
     "start": "node server.js",
     "demo": "node server.js --config config.demo.json",
+    "seed": "scripts/demo-seed/reset.sh",
     "test": "node --test --test-timeout=60000 \"test/*.test.js\""
   },
   "engines": {
@@ -52,7 +53,7 @@
     "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
+    "@cucumber/cucumber": "^13.3.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",

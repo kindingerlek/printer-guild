@@ -36,7 +36,7 @@ the default is `1`, so automated tests remain deterministic:
 
 ```bash
 npm ci
-scripts/demo-seed/reset.sh --yes --project printer-guild
+npm run seed -- --yes --project printer-guild
 ```
 
 This **deletes everything** in that demo, including its Spoolman, and tells the
@@ -45,7 +45,7 @@ Worktrees that share its Spoolman lose that data too. For a separate demo, use a
 new name and free ports:
 
 ```bash
-HUB_DEMO_PORT=3004 SPOOLMAN_DEMO_PORT=7913 scripts/demo-seed/reset.sh --yes --project my-demo
+HUB_DEMO_PORT=3004 SPOOLMAN_DEMO_PORT=7913 npm run seed -- --yes --project my-demo
 ```
 
 Every run gives the same people, events, values and times of day; only the dates
@@ -65,10 +65,15 @@ demo](demo-story.md) lists each event in order.
 
 These passwords are public, so keep the demo on your own machine or network.
 
-The story is `scripts/demo-seed/story.spec.js`. Playwright runs it through the
-hub's API, without a browser, and writes `demo-story.md` from it. The seed prints
-a fingerprint of the data: two runs on the same day must give the same one. Across
-days it can differ, as monthly installments fall 28 to 31 days apart.
+The story is `scripts/demo-seed/story.feature`, written in
+[Gherkin](https://cucumber.io/docs/gherkin/reference/): each scenario is a chapter
+that carries on from the one before. To change what happens, edit it there. A
+sentence the story doesn't know yet needs a step in `scripts/demo-seed/steps/`.
+Cucumber runs it through the hub's API, without a browser, and writes
+`demo-story.md` from it. The seed checks that every step exists before it deletes
+anything, and prints a fingerprint of the data: two runs on the same day must give
+the same one. Across days it can differ, as monthly installments fall 28 to 31 days
+apart.
 Only one thing is written straight to a database, as no API can: when Spoolman
 registered each roll.
 
