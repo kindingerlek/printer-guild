@@ -27,7 +27,7 @@
   <a href="#documentation">Docs</a>
 </p>
 
-![Printer Guild dashboard with one printer printing and one preparing to print](docs/screenshots/dashboard.png)
+![Printer Guild dashboard with one printer printing and one ready to print](docs/screenshots/dashboard.png)
 
 Printer Guild connects straight to your **Klipper**, **OctoPrint**, **Prusa**,
 **FlashForge** and **Anycubic** printers over your own network. A family, a club or
@@ -205,14 +205,14 @@ FFmpeg for timelapses. Slicing needs OrcaSlicer as well. See the
 
 | | |
 | --- | --- |
-| ![Control panel](docs/screenshots/control.png) | ![Slice dialog](docs/screenshots/slice.png) |
-| **Control panel:** camera, motion, temperatures, fans, filament | **Slicing:** OrcaSlicer profiles, copies, infill, supports |
-| ![Library](docs/screenshots/library.png) | ![3D preview](docs/screenshots/preview.png) |
-| **Library:** print files with the printer they were sliced for | **3D preview** with dimensions |
-| ![Job log](docs/screenshots/jobs.png) | ![Totals](docs/screenshots/totals.png) |
-| **Job log:** every print, outcome, items and filament | **By item:** totals per model, and which printers made them |
-| ![Settings](docs/screenshots/settings.png) | ![Add a printer](docs/screenshots/add-printer.png) |
-| **Settings:** your printers at a glance | **Add a printer** with a connection test |
+| ![Request review](docs/screenshots/requests.png) | ![Print queue](docs/screenshots/queue.png) |
+| **Requests:** what people asked for, with time, material and filament | **Print queue:** what was approved, in order |
+| ![Statement](docs/screenshots/statement.png) | ![Spools](docs/screenshots/spools.png) |
+| **Statement:** who owes whom, and why | **Spools:** what's left on each roll, with Spoolman |
+| ![Control panel](docs/screenshots/control.png) | ![Library](docs/screenshots/library.png) |
+| **Control panel:** camera, motion, temperatures, fans, filament | **Library:** folders, sharing, sending to printers |
+| ![Job log](docs/screenshots/jobs.png) | ![Request review in the light theme](docs/screenshots/light.png) |
+| **Job log:** every print, outcome, items and filament | **Light or dark,** following your device |
 
 <p align="center"><img src="docs/screenshots/mobile.png" alt="Printer Guild on a phone" width="280"><br><em>Works on your phone too.</em></p>
 
