@@ -1,11 +1,13 @@
 # Builds both images from this repository. To run published images instead
 # (no build), use deploy/docker-compose.yml.
+# Coming from Printer Hub? Set HUB_VOLUME to its volume's name to keep your data:
+# docs/installation.md#moving-from-printer-hub
 services:
-  printer-hub:
+  printer-guild:
     build: .
-    image: printer-hub:local
+    image: printer-guild:local
     pull_policy: build # rebuild from the checked-out commit on every deploy
-    container_name: printer-hub
+    container_name: printer-guild
     restart: unless-stopped
     ports:
       - "${HUB_PORT:-3000}:3000"
@@ -26,6 +28,7 @@ services:
       HA_MQTT_TOPIC: ${HA_MQTT_TOPIC:-printer-hub}
       HA_MQTT_CONTROLS: ${HA_MQTT_CONTROLS:-false}
       HA_HUB_URL: ${HA_HUB_URL:-}
+      HA_CAMERA_TOKEN: ${HA_CAMERA_TOKEN:-}
       # Printers are set up in the hub (Settings → Printers). These are only read
       # once, to import printers from installs before v0.11; leave them unset.
       AD5M_HOST: ${AD5M_HOST:-}
@@ -33,7 +36,7 @@ services:
       AD5M_CHECK_CODE: ${AD5M_CHECK_CODE:-}
       KOBRAX_HOST: ${KOBRAX_HOST:-}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
 
   # OrcaSlicer CLI behind a small HTTP API. Shares /data with the hub so model
   # and G-code files are passed by path. Not exposed outside the stack.
@@ -42,14 +45,14 @@ services:
       context: ./slicer
       args:
         ORCA_VERSION: ${ORCA_VERSION:-2.4.2}
-    image: printer-hub-slicer:local
+    image: printer-guild-slicer:local
     pull_policy: build
-    container_name: printer-hub-slicer
+    container_name: printer-guild-slicer
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
 
   # PancakeSlicer, a slicer that runs in the browser (x86-64 and ARM). Optional:
   #   docker compose --profile pancake up -d
@@ -57,7 +60,7 @@ services:
   # hub, and http://<this machine>:6868 for browsers. Use it on your own network only.
   pancakeslicer:
     image: zimengxiong/pancakeslicer:${PANCAKE_VERSION:-0.6.0}
-    container_name: printer-hub-pancake
+    container_name: printer-guild-pancake
     profiles: [pancake]
     restart: unless-stopped
     mem_limit: ${PANCAKE_MEMORY:-8g}
@@ -75,5 +78,6 @@ services:
       - pancakeslicer-data:/data
 
 volumes:
-  printer-hub-data:
+  printer-guild-data:
+    name: ${HUB_VOLUME:-printer-guild-data}
   pancakeslicer-data:

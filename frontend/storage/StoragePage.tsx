@@ -172,7 +172,7 @@ export function StoragePage() {
           <ul className="disk-legend">
             <li>
               <span className="disk-key disk-hub" />
-              Printer Hub <strong>{bytes(storage.total)}</strong>
+              Printer Guild <strong>{bytes(storage.total)}</strong>
             </li>
             <li>
               <span className="disk-key disk-other" />

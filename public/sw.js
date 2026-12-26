@@ -2,7 +2,7 @@
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data.json(); } catch { /* shown without details */ }
-  event.waitUntil(self.registration.showNotification(data.title || 'Printer Hub', {
+  event.waitUntil(self.registration.showNotification(data.title || 'Printer Guild', {
     body: data.body || '', tag: `hub-${data.id || 'notice'}`, renotify: true, data: { link: data.link || '#printers', type: data.type },
   }));
 });

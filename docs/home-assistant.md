@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Printer Hub can put each printer into [Home Assistant](https://www.home-assistant.io/)
+Printer Guild can put each printer into [Home Assistant](https://www.home-assistant.io/)
 as a device, through an MQTT broker and Home Assistant's
 [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery).
 The entities appear by themselves; there's no YAML to write. It's off until you
@@ -19,7 +19,7 @@ One device per printer, named as in the hub, with:
 | Entity | Type | Notes |
 | --- | --- | --- |
 | Online | binary sensor (connectivity) | Whether the hub can reach the printer |
-| Status | sensor | `idle`, `preparing`, `heating`, `printing`, `pausing`, `paused`, `cancelling`, `completed`, `busy`, `error` or `offline`. Its attributes carry everything else, including `error` and `snapshot_url` |
+| Status | sensor | `idle`, `preparing`, `heating`, `printing`, `pausing`, `paused`, `cancelling`, `completed`, `busy`, `error` or `offline`. Its attributes carry everything else, including `error`, and `stream_url` and `snapshot_url` for [cameras](#cameras) |
 | Progress | sensor, % | Empty when nothing is printing |
 | Current file | sensor | |
 | Time remaining | sensor, duration | When the printer reports it |
@@ -37,7 +37,7 @@ unavailable. While a printer is off, its Online sensor is off, Status says
 You need an MQTT broker that Home Assistant uses. On Home Assistant OS that's
 usually the **Mosquitto broker** add-on with the **MQTT** integration set up.
 
-1. In Home Assistant, create a user for the hub, for example `printer-hub`
+1. In Home Assistant, create a user for the hub, for example `printer-guild`
    (**Settings → People → Users**, with **Advanced mode** on in your profile).
    The Mosquitto add-on lets any Home Assistant user sign in to the broker.
 2. In the hub, open **Settings → Home Assistant**, enter the broker's address and
@@ -55,31 +55,32 @@ usually the **Mosquitto broker** add-on with the **MQTT** integration set up.
    from the old place if the hub is connected to it.
 
    **Or with environment variables.** They win over the page, which then only
-   shows them. Set these on the `printer-hub` container, then recreate it
+   shows them. Set these on the `printer-guild` container, then recreate it
    (`docker compose up -d`):
 
    | Variable | Example | |
    | --- | --- | --- |
    | `HA_MQTT_URL` | `mqtt://192.168.1.20:1883` | The broker. Turns the feature on. `mqtts://` for TLS |
-   | `HA_MQTT_USERNAME` | `printer-hub` | |
+   | `HA_MQTT_USERNAME` | `printer-guild` | |
    | `HA_MQTT_PASSWORD` | | That user's password |
    | `HA_DISCOVERY_PREFIX` | `homeassistant` | Default. Change only if you changed it in the MQTT integration |
    | `HA_MQTT_TOPIC` | `printer-hub` | Default. Where the hub publishes its own topics. Give each hub its own if you run more than one |
    | `HA_HUB_URL` | `http://192.168.1.30:3000` | Optional. Adds a **Visit** link to each device that opens the hub |
    | `HA_MQTT_CONTROLS` | `false` | Default. `true` adds Pause, Resume and Cancel buttons |
+   | `HA_CAMERA_TOKEN` | | Optional. Turns on camera links, see [Cameras](#cameras) |
 
    Both compose files pass these through from a `.env` file next to them, so
    you can add them there:
 
    ```bash
    HA_MQTT_URL=mqtt://192.168.1.20:1883
-   HA_MQTT_USERNAME=printer-hub
+   HA_MQTT_USERNAME=printer-guild
    HA_MQTT_PASSWORD=the-password
    ```
 
    Keep the `.env` file out of git. With Portainer or another stack manager, set
    them as stack environment variables instead.
-3. Check the hub's log: `docker compose logs printer-hub | grep "Home Assistant"`.
+3. Check the hub's log: `docker compose logs printer-guild | grep "Home Assistant"`.
    It should say `connected to the MQTT broker`. The printers then show under
    **Settings → Devices & services → MQTT**.
 
@@ -175,7 +176,7 @@ rest_command:
 And an automation, which also reports when Home Assistant starts:
 
 ```yaml
-alias: Tell Printer Hub about the plug
+alias: Tell Printer Guild about the plug
 triggers:
   - trigger: state
     entity_id: switch.printer_plug
@@ -220,26 +221,62 @@ loses the permission. After an error the printer stays on, and if Home Assistant
 can't be reached the hub tries five times, a minute apart, then says so on the
 printer.
 
-## Camera
+## Cameras
 
-The hub's own camera pages need a hub sign-in, so Home Assistant can't use them.
-When a printer's camera is reachable without a password, the **Status** entity
-has a `snapshot_url` attribute with the printer's own still-picture address. Add
-it to Home Assistant with the
-[Generic Camera](https://www.home-assistant.io/integrations/generic/) integration
-(**Settings → Devices & services → Add integration → Generic Camera**), using
-that address as the still image URL. The Kobra X shows a picture only while its
-camera is on, for example while the hub's control panel is open.
+The hub's own camera pages need a hub sign-in, which Home Assistant can't do.
+A **camera token** gives Home Assistant two read-only addresses per printer
+instead: a live MJPEG stream and a still picture. The hub fetches the camera
+itself, as it does for the dashboard, so Home Assistant doesn't need to reach
+the printer. Cameras that send FLV or RTSP, such as the Kobra X's, are converted
+to MJPEG with the FFmpeg in the image (5 frames a second, one FFmpeg per printer
+however many people watch). The Kobra X's camera is switched on for you.
+
+1. Make a long random token, for example with `openssl rand -hex 24`. It needs
+   at least 16 letters, digits, `-`, `_`, `.` or `~`.
+2. Set it on the container as `HA_CAMERA_TOKEN`, and set `HA_HUB_URL` to the
+   hub's address as Home Assistant reaches it, such as `http://10.0.0.170:3311`.
+   Recreate the container.
+3. Each printer's **Status** entity now has `stream_url` and `snapshot_url`
+   attributes (**Status → ⚙ → Attributes** in Home Assistant):
+
+   ```text
+   http://10.0.0.170:3311/api/ha/camera/<printer id>/stream?token=<token>
+   http://10.0.0.170:3311/api/ha/camera/<printer id>/snapshot?token=<token>
+   ```
+
+4. Add one camera per printer with the
+   [MJPEG IP Camera](https://www.home-assistant.io/integrations/mjpeg/)
+   integration (**Settings → Devices & services → Add integration → MJPEG IP
+   Camera**): `stream_url` as the MJPEG URL, `snapshot_url` as the still image
+   URL, and no username or password. The
+   [Generic Camera](https://www.home-assistant.io/integrations/generic/)
+   integration works too, with `snapshot_url` as the still image URL and
+   `stream_url` as the stream source. Then put the camera on a dashboard with a
+   **Picture entity** or **Picture glance** card, with **Camera view** set to
+   **live**.
+
+The token opens these two addresses and nothing else: no other page, no
+controls, no account. Anyone who has it can watch the cameras, and it is
+visible to everyone who can read the broker or see the entity's attributes in
+Home Assistant, so treat it like a viewer password: keep the hub off the
+internet, and set a new token if it leaks. Wrong tokens get `401`, and the hub
+keeps the token out of its log. The picture isn't cropped the way the dashboard
+crops it.
+
+Without `HA_CAMERA_TOKEN`, `snapshot_url` is the printer's own still-picture
+address when it needs no password, and `stream_url` isn't sent.
 
 ## Topics
 
-For automations or other MQTT tools. `printer-hub` is `HA_MQTT_TOPIC`:
+For automations or other MQTT tools. `printer-hub` is `HA_MQTT_TOPIC`. It keeps the name
+from Printer Hub, and so do the `printer_hub_` IDs, so existing devices and automations go on
+working:
 
 | Topic | Payload |
 | --- | --- |
 | `printer-hub/status` | `online` or `offline` (retained). `offline` is also the hub's last will, so it's set when the hub drops off |
 | `printer-hub/<id>/available` | `online` or `offline` (retained): whether the printer answers |
-| `printer-hub/<id>/state` | JSON (retained): `online`, `status`, `error`, `progress`, `file`, `remaining`, `elapsed`, `layer`, `total_layers`, `nozzle`, `nozzle_target`, `bed`, `bed_target`, `chamber`, `model`, `firmware`, `snapshot_url`. Unknown values are `null`; times are in seconds |
+| `printer-hub/<id>/state` | JSON (retained): `online`, `status`, `error`, `progress`, `file`, `remaining`, `elapsed`, `layer`, `total_layers`, `nozzle`, `nozzle_target`, `bed`, `bed_target`, `chamber`, `model`, `firmware`, `stream_url`, `snapshot_url`. Unknown values are `null`; times are in seconds |
 | `printer-hub/<id>/command` | `PAUSE`, `RESUME` or `CANCEL`, only with controls on |
 | `homeassistant/<component>/printer_hub_<id>/<entity>/config` | Discovery (retained) |
 

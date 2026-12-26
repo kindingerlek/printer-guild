@@ -1,5 +1,5 @@
 name: Printer report
-description: Tell us how Printer Hub works with your printer, good or bad.
+description: Tell us how Printer Guild works with your printer, good or bad.
 labels: [printer report]
 body:
   - type: markdown
@@ -39,4 +39,4 @@ body:
     id: notes
     attributes:
       label: What didn't work, or anything else
-      description: Error messages and log lines (`docker logs --tail 100 printer-hub`) help. Remove passwords and API keys.
+      description: Error messages and log lines (`docker logs --tail 100 printer-guild`) help. Remove passwords and API keys.

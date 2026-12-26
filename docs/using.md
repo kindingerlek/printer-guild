@@ -1,4 +1,4 @@
-# Using Printer Hub
+# Using Printer Guild
 
 [← Back to the README](../README.md)
 
@@ -6,9 +6,12 @@ A tour of each part of the app: [themes](#themes), the [control panel](#control-
 
 ## Themes
 
-Pick one under your name in the top right, on the **Account** page: Graphite,
-Paper, Blueprint, Terminal or Original, or **Match device** to follow your light or
-dark setting. It's saved in that browser, so each device can have its own.
+Pick one under your name in the top right, on the **Account** page. The default,
+**Match device**, follows your light or dark setting with the
+[Catppuccin](https://catppuccin.com) colors: Latte when it's light, Mocha when
+it's dark. You can also keep one of the two, or pick Pancake (the
+colors of PancakeSlicer), Graphite, Paper, Blueprint,
+Terminal or Original. It's saved in that browser, so each device can have its own.
 
 ## Fullscreen camera
 
@@ -111,7 +114,7 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 ## Files: library, uploads and starting prints
 
 - **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
-  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-hub-data` volume in
+  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
   each file was sliced for, and suggests a matching printer. **Send** copies the
   file to a printer. **Print…** sends it if needed, then opens the print dialog.
@@ -336,10 +339,11 @@ OrcaSlicer that runs in the browser. Pick one under **Settings → Slicer connec
   import in the desktop app.
 
 **Access token.** If PancakeSlicer asks for a token, use one with the `admin` scope;
-changing presets needs it. **The hub hands this token to the browser of everyone who
-opens a model there.** They could then use PancakeSlicer without the hub, including its
-projects, presets and any printers added to it, and blocking them in the hub doesn't stop
-that until the token is changed. Only use this among people you trust.
+changing presets needs it. The hub keeps it and uses it only for slicing and presets.
+**Each person who opens a model there signs in on their own:** the first time,
+PancakeSlicer asks for a token, and after saving it they open the model again. Give the
+token only to people you trust with all of PancakeSlicer, including its projects and
+printers. Blocking someone in the hub doesn't take it away from them: change the token.
 
 This was made for PancakeSlicer 0.6.0. A later version may change how projects are
 stored, and opening models with it.

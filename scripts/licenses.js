@@ -23,4 +23,4 @@ const notices = [...packages].sort().map((dir) => {
   const text = files.map((file) => fs.readFileSync(path.join(root, dir, file), 'utf8').trim()).join('\n\n');
   return `${name} ${version} (${license})\n\n${text}\n`;
 });
-fs.writeFileSync(path.join(build, 'licenses.txt'), `Software included in Printer Hub's browser app.\n\n${notices.join(`\n${'-'.repeat(72)}\n\n`)}`);
+fs.writeFileSync(path.join(build, 'licenses.txt'), `Software included in Printer Guild's browser app.\n\n${notices.join(`\n${'-'.repeat(72)}\n\n`)}`);
