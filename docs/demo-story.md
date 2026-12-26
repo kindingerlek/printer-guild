@@ -1,8 +1,8 @@
 # The demo’s story
 
-<!-- Written by scripts/demo-seed/reset.sh from the story it runs. Change scripts/demo-seed/story.spec.js instead. -->
+<!-- Written by scripts/demo-seed/reset.sh from the story it runs. Change scripts/demo-seed/story.feature instead. -->
 
-What happens in the demo, in order. Each line is one step of `scripts/demo-seed/story.spec.js`, done through the hub’s API. Day 56 is the day the seed runs and times are in UTC.
+What happens in the demo, in order. Each line comes from a step of `scripts/demo-seed/story.feature`, done through the hub’s API. Day 56 is the day the seed runs and times are in UTC.
 
 Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe.morgan`, `daniel.reed` and `emma.stone`.
 

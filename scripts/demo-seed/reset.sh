@@ -2,9 +2,9 @@
 # Deletes everything in one demo (its hub and its Spoolman) and tells the same
 # story in it again: the same people, password, events and values every time.
 # Only touches the containers and volumes of the project named. Takes a few
-# minutes, and needs Docker and `npm ci`. No browser is used.
+# minutes, and needs Docker and `npm ci`.
 #
-#   scripts/demo-seed/reset.sh --yes --project NAME
+#   npm run seed -- --yes --project NAME
 #
 # NAME is the Compose project, as `docker compose ls` shows it, so another demo
 # is never deleted by mistake. A new name makes a new demo: pick its ports with
@@ -23,7 +23,11 @@ done
 [ -n "$yes" ] || { echo "This deletes all data of the demo \"$project\", including its Spoolman. Run it again with --yes."; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../.."
-[ -x node_modules/.bin/playwright ] || { echo "Playwright is missing. Run npm ci first."; exit 1; }
+[ -x node_modules/.bin/cucumber-js ] || { echo "Cucumber is missing. Run npm ci first."; exit 1; }
+# Every step of the story must have one definition before anything is deleted.
+# A dry run reports the others but still succeeds, so read what it says.
+steps=$(node_modules/.bin/cucumber-js --config scripts/demo-seed/cucumber.js --dry-run --format summary 2>&1) \
+  && ! echo "$steps" | grep -qE '^[0-9]+ steps .*(undefined|ambiguous|failed|pending)' || { echo "$steps"; exit 1; }
 demo() { docker compose -p "$project" -f compose.demo.yaml "$@"; }
 seeder="$project-seeder"
 work=$(mktemp -d)
@@ -49,7 +53,7 @@ spoolman=$(demo ps -q spoolman)
 HUB_URL="http://127.0.0.1:$(port "$seeder" 3000)" CONTROL_URL="http://127.0.0.1:$(port "$seeder" 3999)" \
   SPOOLMAN_SEED_URL="http://127.0.0.1:$(port "$spoolman" 8000)" SETUP_CODE="$code" \
   SPOOLMAN_DATES="$work/dates.json" SNAPSHOT_FILE="${SNAPSHOT_FILE:-$work/snapshot.json}" \
-  node_modules/.bin/playwright test --config scripts/demo-seed/playwright.config.js \
+  node_modules/.bin/cucumber-js --config scripts/demo-seed/cucumber.js \
   || { docker logs --tail 20 "$seeder"; exit 1; }
 
 # Spoolman's API can't set when something was registered, so its database is told.
