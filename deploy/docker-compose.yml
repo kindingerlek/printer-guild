@@ -1,37 +1,78 @@
-# Printer Hub from published images. Download this file, then:
+# Printer Guild from published images. Download this file, then:
 #   docker compose up -d
 # and open http://<this machine>:3000. The first-run setup code is in the log:
-#   docker logs printer-hub 2>&1 | grep "setup code" | tail -n 1
-# Moving from a stack that built from source? Set HUB_VOLUME to its volume's name
-# (see docker volume ls) to keep your data.
+#   docker logs printer-guild 2>&1 | grep "setup code" | tail -n 1
+# Moving from Printer Hub, or a stack that built from source? Set HUB_VOLUME to its
+# volume's name (see docker volume ls) to keep your data:
+# https://github.com/kindingerlek/printer-guild/blob/main/docs/installation.md#moving-from-printer-hub
 services:
-  printer-hub:
-    image: ghcr.io/shawman511/printer-hub:${HUB_VERSION:-latest}
-    container_name: printer-hub
+  printer-guild:
+    image: ghcr.io/kindingerlek/printer-guild:${HUB_VERSION:-latest}
+    container_name: printer-guild
     restart: unless-stopped
     labels:
-      dockhand.changelog.url: https://github.com/Shawman511/printer-hub/blob/main/CHANGELOG.md
+      dockhand.changelog.url: https://github.com/kindingerlek/printer-guild/blob/main/CHANGELOG.md
     ports:
       - "${HUB_PORT:-3000}:3000"
     environment:
-      SLICER_URL: http://slicer:8080
+      # Used until another slicer is chosen in Settings → Slicer connection.
+      SLICER_DEFAULT_URL: http://slicer:8080
+      # Set this only to fix the address; it can't be changed in the hub then.
+      SLICER_URL: ${SLICER_URL:-}
+      # Filament from Spoolman, by an address the container can reach (docs/installation.md#spoolman).
+      SPOOLMAN_URL: ${SPOOLMAN_URL:-}
+      SPOOLMAN_AUTO_RECORD: ${SPOOLMAN_AUTO_RECORD:-true}
       TZ: ${TZ:-UTC}
+      # Home Assistant over MQTT, set up in Settings → Home Assistant,
+      # or here, which takes priority (docs/home-assistant.md).
+      HA_MQTT_URL: ${HA_MQTT_URL:-}
+      HA_MQTT_USERNAME: ${HA_MQTT_USERNAME:-}
+      HA_MQTT_PASSWORD: ${HA_MQTT_PASSWORD:-}
+      HA_DISCOVERY_PREFIX: ${HA_DISCOVERY_PREFIX:-homeassistant}
+      HA_MQTT_TOPIC: ${HA_MQTT_TOPIC:-printer-hub}
+      HA_MQTT_CONTROLS: ${HA_MQTT_CONTROLS:-false}
+      HA_HUB_URL: ${HA_HUB_URL:-}
+      HA_CAMERA_TOKEN: ${HA_CAMERA_TOKEN:-}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
 
   # Slicing (OrcaSlicer). x86-64 only: on a Raspberry Pi or other ARM machine,
-  # delete this service and the SLICER_URL line above; everything else works.
+  # delete this service and the SLICER_DEFAULT_URL line above, or use PancakeSlicer below; everything else works.
   slicer:
-    image: ghcr.io/shawman511/printer-hub-slicer:${HUB_VERSION:-latest}
-    container_name: printer-hub-slicer
+    image: ghcr.io/kindingerlek/printer-guild-slicer:${HUB_VERSION:-latest}
+    container_name: printer-guild-slicer
     restart: unless-stopped
     labels:
-      dockhand.changelog.url: https://github.com/Shawman511/printer-hub/blob/main/CHANGELOG.md
+      dockhand.changelog.url: https://github.com/kindingerlek/printer-guild/blob/main/CHANGELOG.md
     environment:
       TZ: ${TZ:-UTC}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
+
+  # PancakeSlicer, a slicer that runs in the browser (x86-64 and ARM). Optional:
+  #   docker compose --profile pancake up -d
+  # Then pick it in Settings → Slicer connection: http://pancakeslicer:6868 for the
+  # hub, and http://<this machine>:6868 for browsers. Use it on your own network only.
+  pancakeslicer:
+    image: zimengxiong/pancakeslicer:${PANCAKE_VERSION:-0.6.0}
+    container_name: printer-guild-pancake
+    profiles: [pancake]
+    restart: unless-stopped
+    mem_limit: ${PANCAKE_MEMORY:-8g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${PANCAKE_PORT:-6868}:6868"
+    environment:
+      TZ: ${TZ:-UTC}
+      # Asks for this token when set. Without one, anyone on the network can use it.
+      ORCA_WEB_BEARER_TOKEN: ${PANCAKE_TOKEN:-}
+      # Names it can be opened by, besides IP addresses. The first is for the hub.
+      ORCA_WEB_ALLOWED_HOSTS: pancakeslicer,${PANCAKE_HOSTS:-localhost}
+    volumes:
+      - pancakeslicer-data:/data
 
 volumes:
-  printer-hub-data:
-    name: ${HUB_VOLUME:-printer-hub-data}
+  printer-guild-data:
+    name: ${HUB_VOLUME:-printer-guild-data}
+  pancakeslicer-data:

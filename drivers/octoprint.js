@@ -1,7 +1,7 @@
 // Any printer connected to OctoPrint (Creality Ender/CR, Prusa MK3, Anycubic
 // i3, Artillery and most other Marlin printers on a Raspberry Pi).
 // Docs: https://docs.octoprint.org/en/master/api/
-const { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
 const { postMultipart } = require('../lib/multipart');
 
 class OctoPrintDriver extends PrinterDriver {
@@ -20,7 +20,7 @@ class OctoPrintDriver extends PrinterDriver {
     this.base = baseUrl(cfg.host, 80);
     this.limits = { nozzle: Number(cfg.maxNozzle) || 280, bed: Number(cfg.maxBed) || 110, jog: 100 };
     this.state.capabilities = {
-      pause: true, resume: true, cancel: true, light: false, files: true,
+      pause: true, resume: true, cancel: true, light: false, files: true, folders: true,
       control: { jog: true, home: true, motorsOff: true, temps: ['nozzle', 'bed'], fans: ['part'], speed: null, limits: this.limits },
     };
   }
@@ -33,8 +33,8 @@ class OctoPrintDriver extends PrinterDriver {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (allow.includes(res.status)) return { status: res.status };
-    if (res.status === 403 || res.status === 401) throw new Error('OctoPrint refused the API key');
-    if (!res.ok) throw new Error(`OctoPrint ${path.split('?')[0]}: ${(await res.text()).slice(0, 120) || `HTTP ${res.status}`}`);
+    if (res.status === 403 || res.status === 401) throw refused('OctoPrint refused the API key');
+    if (!res.ok) throw refused(`OctoPrint ${path.split('?')[0]}: ${(await res.text()).slice(0, 120) || `HTTP ${res.status}`}`, res.status);
     return res.status === 204 ? {} : res.json().catch(() => ({}));
   }
 
@@ -54,7 +54,11 @@ class OctoPrintDriver extends PrinterDriver {
 
   async poll() {
     if (!this.version) this.version = await this.request('/api/version');
-    if (this.webcam === undefined) this.webcam = await this.findWebcam();
+    // None found: the lookup may have failed, or a camera may be added later.
+    if (!this.webcam && Date.now() >= (this.webcamCheckAt || 0)) {
+      this.webcamCheckAt = Date.now() + 60000;
+      this.webcam = await this.findWebcam();
+    }
     const printer = await this.request('/api/printer?exclude=sd', { allow: [409] });
     if (printer.status === 409) {
       // OctoPrint answers, but isn't connected to the printer's serial port.
@@ -121,7 +125,11 @@ class OctoPrintDriver extends PrinterDriver {
       }
     };
     walk(files);
-    return out.sort((a, b) => (b.date || 0) - (a.date || 0)).map(({ date, ...f }) => f);
+    return out.sort((a, b) => (b.date || 0) - (a.date || 0)).map(({ date, ...f }) => ({ ...f, modified: date ? date * 1000 : null }));
+  }
+
+  gcodeSource(file) {
+    return { url: `${this.base}/downloads/files/local/${file.split('/').map(encodeURIComponent).join('/')}`, headers: { 'X-Api-Key': this.cfg.apiKey || '' } };
   }
 
   async startPrint(file) {
@@ -129,9 +137,10 @@ class OctoPrintDriver extends PrinterDriver {
     await this.request(`/api/files/local/${path}`, { method: 'POST', body: { command: 'select', print: true } });
   }
 
-  async upload(name, data) {
+  async upload(name, data, folder = '') {
     if (!/\.(gcode|g|gco)$/i.test(name)) throw new Error('OctoPrint prints .gcode files');
     await postMultipart(`${this.base}/api/files/local`, {
+      fields: folder ? { path: folder } : {},
       file: { field: 'file', name, data },
       headers: { 'X-Api-Key': this.cfg.apiKey || '' },
     });

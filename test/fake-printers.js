@@ -10,6 +10,8 @@ const send = (res, status, body, headers = {}) => {
 };
 // The file name from a multipart body (enough for these fakes).
 const multipartName = (buf) => (/filename="([^"]+)"/.exec(buf.toString('latin1')) || [])[1];
+// With the folder the upload asked for, if any.
+const multipartPath = (buf) => [(/name="path"\r\n\r\n([^\r]+)/.exec(buf.toString('latin1')) || [])[1], multipartName(buf)].filter(Boolean).join('/');
 
 function listen(handler, port = 0) {
   const server = http.createServer((req, res) => handler(req, res).catch((e) => send(res, 500, { error: e.message })));
@@ -18,7 +20,7 @@ function listen(handler, port = 0) {
 
 // ---- Moonraker -----------------------------------------------------------------
 
-async function fakeMoonraker({ apiKey, port } = {}) {
+async function fakeMoonraker({ apiKey, port, startDuration = 900 } = {}) {
   const p = {
     state: 'standby', filename: '', progress: 0, duration: 0, light: 0,
     ext: { temperature: 24, target: 0 }, bed: { temperature: 23, target: 0 },
@@ -49,7 +51,7 @@ async function fakeMoonraker({ apiKey, port } = {}) {
         return ok(p.files);
       case '/server/files/timelapse/timelapse_cube_202610311200.mp4': res.writeHead(200, { 'Content-Type': 'video/mp4' }); return res.end('MP4!');
       case '/server/webcams/list': return ok({ webcams: [{ name: 'cam', enabled: true, stream_url: '/webcam/?action=stream', snapshot_url: '/webcam/?action=snapshot' }] });
-      case '/printer/print/start': Object.assign(p, { state: 'printing', filename: url.searchParams.get('filename'), progress: 0.25, duration: 900 }); return ok('ok');
+      case '/printer/print/start': Object.assign(p, { state: 'printing', filename: url.searchParams.get('filename'), progress: 0.25, duration: startDuration }); return ok('ok');
       case '/printer/print/pause': p.state = 'paused'; return ok('ok');
       case '/printer/print/resume': p.state = 'printing'; return ok('ok');
       case '/printer/print/cancel': p.state = 'cancelled'; return ok('ok');
@@ -61,7 +63,7 @@ async function fakeMoonraker({ apiKey, port } = {}) {
         return ok('ok');
       }
       case '/server/files/upload': {
-        const name = multipartName(await readBody(req));
+        const name = multipartPath(await readBody(req));
         p.files.push({ path: name, modified: 3, size: 10 });
         return send(res, 201, { result: { item: { path: name, root: 'gcodes' }, action: 'create_file' } });
       }
@@ -113,7 +115,7 @@ async function fakeOctoPrint({ apiKey = 'KEY', port } = {}) {
     if (url.pathname === '/api/timelapse') return send(res, 200, { files: [{ name: 'benchy_20261031.mp4', bytes: 5, date: '2026-10-31 12:00', url: '/downloads/timelapse/benchy_20261031.mp4' }] });
     if (url.pathname === '/downloads/timelapse/benchy_20261031.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4' }); return res.end('MP4!!'); }
     if (url.pathname === '/api/files/local' && req.method === 'POST') {
-      const name = multipartName(raw);
+      const name = multipartPath(raw);
       p.files.push({ type: 'machinecode', path: name, name, size: 1, date: 10 });
       return send(res, 201, { done: true, files: { local: { name, origin: 'local' } } });
     }

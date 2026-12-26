@@ -1,8 +1,8 @@
 {
-  "name": "printer-hub",
-  "version": "0.23.0",
-  "released": "2026-12-10",
-  "description": "Self-hosted dashboard, control panel, slicer and job log for FlashForge Adventurer 5M and Anycubic Kobra X printers",
+  "name": "printer-guild",
+  "version": "0.30.0",
+  "released": "2026-12-26",
+  "description": "Self-hosted 3D printing for groups that share printers, filament and costs",
   "keywords": [
     "3d-printing",
     "flashforge",
@@ -16,21 +16,55 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Shawman511/printer-hub.git"
+    "url": "https://github.com/kindingerlek/printer-guild.git"
   },
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
+    "format": "prettier --write frontend",
+    "format:check": "prettier --check frontend",
+    "format:all": "prettier --write .",
+    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js --metafile=public/build/fork.meta.json && esbuild frontend/gcode/worker.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/gcode-worker.js --metafile=public/build/gcode-worker.meta.json && esbuild frontend/richtext/editor.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/editor.js --metafile=public/build/editor.meta.json && node scripts/licenses.js",
+    "typecheck": "tsc --noEmit",
+    "prestart": "npm run build:frontend",
+    "predemo": "npm run build:frontend",
     "start": "node server.js",
     "demo": "node server.js --config config.demo.json",
-    "test": "node --test --test-timeout=60000 \"test/*.test.js\""
+    "seed": "scripts/demo-seed/reset.sh",
+    "test": "node --test --test-timeout=120000 \"test/*.test.js\""
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
   "dependencies": {
+    "@chestnutlabs/gcode-model-renderer": "0.25.0",
+    "@chestnutlabs/gcode-parser": "0.25.0",
+    "@chestnutlabs/gcode-preview-react": "0.25.0",
+    "@chestnutlabs/gcode-renderer-three": "0.25.0",
+    "@chestnutlabs/toolpath-core": "0.25.0",
+    "i18next": "^27.2.11",
+    "markdown-it": "^15.2.1",
     "mpegts.js": "1.8.2",
     "mqtt": "5.10.1",
-    "three": "0.169.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
+    "rrule": "^2.8.1",
+    "three": "^0.178.0",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@types/markdown-it": "^14.2.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "prettier": "3.10.2",
+    "prosemirror-markdown": "^1.14.3",
+    "typescript": "^7.0.2"
   }
 }

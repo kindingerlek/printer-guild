@@ -5,17 +5,77 @@
 ## Run it locally
 
 ```bash
-git clone https://github.com/Shawman511/printer-hub.git
-cd printer-hub
+git clone https://github.com/kindingerlek/printer-guild.git
+cd printer-guild
 npm install
 npm run demo                  # two simulated printers, no hardware
 node test/fake-printers.js    # fake Klipper, OctoPrint and PrusaLink printers to add in Settings
 npm test                      # driver and API tests
 ```
 
+To try the power button, `node test/fake-home-assistant.js ad5m kobrax` runs a
+pretend Home Assistant (port 8123) and MQTT broker (port 1883) with a smart plug
+for each printer. Its shared webhook `/api/webhook/test` also accepts the Hub’s
+`printer` and `action` fields, so one webhook can control each simulated plug.
+Set `SUCCESS_RATE` between `0` and `1` to simulate webhook failures (HTTP 503);
+the default is `1`, so automated tests remain deterministic:
+
+1. In **Settings → Home Assistant**, connect to `mqtt://127.0.0.1:1883`.
+2. Under **Power and automations**, use the webhook
+   `http://127.0.0.1:8123/api/webhook/ad5m-power` or the topic `plugs/ad5m/set`,
+   and `plugs/ad5m/state` as the power state.
+3. For the simulator to go offline with its plug, add
+   `"plugUrl": "http://127.0.0.1:8123/plugs/ad5m"` to it in `data/printers.json`
+   and restart the hub.
+
 `npm start` runs with your own `config.json` (created from
 `config.example.json`). Slicing needs the `slicer` container:
 `docker compose up -d --build` builds and runs both from source.
+
+### Fill the Docker demo with sample data
+
+```bash
+npm ci
+npm run seed -- --yes --project printer-guild
+```
+
+This **deletes everything** in that demo, including its Spoolman, and tells the
+same story in it again. `--project` is the demo's name in `docker compose ls`.
+Worktrees that share its Spoolman lose that data too. For a separate demo, use a
+new name and free ports:
+
+```bash
+HUB_DEMO_PORT=3004 SPOOLMAN_DEMO_PORT=7913 npm run seed -- --yes --project my-demo
+```
+
+Every run gives the same people, events, values and times of day; only the dates
+move, so that the story ends the day before it runs. [What happens in the
+demo](demo-story.md) lists each event in order.
+
+#### Demo accounts
+
+| Username | Name | Role | Shares costs | Password |
+| --- | --- | --- | --- | --- |
+| `admin` | Workshop Admin | Admin | Yes | `123456` |
+| `alice.carter` | Alice Carter | Operator | Yes | `123456` |
+| `ben.walker` | Ben Walker | Operator | Yes | `123456` |
+| `chloe.morgan` | Chloe Morgan | Member | Yes | `123456` |
+| `daniel.reed` | Daniel Reed | Member, Kobra X only | No | `123456` |
+| `emma.stone` | Emma Stone | Viewer | No | `123456` |
+
+These passwords are public, so keep the demo on your own machine or network.
+
+The story is `scripts/demo-seed/story.feature`, written in
+[Gherkin](https://cucumber.io/docs/gherkin/reference/): each scenario is a chapter
+that carries on from the one before. To change what happens, edit it there. A
+sentence the story doesn't know yet needs a step in `scripts/demo-seed/steps/`.
+Cucumber runs it through the hub's API, without a browser, and writes
+`demo-story.md` from it. The seed checks that every step exists before it deletes
+anything, and prints a fingerprint of the data: two runs on the same day must give
+the same one. Across days it can differ, as monthly installments fall 28 to 31 days
+apart.
+Only one thing is written straight to a database, as no API can: when Spoolman
+registered each roll.
 
 ## How it works
 
@@ -52,6 +112,6 @@ API (needs a session cookie from `POST /api/auth/login`): `GET /api/printers`, `
 2. Push a tag such as `v0.11.0`.
 
 The [release](../.github/workflows/release.yml) workflow runs the tests,
-publishes `ghcr.io/shawman511/printer-hub` (amd64 + arm64) and
-`printer-hub-slicer` (amd64), then runs `install.sh` on a clean machine
+publishes `ghcr.io/kindingerlek/printer-guild` (amd64 + arm64) and
+`printer-guild-slicer` (amd64), then runs `install.sh` on a clean machine
 against the new images.

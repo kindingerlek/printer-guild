@@ -84,55 +84,77 @@ function project(x, y, z) {
   return [rx, z * ce + ry * se, ry * ce - z * se]; // screen x, screen up, depth (larger = farther)
 }
 
-// RGBA image of the toolpath fitted into w x h, transparent background.
-function render(tp, w, h) {
-  if (!tp.n) return null;
-  const ss = Math.max(1, Math.min(4, Math.ceil(480 / Math.max(w, h)))); // supersampling
-  const W = w * ss, H = h * ss;
-  const pts = new Float32Array(tp.n * 6);
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (let i = 0; i < tp.n; i++) {
-    const s = tp.segs.subarray(i * 8, i * 8 + 6);
-    const a = project(s[0], s[1], s[2]), b = project(s[3], s[4], s[5]);
-    pts.set([a[0], a[1], a[2], b[0], b[1], b[2]], i * 6);
-    for (const p of [a, b]) {
-      if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
-      if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
-    }
+const PALETTE = [[242, 117, 78]];
+const VIEW = norm([Math.sin(AZIMUTH) * -1, -Math.cos(AZIMUTH), 0]); // toward the camera, horizontal
+
+// The part of the projection a set of points covers, to fit a picture to.
+class Bounds {
+  constructor() { this.minX = this.minY = Infinity; this.maxX = this.maxY = -Infinity; }
+  add(x, y, z) {
+    const p = project(x, y, z);
+    if (p[0] < this.minX) this.minX = p[0]; if (p[0] > this.maxX) this.maxX = p[0];
+    if (p[1] < this.minY) this.minY = p[1]; if (p[1] > this.maxY) this.maxY = p[1];
   }
-  const scale = Math.min((W * 0.9) / Math.max(maxX - minX, 1e-3), (H * 0.9) / Math.max(maxY - minY, 1e-3));
-  const ox = W / 2 - ((minX + maxX) / 2) * scale, oy = H / 2 + ((minY + maxY) / 2) * scale;
-  const r = Math.max(0.6, 0.25 * scale); // ~half an extrusion width, in pixels
-  const ri = Math.ceil(r);
+}
 
-  const zbuf = new Float32Array(W * H).fill(Infinity);
-  const rgb = new Uint8Array(W * H * 3);
-  const cov = new Uint8Array(W * H);
-  const palette = (tp.colors.length ? tp.colors : [[242, 117, 78]]).map(visible);
-  const view = norm([Math.sin(AZIMUTH) * -1, -Math.cos(AZIMUTH), 0]); // toward the camera, horizontal
+// The light of the 3D preview (frontend/gcode/beads.js): a lamp, a weaker one from
+// the other side, and a soft shine from above the camera's left shoulder.
+const KEY = [-0.4, -0.5, 0.77];
+const FILL = [0.74, 0.64, 0.21];
+const EYE = norm([-Math.sin(AZIMUTH) * Math.cos(ELEVATION), -Math.cos(AZIMUTH) * Math.cos(ELEVATION), Math.sin(ELEVATION)]);
+const LAMP = norm([EYE[0] + EYE[1] * 0.6, EYE[1] - EYE[0] * 0.6, EYE[2] + 0.7]);
+const HALFWAY = norm(EYE.map((v, i) => v + LAMP[i]));
+// Lines are round, so a wall or a flat top shines although it doesn't face the light quite.
+const WALL_SHINE = norm([HALFWAY[0], HALFWAY[1], HALFWAY[2] * 0.25]);
+const TOP_SHINE = norm([HALFWAY[0] * 0.25, HALFWAY[1] * 0.25, HALFWAY[2]]);
+const dot = (a, x, y, z) => a[0] * x + a[1] * y + a[2] * z;
 
-  for (let i = 0; i < tp.n; i++) {
-    const s = tp.segs.subarray(i * 8, i * 8 + 8);
-    const flags = s[7];
+// Draws extrusions one by one, so a picture can be taken at any point on the way.
+class Raster {
+  // `soft`, the height of a layer, lights the surface as a whole, with a shine,
+  // instead of line by line. Lines are then thick enough to leave no gaps.
+  constructor(w, h, bounds, colors, { soft = 0 } = {}) {
+    const ss = Math.max(1, Math.min(4, Math.ceil(480 / Math.max(w, h)))); // supersampling
+    const W = w * ss, H = h * ss;
+    const { minX, maxX, minY, maxY } = bounds;
+    const scale = Math.min((W * 0.9) / Math.max(maxX - minX, 1e-3), (H * 0.9) / Math.max(maxY - minY, 1e-3));
+    Object.assign(this, {
+      w, h, ss, W, H, scale,
+      ox: W / 2 - ((minX + maxX) / 2) * scale, oy: H / 2 + ((minY + maxY) / 2) * scale,
+      r: Math.max(soft ? 0.9 : 0.6, 0.25 * scale, 0.7 * soft * scale), // ~half an extrusion width, in pixels
+      zbuf: new Float32Array(W * H).fill(Infinity), rgb: new Uint8Array(W * H * 3), cov: new Uint8Array(W * H),
+      from: 0, to: H, shaded: soft ? new Uint8Array(W * H * 3) : null, // rows drawn on since the last picture, and the picture's colors
+      facing: soft ? new Int8Array(W * H * 3) : null, // where each pixel's surface points
+      palette: (colors.length ? colors : PALETTE).map(visible),
+    });
+  }
+
+  // flags: 1 = faces up, 2 = every other layer.
+  segment(ax, ay, az, bx, by, bz, tool, flags) {
+    const { W, H, r, ox, oy, scale, zbuf, rgb, cov, palette, facing } = this;
     // Normal: up for flat features, else the wall's outward side facing us.
     let n;
     if (flags & 1) n = [0, 0, 1];
     else {
-      const dx = s[3] - s[0], dy = s[4] - s[1], l = Math.hypot(dx, dy) || 1;
+      const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
       n = [dy / l, -dx / l, 0];
-      if (n[0] * view[0] + n[1] * view[1] < 0) n = [-n[0], -n[1], 0];
+      if (n[0] * VIEW[0] + n[1] * VIEW[1] < 0) n = [-n[0], -n[1], 0];
     }
     let shade = 0.38 + 0.62 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-    if (flags & 2) shade *= 0.93; // alternate layers, for a printed look
-    const c = palette[Math.min(s[6], palette.length - 1)] || palette[0];
+    if (facing) shade = 1; // the light comes in lit()
+    else if (flags & 2) shade *= 0.93; // alternate layers, for a printed look
+    const c = palette[Math.min(tool, palette.length - 1)] || palette[0];
     const cr = Math.min(255, c[0] * shade), cg = Math.min(255, c[1] * shade), cb = Math.min(255, c[2] * shade);
 
-    const p = pts.subarray(i * 6, i * 6 + 6);
-    const x0 = ox + p[0] * scale, y0 = oy - p[1] * scale, x1 = ox + p[3] * scale, y1 = oy - p[4] * scale;
+    const p = project(ax, ay, az), q = project(bx, by, bz);
+    const ri = Math.ceil(r);
+    const x0 = ox + p[0] * scale, y0 = oy - p[1] * scale, x1 = ox + q[0] * scale, y1 = oy - q[1] * scale;
+    this.from = Math.min(this.from, Math.floor(Math.min(y0, y1)) - ri - 1);
+    this.to = Math.max(this.to, Math.ceil(Math.max(y0, y1)) + ri + 2);
     const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.7));
     for (let k = 0; k <= steps; k++) {
       const t = k / steps;
-      const cx = x0 + (x1 - x0) * t, cy = y0 + (y1 - y0) * t, d = p[2] + (p[5] - p[2]) * t;
+      const cx = x0 + (x1 - x0) * t, cy = y0 + (y1 - y0) * t, d = p[2] + (q[2] - p[2]) * t;
       const px = Math.round(cx), py = Math.round(cy);
       for (let yy = py - ri; yy <= py + ri; yy++) {
         if (yy < 0 || yy >= H) continue;
@@ -143,43 +165,97 @@ function render(tp, w, h) {
           zbuf[j] = d;
           rgb[j * 3] = cr; rgb[j * 3 + 1] = cg; rgb[j * 3 + 2] = cb;
           cov[j] = 1;
+          if (facing) { facing[j * 3] = n[0] * 127; facing[j * 3 + 1] = n[1] * 127; facing[j * 3 + 2] = n[2] * 127; }
         }
       }
     }
   }
 
-  // Outline where depth jumps (rims, edges, one part in front of another),
-  // like a CAD preview, so open tops and overlaps read clearly.
-  let dMin = Infinity, dMax = -Infinity;
-  for (let j = 0; j < W * H; j++) if (cov[j]) { if (zbuf[j] < dMin) dMin = zbuf[j]; if (zbuf[j] > dMax) dMax = zbuf[j]; }
-  const jump = Math.max(1e-3, (dMax - dMin) * 0.04);
-  for (let y = 0; y < H - 1; y++) {
-    for (let x = 0; x < W - 1; x++) {
-      const j = y * W + x;
-      if (!cov[j]) continue;
-      const near = [j + 1, j + W].some((k) => !cov[k] || Math.abs(zbuf[k] - zbuf[j]) > jump);
-      if (near) { rgb[j * 3] *= 0.62; rgb[j * 3 + 1] *= 0.62; rgb[j * 3 + 2] *= 0.62; }
+  // The colors under the light. Each pixel takes the direction of the surface around
+  // it, so corners turn gently and single lines don't show up as noise. Only the
+  // rows that changed are worked out again.
+  lit(jump) {
+    const { W, H, zbuf, cov, facing, rgb, shaded } = this;
+    const last = Math.min(H, this.to + 2);
+    for (let y = Math.max(0, this.from - 2); y < last; y++) {
+      for (let x = 0; x < W; x++) {
+        const j = y * W + x;
+        if (!cov[j]) continue;
+        let nx = 0, ny = 0, nz = 0;
+        for (let dy = -2; dy <= 2; dy += 2) {
+          for (let dx = -2; dx <= 2; dx += 2) {
+            if (x + dx < 0 || x + dx >= W || y + dy < 0 || y + dy >= H) continue;
+            const k = j + dy * W + dx;
+            if (!cov[k] || Math.abs(zbuf[k] - zbuf[j]) > jump) continue;
+            nx += facing[k * 3]; ny += facing[k * 3 + 1]; nz += facing[k * 3 + 2];
+          }
+        }
+        const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= l; ny /= l; nz /= l;
+        const light = 0.44 + 0.66 * Math.max(0, dot(KEY, nx, ny, nz)) + 0.24 * Math.max(0, dot(FILL, nx, ny, nz));
+        const shine = 38 * Math.max(0, dot(WALL_SHINE, nx, ny, nz)) ** 14 + 22 * Math.max(0, dot(TOP_SHINE, nx, ny, nz)) ** 14;
+        for (let c = j * 3; c < j * 3 + 3; c++) shaded[c] = Math.min(255, rgb[c] * light + shine);
+      }
     }
+    this.from = H;
+    this.to = 0;
+    return shaded.slice();
   }
 
-  // Downsample: average the covered subpixels; coverage becomes alpha.
-  const img = Buffer.alloc(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let n = 0, R = 0, G = 0, B = 0;
-      for (let sy = 0; sy < ss; sy++) {
-        for (let sx = 0; sx < ss; sx++) {
-          const j = (y * ss + sy) * W + x * ss + sx;
-          if (!cov[j]) continue;
-          n++; R += rgb[j * 3]; G += rgb[j * 3 + 1]; B += rgb[j * 3 + 2];
+  // RGBA picture of what has been drawn so far, transparent background.
+  image() {
+    const { w, h, ss, W, H, zbuf, cov } = this;
+    // Outline where depth jumps (rims, edges, one part in front of another),
+    // like a CAD preview, so open tops and overlaps read clearly.
+    let dMin = Infinity, dMax = -Infinity;
+    for (let j = 0; j < W * H; j++) if (cov[j]) { if (zbuf[j] < dMin) dMin = zbuf[j]; if (zbuf[j] > dMax) dMax = zbuf[j]; }
+    const jump = Math.max(1e-3, (dMax - dMin) * 0.04);
+    const rgb = this.facing ? this.lit(jump) : this.rgb.slice(); // the outline is only for this picture
+    const edge = this.facing ? 0.76 : 0.62;
+    for (let y = 0; y < H - 1; y++) {
+      for (let x = 0; x < W - 1; x++) {
+        const j = y * W + x;
+        if (!cov[j]) continue;
+        const right = j + 1, below = j + W;
+        if (!cov[right] || !cov[below] || Math.abs(zbuf[right] - zbuf[j]) > jump || Math.abs(zbuf[below] - zbuf[j]) > jump) {
+          rgb[j * 3] *= edge; rgb[j * 3 + 1] *= edge; rgb[j * 3 + 2] *= edge;
         }
       }
-      if (!n) continue;
-      const o = (y * w + x) * 4;
-      img[o] = R / n; img[o + 1] = G / n; img[o + 2] = B / n; img[o + 3] = Math.round((255 * n) / (ss * ss));
     }
+
+    // Downsample: average the covered subpixels; coverage becomes alpha.
+    const img = Buffer.alloc(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let n = 0, R = 0, G = 0, B = 0;
+        for (let sy = 0; sy < ss; sy++) {
+          for (let sx = 0; sx < ss; sx++) {
+            const j = (y * ss + sy) * W + x * ss + sx;
+            if (!cov[j]) continue;
+            n++; R += rgb[j * 3]; G += rgb[j * 3 + 1]; B += rgb[j * 3 + 2];
+          }
+        }
+        if (!n) continue;
+        const o = (y * w + x) * 4;
+        img[o] = R / n; img[o + 1] = G / n; img[o + 2] = B / n; img[o + 3] = Math.round((255 * n) / (ss * ss));
+      }
+    }
+    return img;
   }
-  return img;
+}
+
+// RGBA image of the toolpath fitted into w x h, transparent background.
+function render(tp, w, h) {
+  if (!tp.n) return null;
+  const bounds = new Bounds();
+  for (let i = 0; i < tp.n; i++) {
+    const s = tp.segs.subarray(i * 8, i * 8 + 6);
+    bounds.add(s[0], s[1], s[2]);
+    bounds.add(s[3], s[4], s[5]);
+  }
+  const raster = new Raster(w, h, bounds, tp.colors);
+  for (let i = 0; i < tp.n; i++) raster.segment(...tp.segs.subarray(i * 8, i * 8 + 8));
+  return raster.image();
 }
 
 // ---- Encoders -------------------------------------------------------------------
@@ -299,4 +375,4 @@ function addThumbnails(file, machine) {
   return preview;
 }
 
-module.exports = { addThumbnails, parseToolpath, render, png, qoi, thumbnailSpecs };
+module.exports = { addThumbnails, parseToolpath, render, Bounds, Raster, hex, png, qoi, thumbnailSpecs };

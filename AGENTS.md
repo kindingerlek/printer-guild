@@ -1,10 +1,11 @@
 # Instructions for AI coding agents
 
-For Claude Code, Codex, Cursor and any other agent asked to deploy Printer Hub.
+For Claude Code, Codex, Cursor and any other agent asked to deploy Printer Guild.
 You don't need to clone this repository to deploy it. People can follow this
 too; the [installation guide](docs/installation.md) has more options.
 
-Printer Hub is a self-hosted dashboard for 3D printers. It runs in Docker on a
+Printer Guild is a self-hosted dashboard for 3D printers and the people who share
+them, a fork of [Printer Hub](https://github.com/Shawman511/printer-hub). It runs in Docker on a
 machine on the same network as the printers.
 
 ## Rules
@@ -40,14 +41,17 @@ else works.
 Nothing here prompts for input. On Linux, macOS, a NAS or a Raspberry Pi:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Shawman511/printer-hub/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kindingerlek/printer-guild/main/install.sh | sh
 ```
 
-Optional settings go before `sh`: `PRINTER_HUB_DIR=/opt/printer-hub` (default
-`~/printer-hub`) and `HUB_PORT=8080` (default 3000). Use another port if 3000 is
+Optional settings go before `sh`: `PRINTER_GUILD_DIR=/opt/printer-guild` (default
+`~/printer-guild`) and `HUB_PORT=8080` (default 3000). Use another port if 3000 is
 taken; check with `ss -ltn | grep :3000`. On Windows, or with Compose directly,
 follow [Option 2](docs/installation.md#option-2-docker-compose). Run the rest of
 these steps on the same machine, using your port if you changed it.
+
+If it stops because Printer Hub is installed, don't remove anything: follow
+[Moving from Printer Hub](docs/installation.md#moving-from-printer-hub) with the person.
 
 The installer ends by printing `Open:` and `Setup code:`. Keep the code for step 4.
 A `Sign in with your existing account` line instead means the hub is already set
@@ -58,14 +62,14 @@ up: skip step 4 and ask the person to sign in.
 ```bash
 curl -fsS http://127.0.0.1:3000/api/health
 curl -fsS http://127.0.0.1:3000/api/auth/me
-docker ps --filter name=printer-hub --format '{{.Names}}: {{.Status}}'
+docker ps --filter name=printer-guild --format '{{.Names}}: {{.Status}}'
 ```
 
 Expect `{"ok":true}`, then `"setup":true` on a new install, and containers that
 are `healthy` or `Up`. If the code is lost:
 
 ```bash
-docker logs printer-hub 2>&1 | grep "setup code" | tail -n 1
+docker logs printer-guild 2>&1 | grep "setup code" | tail -n 1
 ```
 
 ## 4. Create the admin account
@@ -158,7 +162,7 @@ Run these in the install folder:
 | To | Do |
 | --- | --- |
 | Update | Run the installer again, or `docker compose pull && docker compose up -d` |
-| Read the logs | `docker compose logs --tail 100 printer-hub` |
+| Read the logs | `docker compose logs --tail 100 printer-guild` |
 | Reset a password | See [Troubleshooting](docs/troubleshooting.md) |
 | Back up or uninstall | See the [installation guide](docs/installation.md#backups) |
 
@@ -166,6 +170,17 @@ Anything else that goes wrong: [Troubleshooting](docs/troubleshooting.md).
 
 ## Changing the code
 
+After code changes, rebuild and update the running Docker Compose services so
+containers reflect the latest changes. Use the Compose configuration for the
+running environment, preserve its volumes, and verify the services are healthy.
+For the isolated demo, run `docker compose -f compose.demo.yaml up -d --build`
+and check `http://127.0.0.1:3001/api/health` (adjust the port if configured).
+Do not start or operate physical printers during verification.
+
 [docs/development.md](docs/development.md) covers running from source, `npm test`
 and how to add a printer type. It's a Node server with no framework and plain
 JavaScript in `public/`. Keep each page of the app focused on one task.
+
+Before changing any screen, read [docs/design-patterns.md](docs/design-patterns.md).
+It sets the layout, components and behavior every page follows, and wins over what
+nearby screens do today.

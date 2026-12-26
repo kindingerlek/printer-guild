@@ -1,7 +1,7 @@
 // Klipper printers through Moonraker's HTTP API (Voron, Creality K1 / Sonic
 // Pad, Elegoo Neptune 4, Sovol, Qidi, RatRig and other Klipper machines).
 // Docs: https://moonraker.readthedocs.io/en/latest/web_api/
-const { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
 const { postMultipart } = require('../lib/multipart');
 
 const OBJECTS = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'fan', 'gcode_move'];
@@ -24,7 +24,7 @@ class MoonrakerDriver extends PrinterDriver {
     this.limits = { nozzle: Number(cfg.maxNozzle) || 300, bed: Number(cfg.maxBed) || 120, jog: 100 };
     this.fileInfo = new Map(); // file -> { estimate, thumb }
     this.state.capabilities = {
-      pause: true, resume: true, cancel: true, light: !!cfg.lightPin, files: true,
+      pause: true, resume: true, cancel: true, light: !!cfg.lightPin, files: true, folders: true,
       control: { jog: true, home: true, motorsOff: true, temps: ['nozzle', 'bed'], fans: ['part'], speed: 'percent', limits: this.limits },
     };
   }
@@ -36,7 +36,7 @@ class MoonrakerDriver extends PrinterDriver {
       signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error?.message || `Moonraker ${path.split('?')[0]}: HTTP ${res.status}`);
+    if (!res.ok) throw refused(body.error?.message || `Moonraker ${path.split('?')[0]}: HTTP ${res.status}`, res.status);
     return body.result;
   }
 
@@ -94,7 +94,11 @@ class MoonrakerDriver extends PrinterDriver {
     const remaining = meta?.estimate ? Math.max(0, meta.estimate - elapsed)
       : progress > 1 ? Math.round(elapsed / (progress / 100) - elapsed) : null;
     this.thumb = meta?.thumb || null;
-    if (this.webcam === undefined) this.webcam = await this.findWebcam();
+    // None found: the lookup may have failed, or a camera may be added later.
+    if (!this.webcam && Date.now() >= (this.webcamCheckAt || 0)) {
+      this.webcamCheckAt = Date.now() + 60000;
+      this.webcam = await this.findWebcam();
+    }
 
     this.update({
       online: true,
@@ -153,17 +157,17 @@ class MoonrakerDriver extends PrinterDriver {
 
   async listFiles() {
     const files = await this.request('/server/files/list?root=gcodes');
-    return (files || []).sort((a, b) => b.modified - a.modified).map((f) => ({ name: f.path, size: f.size || null }));
+    return (files || []).sort((a, b) => b.modified - a.modified).map((f) => ({ name: f.path, size: f.size || null, modified: f.modified ? f.modified * 1000 : null }));
   }
 
   async startPrint(file) {
     await this.request(`/printer/print/start?filename=${encodeURIComponent(file)}`, { method: 'POST' });
   }
 
-  async upload(name, data) {
+  async upload(name, data, folder = '') {
     if (!/\.(gcode|g|gco)$/i.test(name)) throw new Error('Klipper prints .gcode files');
     await postMultipart(`${this.base}/server/files/upload`, {
-      fields: { root: 'gcodes' },
+      fields: { root: 'gcodes', ...(folder ? { path: folder } : {}) },
       file: { field: 'file', name, data },
       headers: this.cfg.apiKey ? { 'X-Api-Key': this.cfg.apiKey } : {},
     });
@@ -207,6 +211,10 @@ class MoonrakerDriver extends PrinterDriver {
 
   timelapseSource(name) {
     return { url: `${this.base}/server/files/timelapse/${name.split('/').map(encodeURIComponent).join('/')}`, headers: this.cfg.apiKey ? { 'X-Api-Key': this.cfg.apiKey } : {} };
+  }
+
+  gcodeSource(file) {
+    return { url: `${this.base}/server/files/gcodes/${file.split('/').map(encodeURIComponent).join('/')}`, headers: this.cfg.apiKey ? { 'X-Api-Key': this.cfg.apiKey } : {} };
   }
 
   thumbSource() {

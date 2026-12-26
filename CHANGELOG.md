@@ -3,6 +3,324 @@
 What changed in each version. The running version is shown under the name in
 the app's top bar.
 
+Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
+Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
+
+## 0.30.0 — 2026-12-26
+
+**Printer Hub is now Printer Guild.** The containers, images and data volume have new
+names. To keep your data, follow
+[Moving from Printer Hub](docs/installation.md#moving-from-printer-hub): without
+`HUB_VOLUME` the hub starts empty. The installer stops instead of adding a second hub
+next to Printer Hub. Home Assistant devices, MQTT topics and who bought each spool stay
+as they are.
+
+### Added
+- **Comments and photos.** On a library file, for whoever printed it; on a filament or
+  a spool; and
+  from your own printed request, which saves the file to your library if it isn't there.
+  You choose who sees a comment on a file, and its owner can let everyone who opens it
+  comment. Up to 10 photos each, made smaller and without their location before they are
+  sent. You can change or delete a comment for 2 hours; admins can always delete those
+  they see.
+- **Formatted text in comments and notes.** Bold, lists, links and more, written as they will
+  look, in comments, reviews, request and maintenance notes, and a spool's notes. It is saved
+  as markdown, in Spoolman too.
+- **Photos in request reviews**, when rejecting, approving or sending a new version.
+- **Prints with a filament**, in its details, with a search by file, person or outcome.
+- **Where it was bought**, on each spool: a link or an address, kept in Spoolman in a
+  field of its own.
+- **Permissions to comment on filaments and spools, and to send photos.** Admins, operators and
+  members have them; accounts with customized permissions need them given.
+- **Catppuccin is the default theme.** **Match device** uses Latte when the device is in
+  light mode and Mocha in dark. Both can also be picked on the **Account** page, next
+  to the earlier themes, which are all still there.
+- **Pancake theme.** The grays and yellow of PancakeSlicer, to match it when both are open.
+- **Slice with PancakeSlicer.** Choose it instead of OrcaSlicer, and its address, under
+  **Settings → Slicer connection**. It runs in the browser, also on ARM machines, and can
+  be on another computer. Slice from the hub with its presets, or open a model in it in a
+  new tab. Presets imported in the hub are sent to it, and any imported preset can be
+  downloaded. The compose file has it as an optional service. With an access token,
+  PancakeSlicer asks each person for it when they open a model there; the hub never sends
+  it to browsers. In your own compose file,
+  replace `SLICER_URL` with `SLICER_DEFAULT_URL` to choose the slicer in the app.
+- **Connect a slicer.** OrcaSlicer can read which filament is in each printer slot, and
+  the preset you choose for it, from the hub. OrcaSlicer and PancakeSlicer can send
+  G-code to your library. Create a key under **Settings → Slicer connection** and add
+  the hub as a Moonraker printer. Prints still start in the hub.
+- **Browse files.** The window with a printer's files is now a file explorer, on the
+  printer or in the library, with folders, search, sorting and a list or grid. Pick
+  a file to send it, print it or see its preview. Files can be dropped anywhere on
+  the window and go to the open folder, also on Klipper, OctoPrint and PrusaLink
+  printers. It replaces **Print after upload**: what you upload is picked, ready to
+  print.
+- **The library works like a file explorer.** Folders are listed with the files
+  right inside the open one; a search still looks in all of them. One click shows
+  the details beside the list and two open a folder or a file's preview. A right
+  click has the actions for a file, folder, selection or the open folder. **New**
+  uploads files, and its arrow uploads a whole folder or makes one. Files dragged in
+  can be dropped anywhere on the list or on a folder, which replaces the drop area.
+  The search forgives typos, accents and abbreviations, and marks what it found.
+  A cube before the name marks a model, and a nozzle a file ready to print; the type
+  filter shows them too.
+  Click a column title to sort by it, and again to reverse the order. When the list
+  is narrow, the less important columns hide to leave room for the names.
+  **Slice** and **Print** show on the row you point at, and are in the menu and the
+  details too.
+- **Status bar.** A line at the bottom of every page shows how many printers are
+  connected, the hub's version, each print's progress and time left, and the slicer.
+  Point at an item for more. A hub run from a branch shows that and its checkout
+  instead of the version. The header no longer repeats the connection and printers.
+  It also shows the print queue, and when there are any: requests to review, overdue
+  maintenance, uploads and slicing under way, little disk space and Spoolman offline.
+  The connection and version are on the left, and warnings, prints, the queue and the
+  slicer on the right. How a command on the control page went fills the space
+  between them with its color for a few seconds, and nothing else moves; a long one
+  hides what matters less while it shows.
+- **Slice in the background.** Close the slicing window while it works and carry on;
+  a message says when the file is ready.
+- **Pin or lock the library's details.** They close when you go to another folder. A
+  pin keeps them open and follows along, and a padlock keeps them on one item.
+- **Move folders by dragging.** Drop one on another folder, in the list or the
+  sidebar, or on **My files**. The hub asks first if that changes who can open its
+  files or joins two folders of the same name.
+- **Storage in the library's sidebar.** A bar shows what your files and their older
+  versions take, and what is free.
+- **Library activity.** The details of your files and folders list who added,
+  renamed, moved, tagged, shared, sent, sliced or printed what, and when. Renames,
+  moves, tags, sharing, sends and deletions, and when folders were made, are recorded
+  from this version on.
+- **More to see in the G-code preview.** Colors by line type or filament, with a
+  panel that shows how much filament each type uses and hides the ones you click.
+  Pick the first and last layer on one slider, follow a layer line by line or play
+  the print with a cone at the nozzle's place, turn the print with a cube, show travel moves, wipes
+  and retractions, and save a picture. Big files keep their shading instead of
+  turning into flat lines, and take much less memory. They're read while they
+  download, open faster the second time, and play and turn smoothly.
+- **Pictures along the whole progress bar right away.** The library makes a tiny
+  picture for each percent of a print file's time, so the camera's progress bar has
+  something to show from the start of a print and while the full pictures load.
+  Both have the soft light of the G-code preview.
+- **A little boat while a preview loads,** with a line of printing humor under it.
+- **A virtual camera for the simulator.** Its camera now shows a 3D printer at
+  work: the bed and toolhead move, and the part grows with the print's progress.
+  Multi-color simulators are an open printer, with the camera on the beam as on a
+  Kobra X, so it goes up with the nozzle; the others are an enclosed one. Its
+  timelapses show the same scene. Moving or homing the axes on the control page
+  moves it too, until the next print.
+- **Print attempts in job history.** Review which request and version a print
+  belongs to, resolve ambiguous matches, and reconcile filament by roll.
+- **Cost closing per print.** People who manage ownership close a finished print
+  from **Details** in the job log: shared rolls are charged at what their owners paid, and
+  energy and other material at the approved prices. Each print is charged once.
+  Failed and cancelled prints, and any other amount, need a decision with a
+  reason. The request shows what was charged next to the forecast.
+- **Stop your own print.** **Cancel prints** can now be limited to **Own only**,
+  and members have that by default. It covers only prints confirmed as made for
+  them.
+- **My requests.** Your own requests in one place, from review to print. **New
+  request** opens the form over it, on the whole screen on tablets and phones.
+  A printed request can't go to the queue again: **Request again** makes a new one
+  with the same file or another. **Request review** is now only for those who can
+  see everyone's requests.
+- **Filter requests by status.** **Request review** and **My requests** have a
+  button for each status, with how many there are, and show ten requests per page.
+- **Find a filament charge.** **Original charges by owner** names the spool and
+  the print and links to both, and to the request. Sort by any column, search,
+  filter by spool, consumer, owner or period, and see the total of what's shown.
+- **Consumption by person or spool.** Adds up prints, weight, cost and charges
+  under the same filters, shows whose filament it was and which prints weren't
+  charged. Pick a row to filter the charges, or open the statement.
+- **Follow a print from the start.** Confirming a print opens the control page of
+  the printer it was sent to.
+- **Request timeline.** Reviews, queue changes, starts and prints of a request, in
+  order, with who did each.
+- **Home Assistant in Settings.** Settings → Home Assistant connects to the
+  broker, tests it and shows the connection, without restarting the hub. It has
+  its own permission, **Manage Home Assistant**. Variables on the container still
+  work and take priority.
+- **Power and automation buttons.** Turn a printer's smart plug on and off, or
+  run an automation, from its card or control page. The hub calls a Home
+  Assistant webhook or publishes to an MQTT topic, and Home Assistant can report
+  back whether the plug is on, by webhook or MQTT. Turning off can wait until the
+  print ends and the nozzle cools. New permissions: turn on, turn off idle, turn
+  off during a print (admins only by default) and run automations. See
+  [Home Assistant](docs/home-assistant.md#power-and-automation-buttons).
+- **Printer buttons that stay in place.** Power, light and controls are now square
+  icon buttons at the start of the printer card's buttons, in the same order
+  whatever the print is doing. The light is disabled while the printer is off or offline.
+- **Print timeline on the fullscreen camera.** Move the mouse to the bottom edge
+  for a progress bar: hovering over it shows the part as it is at that layer,
+  with the material used by then and when the layer was, or will be, printed. The
+  right edge shows the current layer, times, temperatures and filament. The
+  pictures are made from the G-code when a print starts and deleted when it ends.
+  On phones it has a layout of its own, upright and on its side, and works by
+  touch. The progress bar is also on the control page's camera without going
+  fullscreen, even when there is no picture. See
+  [Using the hub](docs/using.md#fullscreen-camera).
+- **Mute from the bell.** The **⋯** menu of a notification turns off that kind of
+  event, on the bell and in push, and archives the ones already there.
+- **Reload camera.** A button below **No camera** connects to the camera again.
+- **Add to the home screen.** The hub has an icon and opens as an app of its own
+  on phones and tablets. Browsers offer to install it only over HTTPS.
+- **Move up and Move down in the print queue**, besides dragging.
+- **Share library folders.** Choose **Share folder…** to open everything in a
+  folder and its subfolders, now and later, with **View and use** or
+  **Collaborate**. Others find it under **Shared with me**. The hub warns you when
+  moving a file changes who can open it.
+- **Library limit per user.** Set how many MB each person's library can take under
+  **Settings → Users**. Older versions and sliced G-code count. A full library
+  refuses new files and deletes nothing. The Library and Storage pages show the
+  space used and left.
+- **Cost forecast when approving a request.** Approving a print-ready file shows
+  what it should cost: a suggested roll for each color with its price from
+  Spoolman, and optional energy in kWh. Without a price in BRL, enter one or
+  approve with the cost pending. The forecast is kept as approved, even if prices
+  change later, and the requester sees it in their request. Set the usual energy
+  tariff under **Settings → Printers**. Nothing is charged. See
+  [Using the hub](docs/using.md#cost-forecast).
+- **Print from the queue.** **Print…** on an approved request sends exactly the
+  file that was approved to the printer you choose and opens the print dialog.
+  The request leaves the queue when the printer accepts the print, and keeps its
+  place if the start fails.
+- **One start at a time.** Two people, or a double click, can no longer start two
+  prints on the same printer. If the printer doesn't answer, the hub doesn't try
+  again: it waits until the print shows up or someone checks the printer. The
+  print dialog also shows when each roll's balance was read.
+- **Remove from queue.** Take your own request out of the print queue without
+  cancelling it: it stays approved and can be added again. Admins can remove
+  anyone's, with the new permission **Remove any request from the queue**.
+- **More detail in the print queue.** Everyone sees who asked for each print and
+  its time, material, estimated filament and filament preset. The title, file and
+  notes of other people's requests stay hidden from members. The page now follows
+  changes by itself.
+
+### Fixed
+- The simulator's camera, print timeline and layer pictures show the same part at
+  the same layer. The camera shows the 3D model, cut at the height the G-code gives
+  the layer being printed. For files from the library it uses the STL they were
+  sliced from, or else a rough solid model made once from the G-code.
+- Cameras no longer freeze or disappear until the page is refreshed. The hub and
+  the browser notice a stream that ended, broke or went quiet and reconnect by
+  themselves, with still pictures in the meantime, and go back to live video
+  when it returns.
+- The picture no longer disappears when a timelapse starts or stops recording,
+  or after cropping.
+- Klipper and OctoPrint: a camera that couldn't be found when the hub started is
+  looked for again.
+- Settings, Account, the slice dialog and the menus no longer run off the side
+  of a phone, nor the settings tabs off a tablet.
+- `SPOOLMAN_URL` and `SPOOLMAN_AUTO_RECORD` in `.env` now work with the installer and the
+  published compose file. See [Spoolman](docs/installation.md#spoolman).
+
+### Changed
+- **A request's timeline is grouped by version** and always open, with who approved or
+  rejected each one and why. Queue and printing steps are folded.
+- **Filament and spool details come in parts**: general information, prints or consumption
+  and shares, and comments, instead of one long page.
+- **Approving always opens a window**, for an optional comment and photos.
+- **One look and one way of working on most pages.** Tables sort from their column
+  titles, filters sit in one bar, and each row shows its main action with the rest
+  under **⋯**, where Delete always is. Dates read the same everywhere, and dialogs
+  share their sizes and buttons.
+- **Nothing you typed is lost by accident.** Closing a dialog or leaving a page with
+  something unsaved asks first. Missing or wrong fields say so below each one.
+- **Comfortable or compact.** Choose how close together things are under **Account →
+  Preferences**. It is saved in the browser.
+- **Spools.** Search the filaments and filter them by material and location. Usage
+  waiting for a name takes one line each, and consumption, charges and what each
+  partner spent sort from their column titles.
+- **Statement.** Payments take an amount in money instead of cents, and an entry is
+  reversed from its own menu. The two balances say what each one counts, and every
+  column sorts the whole list, not only the page on screen.
+- **Settings.** Currency and the energy tariff moved to the new **General** tab, and
+  **Power and automations** shows one printer at a time.
+- **Pages fit wide screens better.** The print queue and the requests line up time,
+  material and weight in columns. Account, Settings and a request's own page are one
+  centered column. Filaments and ownership transfers go two by two, and signed-in
+  devices show the last five until you ask for all.
+- **The print queue and the request review look alike.** Each print has its title,
+  who asked for it and its buttons on top, and what the person wrote stands out. A phone keeps the buttons under ⋯. In the queue on touch screens, the arrows
+  sit above and below the handle.
+- **More of the hub in your language.** File sizes and grams use its decimal
+  separator, and theme names and why a file doesn't fit a printer are translated.
+- **The hub's currency is used everywhere**, with no conversion: changing it only
+  changes the symbol of amounts already recorded.
+- A page you have no permission for now says so instead of staying blank.
+- **Choosing who bought a spool.** Click the name under **Who bought it** to search
+  the partners, shown with their photos. Picking one saves it.
+- **A layout for phones and tablets.** The header is a single row, and phones get
+  a navigation bar at the bottom, where Management opens as a full screen of
+  buttons. On both, a line at the bottom shows the printers, the account, the
+  version and the slicer. The job log, requests, statement, spools,
+  maintenance, users and library show compact cards instead of wide tables. The
+  control page has tabs, with Pause and Cancel always in reach. Dialogs fill the
+  screen or open from the bottom, and keep their buttons in view. Buttons and
+  fields are larger on touch screens.
+- **Account** groups its settings into profile, preferences, notifications and
+  security.
+- On phones and tablets the job log keeps its totals in view, and its filters and
+  sorting open with **Filters**.
+- Profile pictures no longer appear inside sentences, only where a row or card is
+  about that person.
+- Changing tabs in Settings no longer draws them again. In every tab bar and
+  switch between options, the highlight slides to the one chosen, as it does in
+  the notifications.
+- The print dialog warns when a library file doesn't say which printer it is for.
+- Models added to a shared plate must be ones the user can open in the library.
+- Turning Home Assistant's buttons off removes them from Home Assistant.
+
+### Security
+- **Imported presets and sliced projects can't fill the memory.** Unpacking stops
+  at 8 MB per preset and 64 MB per file, whatever sizes the file states. The
+  models in a project are no longer unpacked to read its settings or G-code.
+- **The job log's CSV export can't carry spreadsheet formulas.** Text starting
+  with `=`, `+`, `-` or `@` gets a leading apostrophe. Numbers stay as they are.
+- **Printer check codes, API keys, passwords and push keys** are saved readable
+  by the hub's own user only. Files from older versions are tightened when the
+  hub starts.
+- **GitHub Actions are pinned to exact commits,** with Dependabot proposing
+  updates.
+- **`ws` updated to 8.23.4,** which fixes a way to use up the hub's memory
+  (GHSA-37g9-w4hg-h9qr).
+
+## 0.26.0 — 2026-12-22
+
+### Added
+- **Printer cameras in Home Assistant.** Set `HA_CAMERA_TOKEN` (and
+  `HA_HUB_URL`) and each printer gets a live MJPEG stream and a still picture
+  at `/api/ha/camera/<id>/stream` and `/snapshot`, opened with `?token=`
+  instead of a sign-in. The token opens only these two. FLV and RTSP cameras,
+  such as the Kobra X's, are converted to MJPEG with FFmpeg, one per printer
+  however many are watching. The addresses are sent to Home Assistant as
+  `stream_url` and `snapshot_url` on each printer's Status entity, ready for
+  the MJPEG IP Camera integration. See [Home Assistant](docs/home-assistant.md#cameras).
+
+### Fixed
+- A Home Assistant test that could fail when the broker was slow to store the
+  hub's `online` status.
+
+## 0.25.0 — 2026-12-21
+
+### Added
+- **Home Assistant.** Set `HA_MQTT_URL` (and the broker's username and
+  password) and each printer appears in Home Assistant as a device through MQTT
+  discovery: online, status, progress, current file, time remaining, and nozzle
+  and bed temperatures and targets, plus chamber temperature and layers where
+  the printer reports them. It publishes from the dashboard's own updates, only
+  when something changes, and the entities go unavailable when the hub stops.
+  Pause, resume and cancel buttons are a separate opt-in
+  (`HA_MQTT_CONTROLS=true`). See [Home Assistant](docs/home-assistant.md).
+
+## 0.24.0 — 2026-12-19
+
+### Added
+- **Several models on one plate.** The slice dialog has **Also on this plate**:
+  add other models from the library, each with its own copies, and they're
+  arranged and sliced together into one file. Up to 16 models and 64 objects.
+  A one-color slicer project can share the plate; multi-color projects and
+  vase mode still print one model at a time.
+
 ## 0.23.0 — 2026-12-10
 
 ### Added

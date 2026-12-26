@@ -1,0 +1,178 @@
+import i18n from '../i18n';
+import { useTranslation } from 'react-i18next';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '../components/Button';
+import { Checkbox } from '../components/Checkbox';
+import { checkFields, Field } from '../components/Field';
+import { suggestUsername } from '../account/suggestUsername';
+
+function redirect() {
+  const next = new URLSearchParams(location.search).get('next') || '';
+  location.replace(/^#[\w/%-]*$/.test(next) ? `/${next}` : '/');
+}
+
+export function LoginPage() {
+  const { t } = useTranslation();
+  const [setup, setSetup] = useState<boolean | null>(null),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false),
+    [name, setName] = useState(''),
+    [errors, setErrors] = useState<Partial<Record<'code' | 'name' | 'username' | 'password' | 'password2', string>>>(
+      {}
+    );
+  // The first account gets this username unless another is typed.
+  const suggested = setup ? suggestUsername(name) : '';
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me')
+      .then((response) => response.json())
+      .then((data) => {
+        if (!active) return;
+        if (data.user) redirect();
+        else setSetup(!!data.setup);
+      })
+      .catch(() => {
+        if (active) setError(t('Could not connect to the hub. Refresh to try again.'));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (setup !== null) form.current?.querySelector<HTMLInputElement>('input:not([value])')?.focus();
+  }, [setup]);
+  return (
+    <main className="auth-card">
+      <div className="brand">
+        <span className="logo" aria-hidden="true" />
+        <h1>Printer Guild</h1>
+      </div>
+      {setup === null ? (
+        error && (
+          <p className="err" role="alert">
+            {error}
+          </p>
+        )
+      ) : (
+        <form
+          className="form"
+          ref={form}
+          noValidate
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget),
+              password = String(data.get('password') || '');
+            setError('');
+            // In the order of the form; the ones that aren't there are passed over.
+            const found = checkFields(event.currentTarget, [
+              'code',
+              'name',
+              'username',
+              'password',
+              'password2',
+            ] as const);
+            if (setup && !Object.keys(found).length && password !== data.get('password2')) {
+              found.password2 = t("The passwords don't match");
+              (event.currentTarget.elements.namedItem('password2') as HTMLInputElement).focus();
+            }
+            setErrors(found);
+            if (Object.keys(found).length) return;
+            const body = setup
+              ? {
+                  code: data.get('code'),
+                  name: data.get('name'),
+                  username: String(data.get('username')).trim() || suggested,
+                  password,
+                }
+              : { username: data.get('username'), password, remember: data.get('remember') === 'on' };
+            setBusy(true);
+            try {
+              const response = await fetch(setup ? '/api/auth/setup' : '/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+              });
+              const result = await response.json().catch(() => ({}));
+              if (!response.ok)
+                throw new Error(
+                  result.error ? t(result.error) : t('Sign-in failed ({{status}})', { status: response.status })
+                );
+              redirect();
+            } catch (err) {
+              setError((err as Error).message);
+              form.current?.querySelector<HTMLInputElement>('[name=password]')?.select();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h2>{setup ? t('Create the admin account') : t('Sign in')}</h2>
+          {setup && (
+            <>
+              <p className="dlg-hint">
+                {i18n.t(
+                  "Welcome! Enter the one-time setup code to create your admin account. The installer showed it; otherwise it's in the hub's log:"
+                )}
+              </p>
+              <code className="setup-cmd">docker logs printer-guild 2&gt;&amp;1 | grep "setup code" | tail -n 1</code>
+              <p className="dlg-hint">
+                {i18n.t('On Windows, run')} <code>docker logs printer-guild</code>{' '}
+                {i18n.t('and use the last code it shows. Restarting the hub makes a new code.')}
+              </p>
+              <Field label={t('Setup code')} error={errors.code}>
+                <input
+                  name="code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  placeholder="ABCDE-12345"
+                  required
+                />
+              </Field>
+            </>
+          )}
+          {setup && (
+            <Field label={t('Name')} error={errors.name}>
+              <input name="name" required onChange={(event) => setName(event.target.value)} />
+            </Field>
+          )}
+          <Field label={t('Username')} error={errors.username}>
+            <input
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder={suggested || undefined}
+              required={!suggested}
+            />
+          </Field>
+          <Field label={t('Password')} error={errors.password}>
+            <input
+              name="password"
+              type="password"
+              autoComplete={setup ? 'new-password' : 'current-password'}
+              minLength={setup ? 8 : undefined}
+              required
+            />
+          </Field>
+          {setup ? (
+            <Field label={t('Repeat password')} error={errors.password2}>
+              <input name="password2" type="password" autoComplete="new-password" minLength={8} required />
+            </Field>
+          ) : (
+            <Checkbox name="remember" defaultChecked label={t('Keep me signed in for 30 days')} />
+          )}
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
+          )}
+          <Button variant="primary" type="submit" disabled={busy}>
+            {setup ? t('Create account and sign in') : t('Sign in')}
+          </Button>
+        </form>
+      )}
+    </main>
+  );
+}

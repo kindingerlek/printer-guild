@@ -1,17 +1,34 @@
 # Builds both images from this repository. To run published images instead
 # (no build), use deploy/docker-compose.yml.
+# Coming from Printer Hub? Set HUB_VOLUME to its volume's name to keep your data:
+# docs/installation.md#moving-from-printer-hub
 services:
-  printer-hub:
+  printer-guild:
     build: .
-    image: printer-hub:local
+    image: printer-guild:local
     pull_policy: build # rebuild from the checked-out commit on every deploy
-    container_name: printer-hub
+    container_name: printer-guild
     restart: unless-stopped
     ports:
       - "${HUB_PORT:-3000}:3000"
     environment:
-      SLICER_URL: http://slicer:8080
+      # Used until another slicer is chosen in Settings → Slicer connection.
+      SLICER_DEFAULT_URL: http://slicer:8080
+      # Set this only to fix the address; it can't be changed in the hub then.
+      SLICER_URL: ${SLICER_URL:-}
+      SPOOLMAN_URL: ${SPOOLMAN_URL:-}
+      SPOOLMAN_AUTO_RECORD: ${SPOOLMAN_AUTO_RECORD:-true}
       TZ: ${TZ:-UTC}
+      # Home Assistant over MQTT, set up in Settings → Home Assistant,
+      # or here, which takes priority (docs/home-assistant.md).
+      HA_MQTT_URL: ${HA_MQTT_URL:-}
+      HA_MQTT_USERNAME: ${HA_MQTT_USERNAME:-}
+      HA_MQTT_PASSWORD: ${HA_MQTT_PASSWORD:-}
+      HA_DISCOVERY_PREFIX: ${HA_DISCOVERY_PREFIX:-homeassistant}
+      HA_MQTT_TOPIC: ${HA_MQTT_TOPIC:-printer-hub}
+      HA_MQTT_CONTROLS: ${HA_MQTT_CONTROLS:-false}
+      HA_HUB_URL: ${HA_HUB_URL:-}
+      HA_CAMERA_TOKEN: ${HA_CAMERA_TOKEN:-}
       # Printers are set up in the hub (Settings → Printers). These are only read
       # once, to import printers from installs before v0.11; leave them unset.
       AD5M_HOST: ${AD5M_HOST:-}
@@ -19,7 +36,7 @@ services:
       AD5M_CHECK_CODE: ${AD5M_CHECK_CODE:-}
       KOBRAX_HOST: ${KOBRAX_HOST:-}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
 
   # OrcaSlicer CLI behind a small HTTP API. Shares /data with the hub so model
   # and G-code files are passed by path. Not exposed outside the stack.
@@ -28,14 +45,39 @@ services:
       context: ./slicer
       args:
         ORCA_VERSION: ${ORCA_VERSION:-2.4.2}
-    image: printer-hub-slicer:local
+    image: printer-guild-slicer:local
     pull_policy: build
-    container_name: printer-hub-slicer
+    container_name: printer-guild-slicer
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
+
+  # PancakeSlicer, a slicer that runs in the browser (x86-64 and ARM). Optional:
+  #   docker compose --profile pancake up -d
+  # Then pick it in Settings → Slicer connection: http://pancakeslicer:6868 for the
+  # hub, and http://<this machine>:6868 for browsers. Use it on your own network only.
+  pancakeslicer:
+    image: zimengxiong/pancakeslicer:${PANCAKE_VERSION:-0.6.0}
+    container_name: printer-guild-pancake
+    profiles: [pancake]
+    restart: unless-stopped
+    mem_limit: ${PANCAKE_MEMORY:-8g}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${PANCAKE_PORT:-6868}:6868"
+    environment:
+      TZ: ${TZ:-UTC}
+      # Asks for this token when set. Without one, anyone on the network can use it.
+      ORCA_WEB_BEARER_TOKEN: ${PANCAKE_TOKEN:-}
+      # Names it can be opened by, besides IP addresses. The first is for the hub.
+      ORCA_WEB_ALLOWED_HOSTS: pancakeslicer,${PANCAKE_HOSTS:-localhost}
+    volumes:
+      - pancakeslicer-data:/data
 
 volumes:
-  printer-hub-data:
+  printer-guild-data:
+    name: ${HUB_VOLUME:-printer-guild-data}
+  pancakeslicer-data:

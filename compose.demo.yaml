@@ -1,0 +1,28 @@
+# Isolated demonstration environment; it never imports physical printer settings.
+services:
+  printer-guild-demo:
+    build: .
+    command: ["node", "server.js", "--config", "config.demo.json"]
+    ports:
+      - "127.0.0.1:${HUB_DEMO_PORT:-3001}:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      HUB_BRANCH: ${HUB_BRANCH:-}
+      HUB_WORKTREE: ${HUB_WORKTREE:-}
+      DATA_DIR: /data
+      SPOOLMAN_URL: http://spoolman:8000
+      TZ: ${TZ:-UTC}
+    volumes:
+      - printer-guild-demo-data:/data
+
+  spoolman:
+    image: ghcr.io/donkie/spoolman:0.27.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SPOOLMAN_DEMO_PORT:-7912}:8000"
+    volumes:
+      - spoolman-demo-data:/home/app/.local/share/spoolman
+
+volumes:
+  printer-guild-demo-data:
+  spoolman-demo-data:

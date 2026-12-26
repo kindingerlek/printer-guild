@@ -1,14 +1,52 @@
-# Using Printer Hub
+# Using Printer Guild
 
 [← Back to the README](../README.md)
 
-A tour of each part of the app: [themes](#themes), the [control panel](#control-panel), [filament rolls](#filament-rolls), the [library and starting prints](#files-library-uploads-and-starting-prints), [slicing](#models-and-slicing), [timelapses](#timelapses) and the [job log](#job-log).
+A tour of each part of the app: [themes](#themes), the [control panel](#control-panel), [filament rolls](#filament-rolls), the [library and starting prints](#files-library-uploads-and-starting-prints), [slicing](#models-and-slicing), [connecting a slicer](#connecting-a-slicer), [timelapses](#timelapses) the [job log](#job-log), [maintenance](#maintenance) and [notifications](#notifications).
 
 ## Themes
 
-Pick one under your name in the top right, on the **Account** page: Graphite,
-Paper, Blueprint, Terminal or Original, or **Match device** to follow your light or
-dark setting. It's saved in that browser, so each device can have its own.
+Pick one under your name in the top right, on the **Account** page. The default,
+**Match device**, follows your light or dark setting with the
+[Catppuccin](https://catppuccin.com) colors: Latte when it's light, Mocha when
+it's dark. You can also keep one of the two, or pick Pancake (the
+colors of PancakeSlicer), Graphite, Paper, Blueprint,
+Terminal or Original. It's saved in that browser, so each device can have its own.
+
+## Fullscreen camera
+
+During a print, the fullscreen camera (⤢ on a card or in the control panel) shows
+more at its edges. On a phone or tablet, see [below](#on-a-phone).
+
+- **Bottom edge:** a progress bar along the print's time. Hover over it to see the
+  part up to that layer, the percentage, the material used by then out of the
+  total, and when the layer is expected. Layers already printed show when they
+  started; **≈** marks a time the hub worked out because it didn't see that layer
+  start. The bar only shows the print: clicking it does nothing.
+- **Right edge:** the same for the current layer, plus height, layer time, elapsed
+  time and finish, temperatures, fans, speed, and whether the roll has enough
+  filament to finish.
+
+The pictures come from the G-code, up to 300 per print, and are made in the
+background when a print starts. They are deleted when it finishes, fails or is
+cancelled. Until each one is there, a smaller picture of the same moment stands in:
+the hub makes a hundred of them, one for each percent of the print's time, for the
+current version of every print file in the library, as a single small image. The hub
+uses its library copy of the file. If it doesn't have one, it
+downloads the file from the printer (Klipper, OctoPrint and PrusaLink). Without
+G-code it can read (FlashForge and Anycubic files that aren't in the library, and
+binary `.bgcode`), there are no pictures and the amounts are estimates.
+
+### On a phone
+
+- **Upright:** the camera is at the top, with the current layer, the progress bar
+  and the details below it. Tap the picture to hide them and center the camera.
+- **On its side, and on tablets:** tap the picture to show the progress bar, and
+  **Details** for the rest. The bar hides after 4 seconds unless the details are open.
+  On a phone, the details take the whole right side and only the bar's line stays
+  next to them; tap the camera or ✕ to close them.
+- Drag along the bar to look through the layers. The preview stays for 3 seconds
+  after you let go.
 
 ## Control panel
 
@@ -17,7 +55,9 @@ that printer:
 
 - **Files:** upload only, or upload & print (models go to the slicer).
   Browse printer files.
-- **Camera** at full size, with a fullscreen button.
+- **Camera** at full size, with a fullscreen button. During a print, move the mouse
+  to its bottom edge (or tap it) for the same progress bar as in
+  [fullscreen](#fullscreen-camera). It works without a camera too.
 - **Crop** (admins; hover over the camera): show only part of the camera
   image, e.g. just the build plate. Drag a box over the full frame and
   **Save**; **Full frame** removes the crop. The crop is applied in the
@@ -71,10 +111,24 @@ Protocols: the AD5M takes G-code over its TCP API (`G91`/`G1` jog, `G28`,
 MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 `print/update`.
 
+### Filament details
+
+Under **Management → Spools**, the details of a filament or a spool come in parts:
+**General information**, then **Prints** for a filament or **Consumption and shares** for a
+spool, and **Comments**, with how many there are.
+
+**Prints** lists what was made with any roll of the filament, with a search by file, person or outcome. You only see prints your job
+log shows. A roll nobody confirmed yet is marked **Not confirmed**, and older prints with
+no roll recorded aren't listed.
+
+Open a spool to write **Where it was bought**: a link or an address, kept in Spoolman.
+Its comments are about that spool only, and are read by those who can open it. **Notes** is
+Spoolman's own comment.
+
 ## Files: library, uploads and starting prints
 
-- **Library tab:** drop `.gcode`, `.gx`, `.3mf` or `.bgcode` files (up to 512 MB)
-  to store them on the hub, in `data/library/` (the `printer-hub-data` volume in
+- **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
+  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
   each file was sliced for, and suggests a matching printer. **Send** copies the
   file to a printer. **Print…** sends it if needed, then opens the print dialog.
@@ -84,38 +138,130 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   up to 150 MB, and with the 3D preview in your browser for STL, OBJ and 3MF models
   up to 100 MB. A STEP model uses the picture of its latest slice. Anything else
   shows its file type.
-- **Clicking a file:** the picture opens a preview, and the name starts the job:
-  **Print…** for a print file, **Slice…** for a model.
-- **Rename, tag and move:** the ✎ button on a file changes its name, folder and
-  tags. The extension stays. A printer keeps any copy it already has under the
+- **Models and print files:** a cube before the name marks a model to slice, and a
+  nozzle a file ready to print.
+- **Clicking a file:** one click shows its details beside the list, and two open a
+  preview. **Print…** or **Slice…** shows on the row you point at. A right click, or
+  **⋯**, has everything you can do with it. On a phone, one tap shows a file's
+  details, with those buttons, or opens a folder.
+- **Sort:** click a column title, and again to reverse the order. Folders stay on
+  top.
+- **Details:** what the slicer and the hub know about a file, or what a folder
+  holds. **Activity** lists what happened to it: versions, slices, prints, sends,
+  renames, moves, tags and sharing. It's there for your own files and folders and
+  for files you collaborate on. The ⓘ button shows or hides the details.
+  They close when you go to another folder. The pin keeps them open and follows what
+  you open; the padlock keeps them on the file or folder they show.
+- **Rename, tag and move:** **Rename, move or tag…** changes a file's name, folder
+  and tags. The extension stays. A printer keeps any copy it already has under the
   old name, and the next **Send** or **Print…** uploads the new name. Prints
   already running or logged keep working, and past job log entries keep the old
   name, so **By item** lists the new name separately.
-- **Folders:** the list beside the table. **New** makes a folder inside the one
-  you're viewing, and new uploads go into the one you're viewing. Drag a file
-  onto a folder to move it. A folder shows the files in its subfolders too.
+- **Folders:** listed before the files, and beside the table. The arrow next to
+  **New** makes a folder inside the one you're viewing or uploads one from your
+  computer with its subfolders; new uploads go into the one you're viewing. Drag a
+  file or a folder onto another folder, in the list or beside it, to move it; holding it
+  over a closed one beside the list opens that. On **My files** it goes to the top level. Searching or filtering by tag looks in subfolders too.
   Removing a folder never deletes files: they move up a level. Files sliced from
   a model start in the model's folder with its tags. Folders go 5 levels deep.
+- **Share a folder:** choose **Share folder…** in its menu and pick who gets
+  **View and use** or **Collaborate**, the same levels as for a file. It opens
+  everything of yours in the folder and its subfolders, now and later. Others find
+  it under **Shared with me**, and can't share, move or delete what's in it.
+  - A file also shared on its own keeps the higher of the two levels.
+  - Moving a file in opens it to those people, and moving it out closes it. The
+    hub warns you when a move changes who can open the file.
+  - A renamed or moved folder stays shared. If it joins a folder that already
+    exists, that folder's sharing counts. Removing a folder ends its sharing.
+- **Space:** **Storage**, below the folders, shows what your library takes up: files,
+  their older versions, and what is free of your limit or, without one, of the disk. An admin can set a
+  **Library limit** per user under **Settings → Users**. It counts all files the
+  person owns, with older versions and sliced G-code, including versions added by
+  others. Copies kept by print requests and timelapses don't count. When the
+  library is full, new files are refused and nothing is deleted. Deleting files
+  frees space, as does the cleanup of replaced versions.
 - **Tags:** click a tag to show only files that have it, and click more to narrow
   it down. Search also finds tags and folder names.
-- **Start print… → Upload from computer:** uploads straight to that printer
-  and keeps a copy in the library. With **Print after upload** on, the print
-  dialog opens right after.
+- **Search:** ignores accents, forgives a typo or two (`braket`) and takes
+  abbreviations (`brkt`) in words of four letters or more. What it found is marked,
+  and files with the words as you typed them come first.
+- **Browse files:** opened from a printer, it looks **On the printer** or **In the
+  library**, with folders, search and a list or grid. Pick a file for **Only send**
+  or **Send and print…**; one that is already on the printer only has **Print…**, and
+  a model has **Slice…**. Two clicks open a folder or a file's preview; on a phone,
+  one tap opens a folder. Files sliced for another printer can't be picked, nor can
+  models while the slicer is off.
+  After **Only send**, the file is picked on the printer, ready to print.
+  - Drag files onto the window, or use **Upload files**, to add them to the open
+    folder. Sent to a printer, they are also kept at the top of your library.
+  - Klipper, OctoPrint and PrusaLink printers take files in the open folder. Others
+    keep everything in one place. A model dropped on a printer goes to the library.
 - **Print dialog:** on the Kobra X, each color in the file is mapped to an ACE
   slot. The default is the loaded slot with the same material and the closest
   color, and you can change it. Both printers have an auto-level option.
 - **Reprint** in the job log opens the same dialog. If the file is gone from
   the printer but still in the library, it offers to send it again.
+- **Once the print is confirmed,** the hub opens that printer's control page. If the
+  start fails, the dialog stays open with the reason.
+- **Print from the queue:** **Print…** on an approved request sends the exact file
+  that was approved to the printer you choose, then opens the print dialog. The
+  file is sent once more as the print starts. The request leaves the queue when
+  the printer accepts the print. If the start fails, it keeps its place.
+- **One start at a time:** while a print is being started on a printer, nobody
+  else can start one there. If the printer doesn't answer, the hub doesn't try
+  again: it waits until the print shows up, or until someone looks at the printer
+  and answers **Yes, it started** or **No, it didn't start** in the print dialog.
 
 Kobra X uploads and starts follow the format validated on firmware 2.0.2.2
 by [kobra-lan-cli](https://github.com/eduardobittencourt/kobra-lan-cli). The
 printer must be idle to receive files.
 
+### Formatted text
+
+Comments, review texts, request and maintenance notes, and a spool's notes can have bold,
+italic, strikethrough, titles, lists, quotes, code and links. Use the buttons above the text,
+or type or paste [markdown](https://commonmark.org/help/), such as `**bold**` or `- ` for a list.
+From the keyboard, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes to the buttons and the arrows move between them.
+
+They are saved as markdown, also in Spoolman, whose own page shows the symbols. The symbols
+count toward the length limit. Links must start with `http://` or `https://`, and images in the
+text aren't loaded: attach photos instead.
+
+### Comments and photos
+
+A file's details have a **Comments** tab. Whoever printed the file can comment there:
+the person confirmed in the job log, or who started the print. A comment is seen by its
+author and the file's owner, unless you tick **Share with everyone who can open the
+file**. The owner can also let everyone who can open the file comment.
+
+If you printed it from a request, you can comment from the request too. If its file
+isn't in your library, the hub saves it there, where it uses your space.
+
+A comment can have up to 10 photos. They are made smaller in the browser, without their
+location, and stored in the hub's data folder. You can change or delete your comment for
+2 hours. Admins can always delete the comments they see.
+
+Two permissions apply: **Comment on filaments and spools**, and **Send photos**, which covers
+files, filaments, spools and requests.
+
 ## Models and slicing
 
-- **Library → Models:** drop `.stl`, `.obj`, `.step`/`.stp`, `.amf` or a
+- **Library → Models:** upload `.stl`, `.obj`, `.step`/`.stp`, `.amf` or a
   `.3mf` project. A `.3mf` that already contains sliced plates goes to Print
   files instead. STL, OBJ and 3MF models get a 3D **Preview** with dimensions.
+- **G-code preview:** the buttons above it color the lines by type or by filament.
+  The upright slider has two handles, for the first and the last layer shown. The
+  bar at the bottom goes along the last layer, or plays the print at the speed you
+  pick; the time in it is worked out from the slicer's total, so it's approximate
+  until the end. The see-through cone shows where the nozzle would be. Press the
+  selected color button again to open or close its details: the print's time and
+  filament, and how much each type of line uses; click a type to hide it. Travel
+  moves, wipes and retractions are off until you tick them. Click a face of the cube
+  to see the print from that side. Your browser keeps the last four big files it
+  read, up to 800 MB in all, so they open faster the next time. The hub still checks
+  that you may see them, and signing out removes them.
+  Lines are drawn with one width, not the exact width of each. While you turn a big
+  file the picture gets coarser, and sharp again when you stop.
 - **Slice…** runs [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
   (2.4.2 by default) in the `slicer` container, with the printer's profile from
   Settings (FlashForge and Anycubic printers have one preset):
@@ -128,8 +274,17 @@ printer must be idle to receive files.
   - STEP files are meshed to STL first with OpenCASCADE (`slicer/step2stl.cpp`,
     same tolerances as Orca's desktop app), since Orca's CLI can't read STEP.
 
+  Slicing can take minutes: **Continue in the background** closes the window, and
+  a message says when the file is in the library.
+
   **Basics** has copies on the plate (they're auto-arranged), infill, walls,
-  supports (off, normal or tree), brim and auto-orient. More settings are on
+  supports (off, normal or tree), brim and auto-orient. **Also on this plate**
+  adds other models from the library, each with its own copies: a pegboard and
+  its clips, say. Everything is arranged together and sliced into one file,
+  named after the models (`pegboard+clip_…`), up to 16 models and 64 objects.
+  The settings apply to the whole plate. You can add any model you can open,
+  including ones shared with you, but someone who only gets the print file just
+  sees the names of the others. More settings are on
   their own tabs, and a number on a tab shows how many you've changed. Anything
   left blank uses what the Quality preset says, and **Reset to preset** clears
   them all:
@@ -189,11 +344,74 @@ printer must be idle to receive files.
 - **Slicer projects:** a `.3mf` saved by Anycubic Slicer Next, Bambu Studio or
   Orca keeps its colors and which part uses which. The dialog shows them instead
   of a filament choice, and each uses the same material's profile for this printer.
-  Copies stay at 1, as the plate prints as it was saved.
+  Copies stay at 1, as the plate prints as it was saved. A one-color project
+  can share a plate with other models, and then uses the filament you pick; a
+  multi-color one prints on its own.
 - **Checking colors:** when a file uses two or more colors, the print dialog lists
   each with the slot it'll print from, warns if a slot looks wrong, and needs a
   tick before printing. Filament is charged to the slots you choose.
 - Painting colors onto a model and placing parts by hand still need a desktop slicer.
+
+## Choosing the slicer
+
+The hub slices with OrcaSlicer in its own container, or with
+[PancakeSlicer](https://github.com/zimengxiong/pancakeslicer), a slicer based on
+OrcaSlicer that runs in the browser. Pick one under **Settings → Slicer connection**
+(needs **Manage settings**). `SLICER_URL` on the hub container takes priority.
+
+- **Address:** where the hub finds it. PancakeSlicer can be on any machine. The hub's
+  OrcaSlicer container has to share the hub's data folder, so another address only
+  works for one that does. Neither is the desktop OrcaSlicer app.
+- **Address for browsers:** where people open PancakeSlicer, if it isn't the same. In
+  Docker the hub may use `http://pancakeslicer:6868` and browsers
+  `http://192.168.1.20:6868`.
+- **Slicing** works from the same Slice dialog, with the presets saved in PancakeSlicer
+  first. Automatic orientation works with one object at a time, and a `.3mf` project
+  can't share a plate or have copies; open those in PancakeSlicer instead.
+- **Open in PancakeSlicer**, in a model's **⋯** menu, opens it in a new tab. Each person
+  gets their own project, and opens it again until the model has a new version. Add your
+  printer in PancakeSlicer first: the model then opens on its plate, with its filaments.
+  Without one, it stays hidden until you pick a printer there. The
+  colors of a `.3mf` project aren't carried over there.
+- **G-code sliced in that tab** comes back through [a key](#connecting-a-slicer), to the
+  library of the person who made the key.
+- **Presets:** those imported in the hub are sent to PancakeSlicer when you choose it,
+  and later imports go straight there. If it has one with other values, the hub asks
+  before replacing it. **Download** under Settings → Slicer profiles gives a `.json` to
+  import in the desktop app.
+
+**Access token.** If PancakeSlicer asks for a token, use one with the `admin` scope;
+changing presets needs it. The hub keeps it and uses it only for slicing and presets.
+**Each person who opens a model there signs in on their own:** the first time,
+PancakeSlicer asks for a token, and after saving it they open the model again. Give the
+token only to people you trust with all of PancakeSlicer, including its projects and
+printers. Blocking someone in the hub doesn't take it away from them: change the token.
+
+This was made for PancakeSlicer 0.6.0. A later version may change how projects are
+stored, and opening models with it.
+
+## Connecting a slicer
+
+OrcaSlicer and PancakeSlicer can use the hub as if it were a Klipper printer. Under
+**Settings → Slicer connection**, press **Create key** next to the printer. In the
+slicer, choose **Moonraker** (or Klipper) as the connection type and enter the hub's
+address, such as `http://192.168.1.20:3000`, with that key as the API key.
+
+- **One key per printer:** the address is the same for all of them; the key says which
+  one it is. A key works as the person who made it, only for this, and is shown once.
+- **Filament in each slot:** OrcaSlicer reads the material, color and temperatures when
+  you sync filaments. A roll assigned in the hub counts before what the printer says.
+  PancakeSlicer only sends files; it doesn't read slots.
+- **PancakeSlicer's first setup has no place for the key** with Klipper. Press **Skip**
+  there, then enter it in the printer's **Connection** tab in PancakeSlicer's library.
+- **Presets:** without one, OrcaSlicer picks a generic preset for the material. **Set
+  preset** ties a brand and material to a preset by its filament ID: pick one of the
+  slicer container's presets, read it from a preset exported as `.json`, or type it.
+  OrcaSlicer needs a preset with that ID that fits the printer. A preset based on
+  another shares its ID, so OrcaSlicer may pick either of them.
+- **Sending files:** they go to your library. Nothing is printed, even with **Send and
+  print**: start the print in the hub, where you confirm the slots.
+- The slicer's own live view, camera and printer controls don't work through the hub.
 
 ## Timelapses
 
@@ -218,7 +436,7 @@ The hub records a timelapse of every print on printers with a camera, and the
     Finished videos stay as they are.
 - **Size on disk:** the Timelapses page shows the total, the free space and each
   video's size. **Settings → Storage** shows the disk's space in use and free, and
-  breaks down what the hub keeps.
+  breaks down what the hub keeps, with each person's library and limit.
 - **Watch, download or delete** them on the Timelapses page. Cancelled prints
   get a video too, marked as such.
 - **Turn it off** with the same setting (Record a timelapse of every print).
@@ -231,6 +449,56 @@ The hub records a timelapse of every print on printers with a camera, and the
 - Frames are taken from the camera's snapshot address, or else grabbed from
   the live stream with FFmpeg (included in the Docker image). Running without
   Docker needs FFmpeg installed for the videos.
+
+## My requests
+
+**Management → My requests** lists everything you asked to print and where it is: in
+review, approved, in the queue, printing or printed. **New request** opens the form.
+The buttons above the list filter it by status, and each page shows ten requests.
+
+- **Add to print queue** is there for approved requests that weren't printed, with a
+  G-code or GX file that says its material, time and weight. If the print failed or
+  was cancelled, you can add the request again.
+- **A printed request is closed.** **Request again** makes a new one with the same
+  details and file, or another file, and it needs a new approval.
+- A print counts once it's confirmed as made for the request. One started at the
+  printer may first need confirming in the [job log](#job-log).
+
+Open a request for its **Timeline**, by version: who sent it, who approved or rejected
+it and why, with any photos. What happened in the queue and on the printer is folded.
+
+**Request review** shows everyone's requests, to those who may see them, with
+the same filters and pages.
+
+## Print queue
+
+Everyone sees the order, who asked for each print, and its time, material, estimated
+filament and filament preset. For other people's requests, members don't see the
+title, file or notes.
+
+**Remove from queue** takes your own request out; admins can take out anyone's. It
+stays approved, so its owner can add it again with **Add to print queue**, at the
+end. To let someone else remove any request, give them the permission **Remove any
+request from the queue**. Reordering doesn't include it.
+
+### Cost forecast
+
+Approving a print-ready file shows what it should cost before you confirm. The hub
+suggests a roll for each color, with the same material and a similar color; pick
+another if needed.
+
+- **Material:** grams × price per gram. The price is the roll's over its initial net
+  weight, or else the filament's over its net weight, both from Spoolman. A price of
+  zero stays zero.
+- **No usable price**, or Spoolman uses another currency than the hub: enter the price
+  per kg, or choose **Approve with the cost pending**.
+- **Energy** is optional: enter the kWh you expect. Set the usual tariff under
+  **Settings → General**. Without it, the forecast says energy isn't included.
+
+The forecast is kept as approved: a later change of price or roll in Spoolman doesn't
+affect it. A new version of the file needs a new approval and forecast. The requester
+sees it in their request; other people's needs access to all costs. It doesn't charge
+anyone.
 
 ## Job log
 
@@ -249,7 +517,8 @@ are saved in `data/jobs.json`.
 - **All prints** lists every job. **By item** adds them up per model: which
   printers made it, items, plates, print hours and failures. Click an item to
   see its prints. Both follow the filters for period (today, 7 days, 30 days,
-  month, year), printer, and the search box.
+  month, year), printer, and the search box. On phones and tablets these, and
+  the two buttons below, open from the side with **Filters**.
 - **Reprint** starts the same file on the same printer. The button is
   enabled when that printer is idle.
 - **Add past prints…** back-fills prints made before the hub was logging
@@ -259,3 +528,77 @@ are saved in `data/jobs.json`.
   mid-print, the job is still logged when the print finishes; if the print
   ended while the hub was down, the job shows as **Unknown** and you can set
   its outcome by hand.
+
+## Maintenance
+
+**Management → Maintenance** keeps what each printer needs: what is late, what
+comes next and what was done. A plan comes due on dates (an RRULE), after a
+number of printing hours, or whichever comes first. The next date follows a fixed
+calendar or counts from the day it was done. Completing one can record parts,
+costs, photos and receipts, and share the cost between the printer's owners.
+
+The hour meter adds up the prints the hub watched, also failed and cancelled ones.
+Set the hours the printer already had, or correct them later, under **Entries**.
+Reminders follow the hub's time zone, so set `TZ`.
+
+Click a value in the details of a record to correct it. That needs the **Edit
+maintenance records** permission, except for whoever recorded it, for 2 hours.
+Every change is kept in the hub's database.
+
+## Notifications
+
+Choosing a notification opens its page and highlights the item it is about.
+The bell covers prints, printers, requests and the queue, filament, costs, the
+library and your account. Opening and closing it marks the ones that only inform as
+seen. One that needs action stays unseen on top until you act on it, snooze it or
+archive it, and is listed under **Action needed** until that is done. Once dealt with, it moves to **Archived**. The others
+move there a day after you see them.
+
+**⋯ → Mute ones like this** turns off that kind of event, on the bell and in push, and
+archives the ones you already have. Turn it back on in the settings below.
+
+Choose the events under **Account → Notifications and events**, each for the bell
+and for push. They are grouped by
+subject: open a group to see an example of each. Only the ones your permissions allow are listed, and until you change
+one it follows your role: operators hear about the printers and filament, members
+about their own requests and costs, and admins also about changed printers and disk
+space. You aren't told about what you did yourself in the hub, except when a print ends
+or your password changes. A notification about something that lasts, such as a paused
+print or a printer offline, is archived once that is over.
+
+Some wait a little, so a short hiccup isn't news:
+
+| Event | After |
+| --- | --- |
+| Printer offline during a print | 2 minutes |
+| Print possibly stuck | 30 minutes without progress, longer on very long prints |
+| Heaters left on with nothing printing | 15 minutes |
+| Printer back online | 5 minutes or more offline |
+| Installment due | From 3 days before |
+| Little disk space left | Below both 10% and 20 GB |
+
+A print started from the queue is for that request. Any other counts as being for a
+request when the request is in the queue and the file is the same one, or has the same name if it isn't in the library. Otherwise the
+requester is told when the print is assigned to the request under **Spools**.
+
+You can also turn on push on that page for the browser you are using. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
+with a trusted certificate, and the hub needs to reach the browser's push service
+on the internet. On an iPhone or iPad, add the hub to the Home Screen first.
+
+### Reviewing a print attempt
+
+In the job log, open **Details** to see the outcome, responsible user and filament usage by roll. A possible match requires confirmation. Choose the approved request version, a user, or **External print**, enter the reason and confirm the assignment. Members with inventory reconciliation permission can review a finished print, enter the grams for each roll and explain adjustments. Leave unused rolls blank. A recorded zero means the roll used zero grams.
+
+### Closing the cost of a print
+
+After the filament is reconciled, people with **Manage ownership** see **Cost closing** in the same window. Nothing is charged until they confirm it.
+
+- **Shared rolls** are charged at what their owners paid, using the confirmed debit in Spoolman. Resolve missing or uncertain debits first.
+- **Energy and other material** use the prices approved with the request. Choose who paid for them. A different amount needs a reason.
+- **Failed and cancelled prints** always need a reason. **Close without charging** still takes the filament off the owners' reserves, without debts.
+
+Each print closes once. To correct the amount for energy and other material, reverse it in the statement.
+
+### Stopping your own print
+
+Members can cancel a print that is confirmed as made for them. The **Cancel** button appears once the print is linked to their request or assigned to them. To let someone stop any print, set **Cancel prints** to **All** under **Settings → Users**.

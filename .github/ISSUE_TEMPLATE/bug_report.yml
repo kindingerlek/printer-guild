@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Printer Hub doesn't work as it should.
+description: Something in Printer Guild doesn't work as it should.
 labels: [bug]
 body:
   - type: textarea
@@ -30,7 +30,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Printer Hub version
+      label: Printer Guild version
       description: Shown under the name in the app's top bar.
       placeholder: v0.11 · Oct 31, 2026
     validations:
@@ -50,5 +50,5 @@ body:
     id: logs
     attributes:
       label: Log lines
-      description: "From `docker logs --tail 100 printer-hub` (and `printer-hub-slicer` for slicing problems). Remove anything private, like passwords or API keys."
+      description: "From `docker logs --tail 100 printer-guild` (and `printer-guild-slicer` for slicing problems). Remove anything private, like passwords or API keys."
       render: text

@@ -2,7 +2,7 @@
 // Docs: https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml
 // Recent firmware uses HTTP Digest auth (user "maker"); older builds an API key.
 const crypto = require('node:crypto');
-const { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
 
 const STATUS = {
   IDLE: 'idle', READY: 'idle', BUSY: 'busy', PRINTING: 'printing', PAUSED: 'paused',
@@ -28,7 +28,7 @@ class PrusaLinkDriver extends PrinterDriver {
     this.base = baseUrl(cfg.host, 80);
     this.digest = null; // { realm, nonce, qop, opaque, nc }
     // PrusaLink has no G-code or motion API, so there's no manual control.
-    this.state.capabilities = { pause: true, resume: true, cancel: true, light: false, files: true };
+    this.state.capabilities = { pause: true, resume: true, cancel: true, light: false, files: true, folders: true };
   }
 
   authHeader(method, uri) {
@@ -64,12 +64,12 @@ class PrusaLinkDriver extends PrinterDriver {
         this.digest = { realm: kv.realm, nonce: kv.nonce, qop: /auth/.test(kv.qop || '') ? 'auth' : null, opaque: kv.opaque, nc: 0 };
         continue;
       }
-      if (res.status === 401) throw new Error('PrusaLink refused the password');
+      if (res.status === 401) throw refused('PrusaLink refused the password');
       if (res.status === 204) return null;
-      if (!res.ok) throw new Error(`PrusaLink ${path}: HTTP ${res.status}`);
+      if (!res.ok) throw refused(`PrusaLink ${path}: HTTP ${res.status}`, res.status);
       return raw ? res : res.json().catch(() => ({}));
     }
-    throw new Error('PrusaLink refused the password');
+    throw refused('PrusaLink refused the password');
   }
 
   async start() {
@@ -90,6 +90,7 @@ class PrusaLinkDriver extends PrinterDriver {
     const job = s.job ? await this.request('/api/v1/job') : null;
     this.jobId = job?.id ?? s.job?.id ?? null;
     this.thumb = job?.file?.refs?.thumbnail || null;
+    this.download = job?.file?.refs?.download || null;
     this.storage = (s.storage?.path || this.storage || '/usb').replace(/\/+$/, '');
 
     this.update({
@@ -136,7 +137,7 @@ class PrusaLinkDriver extends PrinterDriver {
       }
     };
     await walk(this.storage || '/usb', 0);
-    return out.sort((a, b) => b.t - a.t).map(({ t, ...f }) => f);
+    return out.sort((a, b) => b.t - a.t).map(({ t, ...f }) => ({ ...f, modified: t ? t * 1000 : null }));
   }
 
   filePath(name) {
@@ -147,9 +148,9 @@ class PrusaLinkDriver extends PrinterDriver {
     await this.request(this.filePath(file), { method: 'POST' });
   }
 
-  async upload(name, data) {
+  async upload(name, data, folder = '') {
     if (!/\.(bgcode|gcode)$/i.test(name)) throw new Error('Prusa printers take .bgcode or .gcode files');
-    await this.request(this.filePath(name), {
+    await this.request(this.filePath(folder ? `${folder}/${name}` : name), {
       method: 'PUT',
       body: data,
       headers: { 'Content-Type': 'application/octet-stream', 'Print-After-Upload': '?0', Overwrite: '?1' },
@@ -159,6 +160,10 @@ class PrusaLinkDriver extends PrinterDriver {
 
   cameraSource() { return this.cfg.cameraUrl ? { url: this.cfg.cameraUrl } : null; }
   snapshotSource() { return this.cfg.cameraUrl ? { url: this.cfg.cameraUrl.replace('action=stream', 'action=snapshot') } : null; }
+
+  gcodeSource() {
+    return this.download ? { url: this.base + this.download, headers: this.authHeader('GET', this.download) } : null;
+  }
 
   thumbSource() {
     return this.thumb ? { url: this.base + this.thumb, headers: this.authHeader('GET', this.thumb) } : null;

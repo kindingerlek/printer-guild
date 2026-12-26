@@ -7,7 +7,8 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { ProfileStore } = require('./profiles');
-const { applyOptions } = require('./options');
+const { applyOptions, BED_TYPES } = require('./options');
+const { gcodeStats, injectPaintInfo } = require('./gcode');
 const { usedColors, projectFilamentPresets } = require('./colors');
 const { addThumbnails } = require('./thumbnail');
 const { importPresets, removePreset } = require('./imports');
@@ -20,15 +21,6 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || '/data');
 const ORCA_HOME = process.env.ORCA_HOME || '/tmp/orca-home';
 const TIMEOUT_MS = Number(process.env.SLICE_TIMEOUT_MS) || 20 * 60 * 1000;
 const MODEL_EXT = /\.(stl|obj|3mf|step|stp|amf)$/i;
-// Orca's curr_bed_type values and their GUI labels.
-const BED_TYPES = [
-  { value: 'Textured PEI Plate', label: 'Textured PEI Plate' },
-  { value: 'High Temp Plate', label: 'Smooth PEI / High Temp Plate' },
-  { value: 'Cool Plate', label: 'Smooth Cool Plate' },
-  { value: 'Textured Cool Plate', label: 'Textured Cool Plate' },
-  { value: 'Engineering Plate', label: 'Engineering Plate' },
-  { value: 'Supertack Plate', label: 'Cool Plate (SuperTack)' },
-];
 
 // Presets imported in Settings → Slicer profiles live on the data volume, so they survive updates.
 const USER_PROFILES_DIR = path.join(DATA_DIR, 'slicer-profiles');
@@ -56,51 +48,6 @@ function insideData(p) {
   return abs;
 }
 
-function rgbFromHex(hex) {
-  const m = /^#?([0-9a-f]{6})/i.exec(String(hex || ''));
-  if (!m) return [128, 128, 128];
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-// Reads the stats Orca writes into the G-code header/footer.
-function gcodeStats(file) {
-  const fd = fs.openSync(file, 'r');
-  const size = fs.fstatSync(fd).size;
-  const read = (pos, len) => { const b = Buffer.alloc(Math.min(len, size)); fs.readSync(fd, b, 0, b.length, pos); return b.toString('latin1'); };
-  const text = read(0, 64 * 1024) + '\n' + read(Math.max(0, size - 256 * 1024), 256 * 1024);
-  fs.closeSync(fd);
-  const pick = (re) => (text.match(re) || [])[1]?.trim() || null;
-  return {
-    grams: Number(pick(/; total filament used \[g\] = ([\d.]+)/)) || null,
-    time: pick(/; estimated printing time \(normal mode\) = (.+)/),
-    layers: Number(pick(/; total layer(?:s count| number)\s*[:=]\s*(\d+)/)) || null,
-    material: pick(/; filament_type = (.+)/),
-    color: pick(/; filament_colour = (.+)/),
-    gramsPerFilament: pick(/; filament used \[g\] = (.+)/),
-    layerHeight: Number(pick(/; layer_height = ([\d.]+)/)) || null,
-    bedType: pick(/; curr_bed_type = (.+)/),
-    bedTemp: Number(pick(/; first_layer_bed_temperature = (\d+)/)) || 0,
-    nozzleTemp: Number(pick(/; first_layer_temperature = (\d+)/)) || 0,
-  };
-}
-
-// Anycubic Slicer Next writes a "; paint_info" line that the Kobra X reads to
-// report a file's colors; Orca doesn't, so add an equivalent one.
-function injectPaintInfo(file, stats) {
-  const info = usedColors(stats).map((c) => ({
-    paint_index: c.index,
-    paint_color: rgbFromHex(c.color),
-    material_type: c.material,
-    filament_used: c.grams,
-  }));
-  const line = `; paint_info = ${JSON.stringify(info)}\n`;
-  const data = fs.readFileSync(file);
-  const marker = data.indexOf('; HEADER_BLOCK_END');
-  const at = marker >= 0 ? marker : 0;
-  fs.writeFileSync(file, Buffer.concat([data.subarray(0, at), Buffer.from(line), data.subarray(at)]));
-}
-
 function run(bin, args, cwd) {
   return new Promise((resolve, reject) => {
     // Orca unpacks projects into its temp folder, so give each run its own: this
@@ -123,10 +70,24 @@ function run(bin, args, cwd) {
 let queue = Promise.resolve();
 let busy = 0;
 
+// The models to put on the plate, each with its copies: req.inputs, or the
+// older single req.input + req.copies.
+function plateModels(req) {
+  const list = Array.isArray(req.inputs) && req.inputs.length ? req.inputs : [{ input: req.input, copies: req.copies }];
+  if (list.length > 16) throw new Error('At most 16 different models fit in one slice.');
+  const models = list.map((m) => {
+    const input = insideData(m.input);
+    if (!fs.existsSync(input)) throw new Error('Model file not found');
+    if (!MODEL_EXT.test(input)) throw new Error('Unsupported model type');
+    return { input, copies: Math.max(1, Math.min(64, Math.round(Number(m.copies) || 1))) };
+  });
+  const total = models.reduce((n, m) => n + m.copies, 0);
+  if (total > 64) throw new Error(`That's ${total} objects. At most 64 fit on one plate.`);
+  return { models, total };
+}
+
 async function slice(req) {
-  const input = insideData(req.input);
-  if (!fs.existsSync(input)) throw new Error('Model file not found');
-  if (!MODEL_EXT.test(input)) throw new Error('Unsupported model type');
+  const { models, total } = plateModels(req);
   const { vendor, machine } = req;
   if (!vendor || !machine) throw new Error('vendor and machine are required');
 
@@ -154,24 +115,28 @@ async function slice(req) {
       })
       : [write('filament.json', filamentCfg)];
 
+    if (req.options?.vase && total > 1) throw new Error(models.length > 1 ? 'Vase mode prints one model at a time. Slice the other models separately.' : 'Vase mode prints one model at a time. Set copies to 1.');
+    if (req.projectFilaments?.length && total > 1) throw new Error(models.length > 1 ? "A project file prints the plate as it was saved, so it can't share a plate. Slice it on its own." : 'A project file prints the plate as it was saved. Set copies to 1, or add the copies in your slicer.');
+
     // Orca reads STEP only in its GUI, not the CLI, so mesh it to STL first.
-    let model = input;
-    if (/\.(step|stp)$/i.test(input)) {
-      model = path.join(dir, path.basename(input).replace(/\.(step|stp)$/i, '.stl'));
-      const conv = await run(STEP2STL_BIN, [input, model], dir);
-      if (conv.code !== 0 || !fs.existsSync(model)) {
+    const converted = [];
+    for (const [i, m] of models.entries()) {
+      m.file = m.input;
+      if (!/\.(step|stp)$/i.test(m.input)) continue;
+      m.file = path.join(dir, `${i}_${path.basename(m.input).replace(/\.(step|stp)$/i, '.stl')}`);
+      const conv = await run(STEP2STL_BIN, [m.input, m.file], dir);
+      if (conv.code !== 0 || !fs.existsSync(m.file)) {
         // Prefer step2stl's own message over OpenCASCADE's (coloured) parser output.
         const lines = conv.out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
         const why = (lines.filter((l) => l.startsWith('STEP error:')).pop() || lines.pop() || '').replace(/^STEP error:\s*/, '');
-        throw new Error(`Couldn't convert the STEP file: ${why || conv.signal || `exit ${conv.code}`}`);
+        const which = models.length > 1 ? ` ${path.basename(m.input)}` : '';
+        throw new Error(`Couldn't convert the STEP file${which}: ${why || conv.signal || `exit ${conv.code}`}`);
       }
+      converted.push(m.file);
     }
 
-    // --repetitions is rejected by Orca 2.4.2's CLI; listing the model N times
-    // and arranging gives the same result.
-    const copies = Math.max(1, Math.min(64, Math.round(Number(req.copies) || 1)));
-    if (req.options?.vase && copies > 1) throw new Error('Vase mode prints one model at a time. Set copies to 1.');
-    if (req.projectFilaments?.length && copies > 1) throw new Error('A project file prints the plate as it was saved. Set copies to 1, or add the copies in your slicer.');
+    // --repetitions is rejected by Orca 2.4.2's CLI; listing each model once per
+    // copy and arranging gives the same result, and mixes models on one plate.
     const args = [
       '--datadir', path.join(ORCA_HOME, 'data'),
       '--slice', '0',
@@ -180,13 +145,15 @@ async function slice(req) {
       '--load-settings', `${m};${p}`,
       '--load-filaments', filaments.join(';'),
       '--outputdir', dir,
-      ...Array(copies).fill(model),
+      ...models.flatMap((m) => Array(m.copies).fill(m.file)),
     ];
     const t0 = Date.now();
     const { code, signal, out } = await run(ORCA_BIN, args, dir);
-    if (model !== input) fs.rmSync(model, { force: true });
+    for (const file of converted) fs.rmSync(file, { force: true });
     const gcode = fs.readdirSync(dir).filter((n) => n.endsWith('.gcode')).sort()[0];
     if (!gcode) {
+      // The reply carries only a summary; the full reason goes to the log.
+      console.warn(`Slice ${id} failed (${signal || `exit ${code}`}). OrcaSlicer said:\n${out.split('\n').slice(-40).join('\n')}`);
       const reason = out.split('\n').map((l) => l.trim()).filter((l) => /error|invalid|not in range|fail|outside|collid|empty|unknown file|can not be parsed/i.test(l)).slice(-4).join(' · ');
       const hint = req.options?.vase ? ' Vase mode needs a model that is one solid part.' : '';
       throw new Error(`Slicing failed (${signal || `exit ${code}`})${reason ? `: ${reason}` : ''}.${hint}`);
@@ -197,7 +164,7 @@ async function slice(req) {
     // Preview images for the printer's screen, in the sizes its profile asks for.
     let thumbnail = false;
     try { thumbnail = !!addThumbnails(file, machineCfg); } catch (err) { console.warn(`Thumbnail skipped: ${err.message}`); }
-    return { id, output: file, seconds: Math.round((Date.now() - t0) / 1000), copies, stats: { ...stats, colors: usedColors(stats) }, thumbnail };
+    return { id, output: file, seconds: Math.round((Date.now() - t0) / 1000), copies: total, models: models.length, stats: { ...stats, colors: usedColors(stats) }, thumbnail };
   } catch (err) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw err;
@@ -230,6 +197,12 @@ const server = http.createServer(async (req, res) => {
           filament,
         },
       });
+    }
+    if (url.pathname === '/profiles/filament-ids') {
+      const vendor = url.searchParams.get('vendor');
+      const machine = url.searchParams.get('machine');
+      store.resolve(vendor, 'machine', machine);
+      return json(res, 200, store.filamentIds(vendor, machine));
     }
     if (url.pathname === '/profiles/imported') {
       const vendor = url.searchParams.get('vendor');

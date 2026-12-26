@@ -1,6 +1,6 @@
 # Security
 
-Printer Hub can start prints and drive heaters and motors, so security
+Printer Guild can start prints and drive heaters and motors, so security
 problems matter even on a home network.
 
 ## Reporting a problem

@@ -5,17 +5,17 @@
 Start with the hub's log; most problems are explained there:
 
 ```bash
-docker logs --tail 100 printer-hub
-docker logs --tail 100 printer-hub-slicer
+docker logs --tail 100 printer-guild
+docker logs --tail 100 printer-guild-slicer
 ```
 
 ## Getting started
 
 **I don't have the setup code.**
 It's printed when the hub starts with no admin account:
-`docker logs printer-hub 2>&1 | grep "setup code" | tail -n 1`. A restart makes a new
+`docker logs printer-guild 2>&1 | grep "setup code" | tail -n 1`. A restart makes a new
 code, so use the last one. If the log is empty, restart the container
-(`docker restart printer-hub`) and look again. If the page asks you to sign in
+(`docker restart printer-guild`) and look again. If the page asks you to sign in
 instead, an admin account already exists; see the next question.
 
 **The port is already in use.**
@@ -28,7 +28,7 @@ out and back in, or run the commands with `sudo`.
 
 **I forgot the admin password.**
 Set the environment variable `HUB_RESET_PASSWORD=<username>` on the
-`printer-hub` container and restart it. The log shows a new random password.
+`printer-guild` container and restart it. The log shows a new random password.
 Sign in, change it under your name (top right), then remove the variable.
 
 **The page doesn't load.**
@@ -65,6 +65,7 @@ Turn on LAN Mode on the printer (Settings → Network).
 ## Camera
 
 **"No camera" on a printer that has one.**
+- The hub keeps trying to reconnect by itself. **Reload camera** tries right away.
 - Klipper: the camera must be set up in Mainsail/Fluidd (Moonraker's webcam
   settings), or enter its stream URL in the printer's settings.
 - OctoPrint: the webcam must be enabled in OctoPrint's settings.
@@ -74,9 +75,14 @@ Turn on LAN Mode on the printer (Settings → Network).
 ## Slicing
 
 **"Slicer offline" in the library.**
-The `printer-hub-slicer` container isn't running or the hub can't reach it.
-Check `docker ps` and its log. On a Raspberry Pi or other ARM machine there is
-no slicer (OrcaSlicer only runs on x86-64).
+The `printer-guild-slicer` container isn't running or the hub can't reach it.
+Check `docker ps` and its log. **Settings → Slicer connection** says why the hub can't
+reach it. OrcaSlicer only runs on x86-64: on a Raspberry Pi or other ARM machine, use
+[PancakeSlicer](installation.md#pancakeslicer).
+
+**"PancakeSlicer didn't allow this".**
+The token needs the `admin` scope. Without a token, PancakeSlicer only answers to IP
+addresses and the names in `ORCA_WEB_ALLOWED_HOSTS` (`PANCAKE_HOSTS` in this compose file).
 
 **"No slicer profile for …", or the printer is missing from the Slice dialog.**
 Edit the printer under Settings → Printers and pick its **Slice with**
@@ -102,5 +108,5 @@ OrcaSlicer only runs on x86-64. Remove the `slicer` service on ARM machines
 
 ## Still stuck?
 
-[Open an issue](https://github.com/Shawman511/printer-hub/issues/new/choose)
+[Open an issue](https://github.com/kindingerlek/printer-guild/issues/new/choose)
 with your printer model, the hub version (top bar) and the relevant log lines.
