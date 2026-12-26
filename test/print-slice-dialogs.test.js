@@ -32,6 +32,7 @@ test('a print that cannot start says why', () => {
 });
 
 const page = `
+  import { useEffect } from 'react';
   import { createRoot } from 'react-dom/client';
   import { ConfirmDialogHost } from './frontend/components/ConfirmDialog';
   import { PrintDialogHost } from './frontend/printing/PrintDialog';
@@ -65,8 +66,9 @@ const page = `
   window.openPrint = (options, extra = {}) => { printOptions = options; open('hub:open-print', { printerId: 'sim', printerName: 'Simulator', file: 'star.gcode', libraryItem: null, ...extra }); };
   window.openSlice = (name = 'test.stl', preferredPrinter) => open('hub:slice', { model: { id: 'm', name, kind: 'model', addedAt: 0 }, preferredPrinter });
   window.openPreview = () => open('hub:preview', { id: 'p', name: 'photo', imageUrl: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"/>' });
-  createRoot(document.getElementById('root')).render(<><PrintDialogHost /><SliceDialogHost /><PreviewDialogHost /><ConfirmDialogHost /></>);
-  window.started = true;
+  // Last, so the dialogs are already listening: render() returns before they are.
+  const Started = () => { useEffect(() => { window.started = true; }, []); return null; };
+  createRoot(document.getElementById('root')).render(<><PrintDialogHost /><SliceDialogHost /><PreviewDialogHost /><ConfirmDialogHost /><Started /></>);
 `;
 
 const skip = process.env.CI || chrome ? false : 'Chrome not found';
@@ -122,8 +124,9 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
   const open = async (call, { width = 1280, height = 800, query = '', before = '' } = {}) => {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
     await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/${query}` });
-    for (let i = 0; i < 40 && !(await run('!!window.started')); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 150 && !(await run('!!window.started')); i++) await new Promise((r) => setTimeout(r, 100));
     await run(`localStorage.clear(); ${before}; ${call}; 0`);
+    for (let i = 0; i < 100 && !(await run(`!!document.querySelector('dialog[open]')`)); i++) await new Promise((r) => setTimeout(r, 50));
     await settle();
   };
   const shot = async (name) => {

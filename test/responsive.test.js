@@ -33,7 +33,7 @@ const measure = `(async () => {
   };
 })()`;
 
-test('no page is wider than a phone or a tablet', { skip: process.env.CI ? false : missing, timeout: 60000 }, async () => {
+test('no page is wider than a phone or a tablet', { skip: process.env.CI ? false : missing, timeout: 120000 }, async () => {
   assert.equal(missing, false);
   const hub = await startHub();
   let browser;

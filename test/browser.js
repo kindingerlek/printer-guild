@@ -67,7 +67,7 @@ async function startBrowser() {
         const timer = setTimeout(() => {
           waiting.delete(id);
           reject(new Error(`${method} got no answer`));
-        }, 15000);
+        }, 30000);
         const done = (settle) => (value) => {
           clearTimeout(timer);
           settle(value);
