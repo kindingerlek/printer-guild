@@ -1,6 +1,7 @@
 // What a table row says about a sliced file. The filament it was sliced for gives
 // the material and color, and is the roll the story later approves and prints it with.
-const { story, printerOf, minutesOf } = require('./hub');
+const { story, printerOf, minutesOf, upload } = require('./hub');
+const { picture } = require('./shapes');
 
 function printOf(row) {
   const filaments = row.filament.split(' + '), weights = row.grams.split(' + ').map(Number);
@@ -19,4 +20,6 @@ function slotsOf(print, spools) {
     return slot;
   });
 }
-module.exports = { printOf, slotsOf };
+// Sends a photo of a print, in the color of its filament, to go with a comment or a review.
+const photoOf = async (who, { shape, color }) => (await upload(who, '/api/photos', picture(shape, color))).id;
+module.exports = { printOf, slotsOf, photoOf };

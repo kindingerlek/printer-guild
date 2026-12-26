@@ -22,11 +22,12 @@ When('these rolls are bought:', async (table) => {
     const { filament } = row, who = personOf(row.buyer), grams = Number(row.grams), price = centsOf(row.price);
     const by = REGISTER.includes(who) ? who : 'admin';
     const size = grams === 1000 ? 'a 1 kg roll' : `an opened roll with ${grams} g`;
+    const shop = row['bought at'] || undefined; // a link or an address
     const text = grams === 0 ? `${name(who)} registered an empty roll of ${filament}, bought long ago for ${money(price)}.`
-      : `${name(who)} bought ${size} of ${filament} for ${money(price)}${by === who ? '' : `, and ${name(by)} registered it`}.`;
+      : `${name(who)} bought ${size} of ${filament} for ${money(price)}${shop ? ` at ${shop}` : ''}${by === who ? '' : `, and ${name(by)} registered it`}.`;
     await event(text, async () => {
       const { id } = await post(by, '/api/spoolman/spools', { filamentId: story.filaments[filament].id, initialWeight: 1000, remainingWeight: grams, price: price / 100,
-        location: row.location, lotNumber: row.lot, spoolWeight: 190, comment: row.comment || undefined, buyerId: ids[who] });
+        location: row.location, lotNumber: row.lot, spoolWeight: 190, comment: row.comment || undefined, purchase: shop, buyerId: ids[who] });
       story.rolls.push({ id, filament, price, bought: await now() });
     });
     // Such as "Admin $12.50, Alice $12.49".

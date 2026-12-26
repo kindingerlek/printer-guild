@@ -3,7 +3,7 @@ const { When } = require('@cucumber/cucumber');
 const { buildForecast } = require('../../../lib/cost-forecast');
 const { story, name, money, quote, get, post, put, dayStart, dayOf, now, event } = require('../hub');
 const { gcode } = require('../shapes');
-const { printOf, slotsOf } = require('../prints');
+const { printOf, slotsOf, photoOf } = require('../prints');
 
 const { requests } = story;
 const update = (r, item) => Object.assign(r, { version: item.version, status: item.status });
@@ -28,19 +28,24 @@ When('{person} requests {string} with the file {string} from the library', (who,
     const item = await post(who, '/api/print-requests', { title, notes: '', libraryId: id, libraryVersion: version });
     requests[title] = { ...item, title, file, print };
   }));
-When('{person} sends a new file for {string}, saying {string}:', (who, title, message, table) =>
-  event(`${name(who)} sent a new file for “${title}”: ${quote(message)}`, async () => {
+const withPhoto = (photo) => (photo ? ', with a photo' : '');
+const photosOf = async (who, r, photo) => (photo ? [await photoOf(who, r.print)] : []);
+const revise = (who, title, message, table, photo) =>
+  event(`${name(who)} sent a new file for “${title}”${withPhoto(photo)}: ${quote(message)}`, async () => {
     const r = requests[title], { file } = onlyRow(table), print = printOf(onlyRow(table));
-    update(r, await put(who, `/api/print-requests/${r.id}/file`, { version: r.version, message, fileName: file, fileBase64: base64(print) }));
+    const photos = await photosOf(who, { print }, photo);
+    update(r, await put(who, `/api/print-requests/${r.id}/file`, { version: r.version, message, photos, fileName: file, fileBase64: base64(print) }));
     Object.assign(r, { file, print });
-  }));
+  });
+When('{person} sends a new file for {string}, saying {string}:', (who, title, message, table) => revise(who, title, message, table));
+When('{person} sends a new file for {string} with a photo, saying {string}:', (who, title, message, table) => revise(who, title, message, table, true));
 When('{person} cancels {string} before anyone reviews it', (who, title) =>
   event(`${name(who)} cancelled “${title}” before anyone reviewed it.`, async () =>
     update(requests[title], await post(who, `/api/print-requests/${requests[title].id}/cancel`, { version: requests[title].version }))));
 
 // ---- Reviewing -----------------------------------------------------------------------------
 
-async function approve(who, title, energy, enqueue, reason = '') {
+async function approve(who, title, energy, enqueue, reason = '', photo = false) {
   const r = requests[title], kwh = energy.toFixed(2);
   const options = await get(who, `/api/print-requests/${r.id}/cost-options`);
   const slots = slotsOf(r.print, await get(who, '/api/spools'));
@@ -53,17 +58,22 @@ async function approve(who, title, energy, enqueue, reason = '') {
     return { index: color.index, roll: chosen.key, manualPrice };
   });
   const forecast = buildForecast({ colors: options.colors, choices, energy: { kwh, tariff: options.energyTariff, source: 'default' } });
-  await event(`${name(who)} approved “${title}” with an expected cost of ${money(forecast.totalCents)}${enqueue ? ' and put it in the queue' : ''}${reason ? `: ${quote(reason)}` : '.'}`, async () =>
-    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'approved', reason, version: r.version, enqueue,
+  await event(`${name(who)} approved “${title}” with an expected cost of ${money(forecast.totalCents)}${enqueue ? ' and put it in the queue' : ''}${withPhoto(photo)}${reason ? `: ${quote(reason)}` : '.'}`, async () =>
+    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'approved', reason, photos: await photosOf(who, r, photo), version: r.version, enqueue,
       cost: { colors, energy: { kwh, tariff: null }, expectedCents: forecast.totalCents, pending: false } })));
 }
 When('{person} approves {string} at {float} kWh and puts it in the queue', (who, title, kwh) => approve(who, title, kwh, true));
 When('{person} approves {string} at {float} kWh and puts it in the queue: {string}', (who, title, kwh, reason) => approve(who, title, kwh, true, reason));
+When('{person} approves {string} at {float} kWh and puts it in the queue, with a photo: {string}', (who, title, kwh, reason) => approve(who, title, kwh, true, reason, true));
 When('{person} approves {string} at {float} kWh, without queueing it', (who, title, kwh) => approve(who, title, kwh, false));
 When('{person} approves {string} at {float} kWh, without queueing it: {string}', (who, title, kwh, reason) => approve(who, title, kwh, false, reason));
-When('{person} rejects {string}: {string}', (who, title, reason) =>
-  event(`${name(who)} rejected “${title}”: ${quote(reason)}`, async () =>
-    update(requests[title], await post(who, `/api/print-requests/${requests[title].id}/decision`, { decision: 'rejected', reason, version: requests[title].version }))));
+const reject = (who, title, reason, photo) =>
+  event(`${name(who)} rejected “${title}”${withPhoto(photo)}: ${quote(reason)}`, async () => {
+    const r = requests[title];
+    update(r, await post(who, `/api/print-requests/${r.id}/decision`, { decision: 'rejected', reason, photos: await photosOf(who, r, photo), version: r.version }));
+  });
+When('{person} rejects {string}: {string}', (who, title, reason) => reject(who, title, reason));
+When('{person} rejects {string} with a photo: {string}', (who, title, reason) => reject(who, title, reason, true));
 When('Admin puts off reviewing {string} for two days', (title) =>
   event(`Admin put off reviewing “${title}” for two days.`, async () => {
     const time = await now(), day = dayOf(time);

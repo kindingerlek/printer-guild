@@ -14,7 +14,7 @@ const personOf = (text) => keyOf(NAMES, text);
 const printerOf = (text) => keyOf(PRINTERS, text);
 
 // What the story made so far, by the name it uses for each. `print` is the last one started.
-const story = { ids: {}, filaments: {}, rolls: [], files: {}, requests: {}, plans: {}, repairs: [], print: null, expense: null, sale: null };
+const story = { ids: {}, filaments: {}, rolls: [], files: {}, requests: {}, plans: {}, repairs: [], print: null, comment: null, expense: null, sale: null };
 const { ids } = story;
 // Of rolls of the same filament, the story means the last one bought.
 const roll = (filament) => story.rolls.findLast((r) => r.filament === filament) || (() => { throw new Error(`Nobody bought ${filament} yet`); })();
