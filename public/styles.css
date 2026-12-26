@@ -1,5 +1,81 @@
-/* Themes. With no data-theme the hub follows the device: Paper or Graphite. */
+/* Themes. With no data-theme the hub follows the device: Catppuccin Latte or
+   Macchiato (https://catppuccin.com/palette). Latte's accent and status colors are
+   the palette's teal, green, yellow, red and blue, darkened until text in them has a
+   contrast of 4.5:1. */
 :root,
+:root[data-theme="latte"] {
+  --bg: #e6e9ef;
+  --surface: #eff1f5;
+  --surface-2: #dce0e8;
+  --border: #bcc0cc;
+  --text: #4c4f69;
+  --muted: #5c5f77;
+  --accent: #116c71;
+  --accent-text: #ffffff;
+  --ok: #2d701e;
+  --warn: #885712;
+  --danger: #c30e35;
+  --info: #1a59d5;
+  --cam-bg: #181926;
+  --shadow: none;
+  --r: 6px;
+  --r-lg: 10px;
+  --r-pill: 999px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-head: var(--font);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #1e2030;
+    --surface: #24273a;
+    --surface-2: #363a4f;
+    --border: #494d64;
+    --text: #cad3f5;
+    --muted: #a5adcb;
+    --accent: #8bd5ca;
+    --accent-text: #181926;
+    --on-bright: #181926; /* instead of white, on the accent and on red */
+    --ok: #a6da95;
+    --warn: #eed49f;
+    --danger: #ed8796;
+    --info: #8aadf4;
+    --cam-bg: #181926;
+    --shadow: none;
+    --r: 6px;
+    --r-lg: 10px;
+    --r-pill: 999px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-head: var(--font);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="macchiato"] {
+  --bg: #1e2030;
+  --surface: #24273a;
+  --surface-2: #363a4f;
+  --border: #494d64;
+  --text: #cad3f5;
+  --muted: #a5adcb;
+  --accent: #8bd5ca;
+  --accent-text: #181926;
+  --on-bright: #181926; /* instead of white, on the accent and on red */
+  --ok: #a6da95;
+  --warn: #eed49f;
+  --danger: #ed8796;
+  --info: #8aadf4;
+  --cam-bg: #181926;
+  --shadow: none;
+  --r: 6px;
+  --r-lg: 10px;
+  --r-pill: 999px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-head: var(--font);
+  color-scheme: dark;
+}
+
 :root[data-theme="paper"] {
   --bg: #f6f5f1;
   --surface: #fffefb;
@@ -21,31 +97,6 @@
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-head: var(--font);
   color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --bg: #121212;
-    --surface: #1a1a1a;
-    --surface-2: #262626;
-    --border: #343434;
-    --text: #ececec;
-    --muted: #a3a3a3;
-    --accent: #5cb8b2;
-    --accent-text: #0b1f1e;
-    --ok: #58c27d;
-    --warn: #d8a53d;
-    --danger: #ee6b69;
-    --info: #7aa7e8;
-    --cam-bg: #0c0c0c;
-    --shadow: none;
-    --r: 4px;
-    --r-lg: 6px;
-    --r-pill: 4px;
-    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --font-head: var(--font);
-    color-scheme: dark;
-  }
 }
 
 :root[data-theme="graphite"] {
@@ -398,7 +449,7 @@ body.cam-window-full { overflow: hidden; }
 .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
 .btn.danger { color: var(--danger); }
 .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 10%, transparent); }
-.dlg .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.dlg .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-bright, #fff); }
 .btn.ghost { background: transparent; }
 .btn.ghost[aria-pressed="true"] { background: var(--surface-2); }
 /* On/off switch. */
@@ -418,7 +469,7 @@ body.cam-window-full { overflow: hidden; }
   background: var(--muted); transition: transform 0.15s, background 0.15s;
 }
 .switch[aria-checked="true"] .switch-track { background: var(--accent); border-color: var(--accent); }
-.switch[aria-checked="true"] .switch-track::after { transform: translateX(16px); background: #fff; }
+.switch[aria-checked="true"] .switch-track::after { transform: translateX(16px); background: var(--on-bright, #fff); }
 
 dialog {
   border: 1px solid var(--border); border-radius: var(--r-lg); padding: 0;
@@ -434,7 +485,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 
 .toasts { position: fixed; bottom: calc(16px + max(var(--bottom-h, 0px), env(safe-area-inset-bottom, 0px))); left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 20; width: min(420px, calc(100vw - 32px)); }
 .toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: var(--r); font-size: 14px; box-shadow: var(--shadow); }
-.toast.bad { background: var(--danger); color: #fff; }
+.toast.bad { background: var(--danger); color: var(--on-bright, #fff); }
 
 /* ---- Main navigation ---- */
 .menu-bar { display: flex; gap: 4px; margin: 0 auto 0 12px; }
@@ -2440,7 +2491,7 @@ button.gcode-line:hover { background: var(--surface-2); }
 .device-btn:disabled { opacity: 0.5; cursor: default; }
 .device-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .act-power { color: var(--danger); }
-.act-power[aria-checked="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+.act-power[aria-checked="true"] { background: var(--danger); border-color: var(--danger); color: var(--on-bright, #fff); }
 .act-light { color: var(--accent); }
 .act-light[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .act-light[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
@@ -2613,7 +2664,7 @@ button.gcode-line:hover { background: var(--surface-2); }
   position: absolute; inset: 0 auto 0 0; z-index: 1; box-sizing: border-box; max-width: 100%;
   background: color-mix(in srgb, var(--info) 22%, var(--surface)); color: var(--text); font-weight: 600;
 }
-.status-notice.bad { background: var(--danger); color: #fff; }
+.status-notice.bad { background: var(--danger); color: var(--on-bright, #fff); }
 .status-line svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .status-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .status-live.some::before { background: var(--status-some); }
