@@ -17,7 +17,7 @@ as they are.
 
 ### Added
 - **Catppuccin is the default theme.** **Match device** uses Latte when the device is in
-  light mode and Macchiato in dark. Both can also be picked on the **Account** page, next
+  light mode and Mocha in dark. Both can also be picked on the **Account** page, next
   to the earlier themes, which are all still there.
 - **Slice with PancakeSlicer.** Choose it instead of OrcaSlicer, and its address, under
   **Settings → Slicer connection**. It runs in the browser, also on ARM machines, and can

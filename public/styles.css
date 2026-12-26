@@ -1,5 +1,5 @@
 /* Themes. With no data-theme the hub follows the device: Catppuccin Latte or
-   Macchiato (https://catppuccin.com/palette). Latte's accent and status colors are
+   Mocha (https://catppuccin.com/palette). Latte's accent and status colors are
    the palette's teal, green, yellow, red and blue, darkened until text in them has a
    contrast of 4.5:1. */
 :root,
@@ -16,7 +16,7 @@
   --warn: #7f5111;
   --danger: #c30e35;
   --info: #1a59d5;
-  --cam-bg: #181926;
+  --cam-bg: #11111b;
   --shadow: none;
   --r: 6px;
   --r-lg: 10px;
@@ -28,20 +28,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --bg: #1e2030;
-    --surface: #24273a;
-    --surface-2: #363a4f;
-    --border: #494d64;
-    --text: #cad3f5;
-    --muted: #a5adcb;
-    --accent: #8bd5ca;
-    --accent-text: #181926;
-    --on-bright: #181926; /* instead of white, on the accent and on red */
-    --ok: #a6da95;
-    --warn: #eed49f;
-    --danger: #ed8796;
-    --info: #8aadf4;
-    --cam-bg: #181926;
+    --bg: #181825;
+    --surface: #1e1e2e;
+    --surface-2: #313244;
+    --border: #45475a;
+    --text: #cdd6f4;
+    --muted: #a6adc8;
+    --accent: #94e2d5;
+    --accent-text: #11111b;
+    --on-bright: #11111b; /* instead of white, on the accent and on red */
+    --ok: #a6e3a1;
+    --warn: #f9e2af;
+    --danger: #f38ba8;
+    --info: #89b4fa;
+    --cam-bg: #11111b;
     --shadow: none;
     --r: 6px;
     --r-lg: 10px;
@@ -52,21 +52,21 @@
   }
 }
 
-:root[data-theme="macchiato"] {
-  --bg: #1e2030;
-  --surface: #24273a;
-  --surface-2: #363a4f;
-  --border: #494d64;
-  --text: #cad3f5;
-  --muted: #a5adcb;
-  --accent: #8bd5ca;
-  --accent-text: #181926;
-  --on-bright: #181926; /* instead of white, on the accent and on red */
-  --ok: #a6da95;
-  --warn: #eed49f;
-  --danger: #ed8796;
-  --info: #8aadf4;
-  --cam-bg: #181926;
+:root[data-theme="mocha"] {
+  --bg: #181825;
+  --surface: #1e1e2e;
+  --surface-2: #313244;
+  --border: #45475a;
+  --text: #cdd6f4;
+  --muted: #a6adc8;
+  --accent: #94e2d5;
+  --accent-text: #11111b;
+  --on-bright: #11111b; /* instead of white, on the accent and on red */
+  --ok: #a6e3a1;
+  --warn: #f9e2af;
+  --danger: #f38ba8;
+  --info: #89b4fa;
+  --cam-bg: #11111b;
   --shadow: none;
   --r: 6px;
   --r-lg: 10px;

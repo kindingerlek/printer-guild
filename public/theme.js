@@ -4,8 +4,8 @@
   const KEY = 'theme';
   // `bar` colors the browser's own bars like the header (--surface): light, then dark.
   const LIST = [
-    { id: '', name: 'Match device', colors: ['#e6e9ef', '#1e2030', '#8bd5ca'], bar: ['#eff1f5', '#24273a'] },
-    { id: 'macchiato', name: 'Catppuccin Macchiato', colors: ['#1e2030', '#363a4f', '#8bd5ca'], bar: ['#24273a', '#24273a'] },
+    { id: '', name: 'Match device', colors: ['#e6e9ef', '#181825', '#94e2d5'], bar: ['#eff1f5', '#1e1e2e'] },
+    { id: 'mocha', name: 'Catppuccin Mocha', colors: ['#181825', '#313244', '#94e2d5'], bar: ['#1e1e2e', '#1e1e2e'] },
     { id: 'latte', name: 'Catppuccin Latte', colors: ['#e6e9ef', '#eff1f5', '#116c71'], bar: ['#eff1f5', '#eff1f5'] },
     { id: 'graphite', name: 'Graphite', colors: ['#121212', '#262626', '#5cb8b2'], bar: ['#1a1a1a', '#1a1a1a'] },
     { id: 'paper', name: 'Paper', colors: ['#f6f5f1', '#fffefb', '#1f4fd8'], bar: ['#fffefb', '#fffefb'] },
