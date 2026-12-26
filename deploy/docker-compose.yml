@@ -19,6 +19,9 @@ services:
       SLICER_DEFAULT_URL: http://slicer:8080
       # Set this only to fix the address; it can't be changed in the hub then.
       SLICER_URL: ${SLICER_URL:-}
+      # Filament from Spoolman, by an address the container can reach (docs/installation.md#spoolman).
+      SPOOLMAN_URL: ${SPOOLMAN_URL:-}
+      SPOOLMAN_AUTO_RECORD: ${SPOOLMAN_AUTO_RECORD:-true}
       TZ: ${TZ:-UTC}
       # Home Assistant over MQTT, set up in Settings → Home Assistant,
       # or here, which takes priority (docs/home-assistant.md).

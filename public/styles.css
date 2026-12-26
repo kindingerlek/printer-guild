@@ -1230,14 +1230,13 @@ body:has(.ctl-printbar) .toasts { bottom: calc(76px + max(var(--bottom-h, 0px), 
 .settings-tabs { align-self: flex-start; max-width: 100%; box-sizing: border-box; }
 .contribution-toggle { align-self: flex-start; margin: 4px 0 8px; }
 .contribution-toggle button { min-width: 68px; }
-@media (max-width: 760px) {
-  .settings-tabs { overflow: auto hidden; scroll-padding-inline: 24px; scrollbar-width: thin; }
-  .settings-tabs[data-cut~="start"] { --cut-start: 28px; }
-  .settings-tabs[data-cut~="end"] { --cut-end: 28px; }
-  .settings-tabs:is([data-cut~="start"], [data-cut~="end"]) { mask-image: linear-gradient(to right, transparent, #000 var(--cut-start, 0px), #000 calc(100% - var(--cut-end, 0px)), transparent); }
-  .settings-tabs > * { flex: 1 0 auto; white-space: nowrap; }
-  .settings-tabs > :focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-}
+/* At any width: how much room the tabs need depends on the language and the font. */
+.settings-tabs { overflow: auto hidden; scroll-padding-inline: 24px; scrollbar-width: thin; }
+.settings-tabs[data-cut~="start"] { --cut-start: 28px; }
+.settings-tabs[data-cut~="end"] { --cut-end: 28px; }
+.settings-tabs:is([data-cut~="start"], [data-cut~="end"]) { mask-image: linear-gradient(to right, transparent, #000 var(--cut-start, 0px), #000 calc(100% - var(--cut-end, 0px)), transparent); }
+.settings-tabs > * { flex: 1 0 auto; white-space: nowrap; }
+.settings-tabs > :focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 @media (max-width: 480px) {
   .spool-fields { grid-template-columns: minmax(0,1fr); }
   .spool-dialog .dlg { padding: 16px; }

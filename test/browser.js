@@ -22,8 +22,12 @@ async function startBrowser() {
   let socket;
   const stop = async () => {
     const gone = child.exitCode != null || new Promise((resolve) => child.once('exit', resolve));
-    child.kill();
+    // Closed by itself, Chrome first ends the helpers that still write to its folder.
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: 0, method: 'Browser.close' }));
+    else child.kill();
+    const late = setTimeout(() => child.kill('SIGKILL'), 5000);
     await gone;
+    clearTimeout(late);
     // A Chrome helper can outlive it and hold these open, which would keep this process running.
     socket?.close();
     child.stderr.destroy();

@@ -4,9 +4,9 @@ What changed in each version. The running version is shown under the name in
 the app's top bar.
 
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
-Numbered versions up to 0.26.0 are Printer Hub's, and "Unreleased" builds on 0.26.0.
+Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
-## Unreleased
+## 0.30.0 — 2026-12-26
 
 **Printer Hub is now Printer Guild.** The containers, images and data volume have new
 names. To keep your data, follow
@@ -209,7 +209,9 @@ as they are.
 - Klipper and OctoPrint: a camera that couldn't be found when the hub started is
   looked for again.
 - Settings, Account, the slice dialog and the menus no longer run off the side
-  of a phone.
+  of a phone, nor the settings tabs off a tablet.
+- `SPOOLMAN_URL` and `SPOOLMAN_AUTO_RECORD` in `.env` now work with the installer and the
+  published compose file. See [Spoolman](docs/installation.md#spoolman).
 
 ### Changed
 - **A request's timeline is grouped by version** and always open, with who approved or
@@ -279,6 +281,8 @@ as they are.
   hub starts.
 - **GitHub Actions are pinned to exact commits,** with Dependabot proposing
   updates.
+- **`ws` updated to 8.23.4,** which fixes a way to use up the hub's memory
+  (GHSA-37g9-w4hg-h9qr).
 
 ## 0.26.0 — 2026-12-22
 

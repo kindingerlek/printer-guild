@@ -169,6 +169,24 @@ can use it), `PANCAKE_PORT` changes the port, `PANCAKE_HOSTS` lists names it's o
 besides IP addresses, separated by commas, and `PANCAKE_MEMORY` limits its memory
 (8 GB by default). Don't open it to the internet.
 
+## Spoolman
+
+The spools, and the filament costs of a print, come from
+[Spoolman](https://github.com/Donkie/Spoolman), which you install separately. Add its
+address to `.env` in the install folder, or to your stack's variables:
+
+```bash
+SPOOLMAN_URL=http://192.168.1.10:7912
+```
+
+Then run `docker compose up -d` there. Use the machine's address even if Spoolman runs on
+the same one: inside the container, `localhost` is the hub itself. Leave out `/api/v1`.
+
+Finished prints are subtracted from their spools automatically. If something else, such as
+Moonraker, already does that, add `SPOOLMAN_AUTO_RECORD=false`.
+
+With `docker run`, pass each one with `-e`, such as `-e SPOOLMAN_URL=http://192.168.1.10:7912`.
+
 ## First sign-in
 
 1. Open `http://<the machine's IP>:3000`.

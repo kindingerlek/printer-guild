@@ -84,7 +84,8 @@ transferred, and the statement works out who should pay whom.
 
 ### Spools
 
-Filament comes from [Spoolman](https://github.com/Donkie/Spoolman): what's left on each
+Filament comes from [Spoolman](https://github.com/Donkie/Spoolman)
+([how to connect it](docs/installation.md#spoolman)): what's left on each
 roll, where it is and who bought it. A roll can belong to several partners. When a print
 is closed, whoever it was for is charged for the filament they used of other people's.
 

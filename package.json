@@ -1,7 +1,7 @@
 {
   "name": "printer-guild",
-  "version": "0.26.0",
-  "released": "2026-12-22",
+  "version": "0.30.0",
+  "released": "2026-12-26",
   "description": "Self-hosted 3D printing for groups that share printers, filament and costs",
   "keywords": [
     "3d-printing",
