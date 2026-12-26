@@ -2454,7 +2454,7 @@
   "Address for browsers": "Endereço para navegadores",
   "Opens models in a new tab. Leave blank if browsers reach it at the address above. It can differ from the hub’s.": "Abre modelos em uma nova aba. Deixe em branco se os navegadores usam o endereço acima. Pode ser diferente do endereço do hub.",
   "Access token": "Token de acesso",
-  "Only if PancakeSlicer asks for one. Everyone who can slice receives it in their browser when they open a model there, and could use PancakeSlicer without the hub.": "Só se o PancakeSlicer pedir. Quem pode fatiar recebe o token no navegador ao abrir um modelo lá, e poderia usar o PancakeSlicer sem o hub.",
+  "Only if PancakeSlicer asks for one. It stays in the hub: PancakeSlicer asks whoever opens a model there for the token.": "Só se o PancakeSlicer pedir. Ele fica no hub: o PancakeSlicer pede o token a quem abrir um modelo lá.",
   "The slicer answered.": "O fatiador respondeu.",
   "Your browser blocked the new tab. Allow pop-ups for the hub and try again.": "O navegador bloqueou a nova aba. Permita pop-ups para o hub e tente de novo.",
   "Opening in PancakeSlicer…": "Abrindo no PancakeSlicer…",

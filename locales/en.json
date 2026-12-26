@@ -2195,7 +2195,7 @@
   "Address for browsers": "Address for browsers",
   "Opens models in a new tab. Leave blank if browsers reach it at the address above. It can differ from the hub’s.": "Opens models in a new tab. Leave blank if browsers reach it at the address above. It can differ from the hub’s.",
   "Access token": "Access token",
-  "Only if PancakeSlicer asks for one. Everyone who can slice receives it in their browser when they open a model there, and could use PancakeSlicer without the hub.": "Only if PancakeSlicer asks for one. Everyone who can slice receives it in their browser when they open a model there, and could use PancakeSlicer without the hub.",
+  "Only if PancakeSlicer asks for one. It stays in the hub: PancakeSlicer asks whoever opens a model there for the token.": "Only if PancakeSlicer asks for one. It stays in the hub: PancakeSlicer asks whoever opens a model there for the token.",
   "The slicer answered.": "The slicer answered.",
   "Your browser blocked the new tab. Allow pop-ups for the hub and try again.": "Your browser blocked the new tab. Allow pop-ups for the hub and try again.",
   "Opening in PancakeSlicer…": "Opening in PancakeSlicer…",

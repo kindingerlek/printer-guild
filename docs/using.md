@@ -339,10 +339,11 @@ OrcaSlicer that runs in the browser. Pick one under **Settings → Slicer connec
   import in the desktop app.
 
 **Access token.** If PancakeSlicer asks for a token, use one with the `admin` scope;
-changing presets needs it. **The hub hands this token to the browser of everyone who
-opens a model there.** They could then use PancakeSlicer without the hub, including its
-projects, presets and any printers added to it, and blocking them in the hub doesn't stop
-that until the token is changed. Only use this among people you trust.
+changing presets needs it. The hub keeps it and uses it only for slicing and presets.
+**Each person who opens a model there signs in on their own:** the first time,
+PancakeSlicer asks for a token, and after saving it they open the model again. Give the
+token only to people you trust with all of PancakeSlicer, including its projects and
+printers. Blocking someone in the hub doesn't take it away from them: change the token.
 
 This was made for PancakeSlicer 0.6.0. A later version may change how projects are
 stored, and opening models with it.

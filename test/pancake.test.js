@@ -228,7 +228,8 @@ test('a model opens in the same project until it changes', async () => {
     pancake.state.library.printers.push({ id: 'other', nozzles: [{ variant: 'Other' }] }, { id: 'mine', nozzles: [{ variant: MACHINE }], process: 'p', slots: [{ filament: 'f' }] });
     const { data } = await open();
     assert.match(data.url, /^https:\/\/slicer\.example\/p\/hub-[0-9a-f]{32}$/);
-    assert.equal(data.signIn, `${data.url}?token=${TOKEN}`);
+    assert.deepEqual(Object.keys(data), ['url'], 'no way to sign in is sent along');
+    assert.ok(!JSON.stringify(data).includes(TOKEN), 'the token stays in the hub');
     const [project] = pancake.state.projects.values();
     assert.deepEqual([project.record.doc.objects[0].name, project.record.doc.objects[0].instances[0].x], ['part.stl', 130]);
     const { printer, process: preset, filamentSlots } = project.record.doc;

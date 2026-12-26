@@ -3296,7 +3296,7 @@ async function handle(req, res) {
       if (parts[3] === 'download' && req.method === 'GET') {
         return sendDownload(req, res, item, url);
       }
-      // Opens a model in PancakeSlicer. The answer may carry its access token.
+      // Opens a model in PancakeSlicer, where the person signs in on their own.
       if (parts[3] === 'open-slicer' && parts.length === 4 && req.method === 'POST') {
         if (item.kind !== 'model') throw new Error('Only models can be opened in PancakeSlicer');
         const own = [...printers.values()].find((p) => slicerProfileFor(p) && canPrinter(user, p.state.id));

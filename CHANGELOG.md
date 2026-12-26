@@ -24,8 +24,9 @@ as they are.
   **Settings → Slicer connection**. It runs in the browser, also on ARM machines, and can
   be on another computer. Slice from the hub with its presets, or open a model in it in a
   new tab. Presets imported in the hub are sent to it, and any imported preset can be
-  downloaded. The compose file has it as an optional service. **With an access token, the
-  hub gives that token to everyone who opens a model there.** In your own compose file,
+  downloaded. The compose file has it as an optional service. With an access token,
+  PancakeSlicer asks each person for it when they open a model there; the hub never sends
+  it to browsers. In your own compose file,
   replace `SLICER_URL` with `SLICER_DEFAULT_URL` to choose the slicer in the app.
 - **Connect a slicer.** OrcaSlicer can read which filament is in each printer slot, and
   the preset you choose for it, from the hub. OrcaSlicer and PancakeSlicer can send

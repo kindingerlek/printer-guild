@@ -178,7 +178,7 @@ export function SlicerServicePanel({ changed }: { changed: () => void }) {
             <Field
               label={i18n.t('Access token')}
               help={i18n.t(
-                'Only if PancakeSlicer asks for one. Everyone who can slice receives it in their browser when they open a model there, and could use PancakeSlicer without the hub.'
+                'Only if PancakeSlicer asks for one. It stays in the hub: PancakeSlicer asks whoever opens a model there for the token.'
               )}
             >
               <input
