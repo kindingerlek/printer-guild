@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Printer Hub can put each printer into [Home Assistant](https://www.home-assistant.io/)
+Printer Guild can put each printer into [Home Assistant](https://www.home-assistant.io/)
 as a device, through an MQTT broker and Home Assistant's
 [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery).
 The entities appear by themselves; there's no YAML to write. It's off until you
@@ -37,7 +37,7 @@ unavailable. While a printer is off, its Online sensor is off, Status says
 You need an MQTT broker that Home Assistant uses. On Home Assistant OS that's
 usually the **Mosquitto broker** add-on with the **MQTT** integration set up.
 
-1. In Home Assistant, create a user for the hub, for example `printer-hub`
+1. In Home Assistant, create a user for the hub, for example `printer-guild`
    (**Settings → People → Users**, with **Advanced mode** on in your profile).
    The Mosquitto add-on lets any Home Assistant user sign in to the broker.
 2. In the hub, open **Settings → Home Assistant**, enter the broker's address and
@@ -55,13 +55,13 @@ usually the **Mosquitto broker** add-on with the **MQTT** integration set up.
    from the old place if the hub is connected to it.
 
    **Or with environment variables.** They win over the page, which then only
-   shows them. Set these on the `printer-hub` container, then recreate it
+   shows them. Set these on the `printer-guild` container, then recreate it
    (`docker compose up -d`):
 
    | Variable | Example | |
    | --- | --- | --- |
    | `HA_MQTT_URL` | `mqtt://192.168.1.20:1883` | The broker. Turns the feature on. `mqtts://` for TLS |
-   | `HA_MQTT_USERNAME` | `printer-hub` | |
+   | `HA_MQTT_USERNAME` | `printer-guild` | |
    | `HA_MQTT_PASSWORD` | | That user's password |
    | `HA_DISCOVERY_PREFIX` | `homeassistant` | Default. Change only if you changed it in the MQTT integration |
    | `HA_MQTT_TOPIC` | `printer-hub` | Default. Where the hub publishes its own topics. Give each hub its own if you run more than one |
@@ -74,13 +74,13 @@ usually the **Mosquitto broker** add-on with the **MQTT** integration set up.
 
    ```bash
    HA_MQTT_URL=mqtt://192.168.1.20:1883
-   HA_MQTT_USERNAME=printer-hub
+   HA_MQTT_USERNAME=printer-guild
    HA_MQTT_PASSWORD=the-password
    ```
 
    Keep the `.env` file out of git. With Portainer or another stack manager, set
    them as stack environment variables instead.
-3. Check the hub's log: `docker compose logs printer-hub | grep "Home Assistant"`.
+3. Check the hub's log: `docker compose logs printer-guild | grep "Home Assistant"`.
    It should say `connected to the MQTT broker`. The printers then show under
    **Settings → Devices & services → MQTT**.
 
@@ -176,7 +176,7 @@ rest_command:
 And an automation, which also reports when Home Assistant starts:
 
 ```yaml
-alias: Tell Printer Hub about the plug
+alias: Tell Printer Guild about the plug
 triggers:
   - trigger: state
     entity_id: switch.printer_plug
@@ -268,7 +268,9 @@ address when it needs no password, and `stream_url` isn't sent.
 
 ## Topics
 
-For automations or other MQTT tools. `printer-hub` is `HA_MQTT_TOPIC`:
+For automations or other MQTT tools. `printer-hub` is `HA_MQTT_TOPIC`. It keeps the name
+from Printer Hub, and so do the `printer_hub_` IDs, so existing devices and automations go on
+working:
 
 | Topic | Payload |
 | --- | --- |

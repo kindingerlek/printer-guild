@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Printer Hub runs in Docker on any always-on machine on the same network as
+Printer Guild runs in Docker on any always-on machine on the same network as
 your printers: a home server, a NAS, a mini PC or a Raspberry Pi.
 
 - [Before you start](#before-you-start)
@@ -14,6 +14,7 @@ your printers: a home server, a NAS, a mini PC or a Raspberry Pi.
 - [Portainer, Unraid, TrueNAS, Dockhand and other Docker UIs](#portainer-unraid-truenas-dockhand-and-other-docker-uis)
 - [Raspberry Pi and other ARM machines](#raspberry-pi-and-other-arm-machines)
 - [First sign-in](#first-sign-in)
+- [Moving from Printer Hub](#moving-from-printer-hub)
 - [Updating](#updating), [backups](#backups) and [uninstalling](#uninstalling)
 - [HTTPS and remote access](#https-and-remote-access)
 - [Settings reference](#settings-reference)
@@ -34,10 +35,10 @@ Setting up with an AI coding agent? Point it at [AGENTS.md](../AGENTS.md).
 ## Option 1: the installer (Linux, macOS, NAS, Raspberry Pi)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Shawman511/printer-hub/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/kindingerlek/printer-guild/main/install.sh | sh
 ```
 
-It checks Docker, puts the compose file in `~/printer-hub`, starts the
+It checks Docker, puts the compose file in `~/printer-guild`, starts the
 containers, waits until the hub is up, and prints the address and your
 one-time setup code. On ARM machines it leaves the slicer out (see
 [below](#raspberry-pi-and-other-arm-machines)). Re-run it any time to update.
@@ -45,14 +46,14 @@ one-time setup code. On ARM machines it leaves the slicer out (see
 You can [read the script](../install.sh) first. To choose the folder or port:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Shawman511/printer-hub/main/install.sh | PRINTER_HUB_DIR=/opt/printer-hub HUB_PORT=8080 sh
+curl -fsSL https://raw.githubusercontent.com/kindingerlek/printer-guild/main/install.sh | PRINTER_GUILD_DIR=/opt/printer-guild HUB_PORT=8080 sh
 ```
 
 ## Option 2: Docker Compose
 
 ```bash
-mkdir printer-hub && cd printer-hub
-curl -fsSLO https://raw.githubusercontent.com/Shawman511/printer-hub/main/deploy/docker-compose.yml
+mkdir printer-guild && cd printer-guild
+curl -fsSLO https://raw.githubusercontent.com/kindingerlek/printer-guild/main/deploy/docker-compose.yml
 docker compose up -d
 ```
 
@@ -60,10 +61,10 @@ The [compose file](../deploy/docker-compose.yml) runs two containers:
 
 | Container | Image | What it does |
 | --- | --- | --- |
-| `printer-hub` | `ghcr.io/shawman511/printer-hub` | The web app, on port 3000 |
-| `printer-hub-slicer` | `ghcr.io/shawman511/printer-hub-slicer` | OrcaSlicer, for slicing models (only reachable by the hub) |
+| `printer-guild` | `ghcr.io/kindingerlek/printer-guild` | The web app, on port 3000 |
+| `printer-guild-slicer` | `ghcr.io/kindingerlek/printer-guild-slicer` | OrcaSlicer, for slicing models (only reachable by the hub) |
 
-Both keep their data in the `printer-hub-data` volume. Put settings in a `.env`
+Both keep their data in the `printer-guild-data` volume. Put settings in a `.env`
 file next to the compose file:
 
 ```bash
@@ -78,7 +79,7 @@ Just the hub, without slicing (you can still upload G-code sliced on your
 computer):
 
 ```bash
-docker run -d --name printer-hub --restart unless-stopped -p 3000:3000 -v printer-hub-data:/data ghcr.io/shawman511/printer-hub:latest
+docker run -d --name printer-guild --restart unless-stopped -p 3000:3000 -v printer-guild-data:/data ghcr.io/kindingerlek/printer-guild:latest
 ```
 
 ## Option 4: build from source
@@ -86,8 +87,8 @@ docker run -d --name printer-hub --restart unless-stopped -p 3000:3000 -v printe
 For running unreleased changes, or if you'd rather not use the published images:
 
 ```bash
-git clone https://github.com/Shawman511/printer-hub.git
-cd printer-hub
+git clone https://github.com/kindingerlek/printer-guild.git
+cd printer-guild
 docker compose up -d --build
 ```
 
@@ -103,10 +104,10 @@ Install [Docker Desktop](https://www.docker.com/products/docker-desktop/),
 then in PowerShell:
 
 ```powershell
-mkdir printer-hub; cd printer-hub
-curl.exe -fsSLO https://raw.githubusercontent.com/Shawman511/printer-hub/main/deploy/docker-compose.yml
+mkdir printer-guild; cd printer-guild
+curl.exe -fsSLO https://raw.githubusercontent.com/kindingerlek/printer-guild/main/deploy/docker-compose.yml
 docker compose up -d
-docker logs printer-hub 2>&1 | Select-String "setup code" | Select-Object -Last 1
+docker logs printer-guild 2>&1 | Select-String "setup code" | Select-Object -Last 1
 ```
 
 ## Portainer, Unraid, TrueNAS, Dockhand and other Docker UIs
@@ -174,7 +175,7 @@ besides IP addresses, separated by commas, and `PANCAKE_MEMORY` limits its memor
 2. Enter the **setup code** to create the admin account. The installer prints
    it; otherwise run:
    ```bash
-   docker logs printer-hub 2>&1 | grep "setup code" | tail -n 1
+   docker logs printer-guild 2>&1 | grep "setup code" | tail -n 1
    ```
    Restarting the hub before you've used the code makes a new one, so use the
    last one the log shows.
@@ -188,11 +189,44 @@ besides IP addresses, separated by commas, and `PANCAKE_MEMORY` limits its memor
 Add more people under **Settings → Users** (admin, operator or watch-only
 viewer); see [Users and security](users-and-security.md).
 
+## Moving from Printer Hub
+
+Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub)
+and can go on with its accounts, printers, library and history. Its containers and
+volume have other names, so it has to be told where the data is. **Never run both at
+the same time:** they would share the port, the data and the printers.
+
+1. Find the volume. It's the name of the one mounted at `/data`:
+   ```bash
+   docker inspect printer-hub --format '{{range .Mounts}}{{.Name}} {{.Destination}}{{"\n"}}{{end}}'
+   ```
+2. Back it up. This is the only way back, because the new version may change the data:
+   ```bash
+   docker stop printer-hub
+   docker run --rm --volumes-from printer-hub -v "$PWD":/backup alpine tar czf /backup/printer-hub-backup.tgz -C /data .
+   ```
+3. Remove the old containers, from their folder. This keeps the volume; don't add `-v`:
+   ```bash
+   docker compose down
+   ```
+   Started with `docker run`? Use `docker rm printer-hub`.
+4. Install Printer Guild with that volume's name:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kindingerlek/printer-guild/main/install.sh | HUB_VOLUME=printer-hub-data sh
+   ```
+   With Compose or a Docker UI, set `HUB_VOLUME` in `.env` or the stack's variables
+   instead. **Without it the hub starts empty**, with your data still in the old volume.
+5. Copy your other settings from the old `.env`, such as `HUB_PORT`. In override files
+   of your own, rename the `printer-hub` service to `printer-guild`.
+
+Home Assistant devices and automations go on working: their names in MQTT are the same.
+PancakeSlicer, if you use it, starts with a new volume of its own.
+
 ## Updating
 
 - Installer: run it again.
 - Compose: `docker compose pull && docker compose up -d`
-- `docker run`: `docker pull ghcr.io/shawman511/printer-hub:latest`, then
+- `docker run`: `docker pull ghcr.io/kindingerlek/printer-guild:latest`, then
   remove and re-create the container with the same command.
 
 Your accounts, printers, library and job log are kept (they're in the volume).
@@ -201,25 +235,25 @@ lists what changed.
 
 ## Backups
 
-Everything is in the `printer-hub-data` volume (`/data` in the containers):
+Everything is in the `printer-guild-data` volume (`/data` in the containers):
 `printers.json`, `auth.json`, `jobs.json`, `spools.json` and `library/`. To
 back it up:
 
 ```bash
-docker run --rm --volumes-from printer-hub -v "$PWD":/backup alpine tar czf /backup/printer-hub-backup.tgz -C /data .
+docker run --rm --volumes-from printer-guild -v "$PWD":/backup alpine tar czf /backup/printer-guild-backup.tgz -C /data .
 ```
 
 To restore, from the folder with the compose file and the archive:
 
 ```bash
 docker compose stop
-docker run --rm --volumes-from printer-hub -v "$PWD":/backup alpine sh -c 'rm -rf /data/* && tar xzf /backup/printer-hub-backup.tgz -C /data'
+docker run --rm --volumes-from printer-guild -v "$PWD":/backup alpine sh -c 'rm -rf /data/* && tar xzf /backup/printer-guild-backup.tgz -C /data'
 docker compose start
 ```
 
 ## Uninstalling
 
-From the folder with the compose file (`~/printer-hub` if you used the installer):
+From the folder with the compose file (`~/printer-guild` if you used the installer):
 
 ```bash
 docker compose down
@@ -231,7 +265,7 @@ That keeps your data. To delete all of it too, including the downloaded images:
 docker compose down -v --rmi all
 ```
 
-For Option 3, `docker rm -f printer-hub` and `docker volume rm printer-hub-data`.
+For Option 3, `docker rm -f printer-guild` and `docker volume rm printer-guild-data`.
 
 ## HTTPS and remote access
 
@@ -246,10 +280,11 @@ The session cookie is marked Secure automatically when the proxy sends
 
 ## Settings reference
 
-Environment variables for the `printer-hub` container:
+Environment variables for the `printer-guild` container:
 
 | Variable | Default | |
 | --- | --- | --- |
+| `HUB_VOLUME` | `printer-guild-data` | In the compose files, not in the container: the volume with the data |
 | `TZ` | `UTC` | Time zone for the job log |
 | `SLICER_DEFAULT_URL` | `http://slicer:8080` in the compose file | The hub's OrcaSlicer container, used until another slicer is chosen in the app |
 | `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |

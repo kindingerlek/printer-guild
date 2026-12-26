@@ -17,7 +17,7 @@ The FlashForge and Anycubic drivers are used daily on real printers. The
 Klipper, OctoPrint and PrusaLink drivers follow those projects' documented
 APIs and are tested against simulated servers in [`test/`](../test/), but haven't
 been run against every model. If something doesn't work with yours, please
-[open an issue](https://github.com/Shawman511/printer-hub/issues).
+[open an issue](https://github.com/kindingerlek/printer-guild/issues).
 
 Not supported yet: Bambu Lab, Elegoo Centauri (SDCP) and Creality printers on
 stock (non-Klipper) firmware. Adding a printer type is one file in

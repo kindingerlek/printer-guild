@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-How the Printer Hub's screens should look and behave. Read it before adding or
+How the Printer Guild's screens should look and behave. Read it before adding or
 changing anything in `frontend/` or `public/styles.css`.
 
 **This is the target, not a description of today's screens.** Many don't follow it

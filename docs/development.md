@@ -5,8 +5,8 @@
 ## Run it locally
 
 ```bash
-git clone https://github.com/Shawman511/printer-hub.git
-cd printer-hub
+git clone https://github.com/kindingerlek/printer-guild.git
+cd printer-guild
 npm install
 npm run demo                  # two simulated printers, no hardware
 node test/fake-printers.js    # fake Klipper, OctoPrint and PrusaLink printers to add in Settings
@@ -36,7 +36,7 @@ the default is `1`, so automated tests remain deterministic:
 
 ```bash
 npm ci
-scripts/demo-seed/reset.sh --yes --project printer-hub
+scripts/demo-seed/reset.sh --yes --project printer-guild
 ```
 
 This **deletes everything** in that demo, including its Spoolman, and tells the
@@ -107,6 +107,6 @@ API (needs a session cookie from `POST /api/auth/login`): `GET /api/printers`, `
 2. Push a tag such as `v0.11.0`.
 
 The [release](../.github/workflows/release.yml) workflow runs the tests,
-publishes `ghcr.io/shawman511/printer-hub` (amd64 + arm64) and
-`printer-hub-slicer` (amd64), then runs `install.sh` on a clean machine
+publishes `ghcr.io/kindingerlek/printer-guild` (amd64 + arm64) and
+`printer-guild-slicer` (amd64), then runs `install.sh` on a clean machine
 against the new images.

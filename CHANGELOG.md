@@ -3,9 +3,22 @@
 What changed in each version. The running version is shown under the name in
 the app's top bar.
 
+Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
+Numbered versions up to 0.26.0 are Printer Hub's, and "Unreleased" builds on 0.26.0.
+
 ## Unreleased
 
+**Printer Hub is now Printer Guild.** The containers, images and data volume have new
+names. To keep your data, follow
+[Moving from Printer Hub](docs/installation.md#moving-from-printer-hub): without
+`HUB_VOLUME` the hub starts empty. The installer stops instead of adding a second hub
+next to Printer Hub. Home Assistant devices, MQTT topics and who bought each spool stay
+as they are.
+
 ### Added
+- **Catppuccin is the default theme.** **Match device** uses Latte when the device is in
+  light mode and Macchiato in dark. Both can also be picked on the **Account** page, next
+  to the earlier themes, which are all still there.
 - **Slice with PancakeSlicer.** Choose it instead of OrcaSlicer, and its address, under
   **Settings → Slicer connection**. It runs in the browser, also on ARM machines, and can
   be on another computer. Slice from the hub with its presets, or open a model in it in a

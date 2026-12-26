@@ -1,4 +1,4 @@
-# Using Printer Hub
+# Using Printer Guild
 
 [← Back to the README](../README.md)
 
@@ -113,7 +113,7 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 ## Files: library, uploads and starting prints
 
 - **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
-  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-hub-data` volume in
+  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
   each file was sliced for, and suggests a matching printer. **Send** copies the
   file to a printer. **Print…** sends it if needed, then opens the print dialog.
