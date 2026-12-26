@@ -16,6 +16,22 @@ next to Printer Hub. Home Assistant devices, MQTT topics and who bought each spo
 as they are.
 
 ### Added
+- **Comments and photos.** On a library file, for whoever printed it; on a filament or
+  a spool; and
+  from your own printed request, which saves the file to your library if it isn't there.
+  You choose who sees a comment on a file, and its owner can let everyone who opens it
+  comment. Up to 10 photos each, made smaller and without their location before they are
+  sent. You can change or delete a comment for 2 hours; admins can always delete those
+  they see.
+- **Formatted text in comments and notes.** Bold, lists, links and more, written as they will
+  look, in comments, reviews, request and maintenance notes, and a spool's notes. It is saved
+  as markdown, in Spoolman too.
+- **Photos in request reviews**, when rejecting, approving or sending a new version.
+- **Prints with a filament**, in its details, with a search by file, person or outcome.
+- **Where it was bought**, on each spool: a link or an address, kept in Spoolman in a
+  field of its own.
+- **Permissions to comment on filaments and spools, and to send photos.** Admins, operators and
+  members have them; accounts with customized permissions need them given.
 - **Catppuccin is the default theme.** **Match device** uses Latte when the device is in
   light mode and Mocha in dark. Both can also be picked on the **Account** page, next
   to the earlier themes, which are all still there.
@@ -196,6 +212,11 @@ as they are.
   of a phone.
 
 ### Changed
+- **A request's timeline is grouped by version** and always open, with who approved or
+  rejected each one and why. Queue and printing steps are folded.
+- **Filament and spool details come in parts**: general information, prints or consumption
+  and shares, and comments, instead of one long page.
+- **Approving always opens a window**, for an optional comment and photos.
 - **One look and one way of working on most pages.** Tables sort from their column
   titles, filters sit in one bar, and each row shows its main action with the rest
   under **⋯**, where Delete always is. Dates read the same everywhere, and dialogs

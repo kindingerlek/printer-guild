@@ -1,6 +1,7 @@
 // What every step of the story shares: requests to the hub as each person, the
 // clock, the sentences that become docs/demo-story.md and what exists so far.
 const fs = require('node:fs');
+const { plainText } = require('../../lib/markdown');
 
 const need = (name) => process.env[name] || (() => { throw new Error(`${name} is missing. Run scripts/demo-seed/reset.sh instead.`); })();
 const PASSWORD = '123456'; // every account of the demo
@@ -14,7 +15,7 @@ const personOf = (text) => keyOf(NAMES, text);
 const printerOf = (text) => keyOf(PRINTERS, text);
 
 // What the story made so far, by the name it uses for each. `print` is the last one started.
-const story = { ids: {}, filaments: {}, rolls: [], files: {}, requests: {}, plans: {}, repairs: [], print: null, expense: null, sale: null };
+const story = { ids: {}, filaments: {}, rolls: [], files: {}, requests: {}, plans: {}, repairs: [], print: null, comment: null, expense: null, sale: null };
 const { ids } = story;
 // Of rolls of the same filament, the story means the last one bought.
 const roll = (filament) => story.rolls.findLast((r) => r.filament === filament) || (() => { throw new Error(`Nobody bought ${filament} yet`); })();
@@ -27,6 +28,9 @@ const centsOf = (text) => Math.round(Number(text.replace('$', '')) * 100);
 const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
 // A quote that ends the sentence, without a second full stop.
 const quote = (text) => `“${text}”${/[.!?]$/.test(text) ? '' : '.'}`;
+// Long texts are markdown, with "\n" for a new line. The written story has only their words.
+const rich = (text = '') => text.replaceAll('\\n', '\n');
+const words = (text) => quote(plainText(rich(text)));
 const duration = (min) => [Math.floor(min / 60) && `${Math.floor(min / 60)} h`, min % 60 && `${min % 60} min`].filter(Boolean).join(' ');
 const minutesOf = (text) => Number(/(\d+) h/.exec(text)?.[1] || 0) * 60 + Number(/(\d+) min/.exec(text)?.[1] || 0);
 
@@ -137,7 +141,7 @@ function writeStory(file) {
 
 module.exports = {
   need, PASSWORD, LAST_DAY, NAMES, PRINTERS, PHONE, personOf, printerOf, story, ids, roll,
-  name, money, centsOf, list, quote, duration, minutesOf, key,
+  name, money, centsOf, list, quote, rich, words, duration, minutesOf, key,
   sessions, answer, control, spoolman, signIn, signUp, call, get, post, patch, put, upload, rows, until, printerState,
   dayStart, date, dayOf, now, at, wait, chapter, event, writeStory,
 };

@@ -1,6 +1,6 @@
 // Maintenance plans, repairs and hour meters.
 const { When } = require('@cucumber/cucumber');
-const { PRINTERS, story, ids, personOf, printerOf, name, money, centsOf, quote, key, get, post, patch, upload, date, event } = require('../hub');
+const { PRINTERS, story, ids, personOf, printerOf, name, money, centsOf, rich, words, key, get, post, patch, upload, date, event } = require('../hub');
 const { categoryOf } = require('../money');
 const { picture } = require('../shapes');
 
@@ -20,7 +20,7 @@ When('this maintenance is planned:', async (table) => {
   for (const row of table.hashes()) {
     const who = personOf(row.by), printer = printerOf(row.printer), title = row.task;
     await event(`${name(who)} planned “${title}” for the ${row.printer}, ${row.repeats}.`, async () => {
-      const { id } = await post(who, '/api/maintenance/plans', { printer, title, notes: row.notes || undefined, ...schedule(row.repeats, row['first on day']) });
+      const { id } = await post(who, '/api/maintenance/plans', { printer, title, notes: rich(row.notes) || undefined, ...schedule(row.repeats, row['first on day']) });
       story.plans[title] = { id, printer };
     });
   }
@@ -35,9 +35,9 @@ const costs = (table) => {
 async function maintain(who, title, notes, share = null, table = null) {
   const { id, printer } = story.plans[title], { parts, extraCents, total } = costs(table);
   const categoryId = share && (await categoryOf(who, share.category)).id;
-  await event(`${name(who)} did “${title}” on the ${PRINTERS[printer]}${total ? `, spending ${money(total)}${share ? ', shared by the printer’s owners' : ''}` : ''}: ${quote(notes)}`, async () => {
+  await event(`${name(who)} did “${title}” on the ${PRINTERS[printer]}${total ? `, spending ${money(total)}${share ? ', shared by the printer’s owners' : ''}` : ''}: ${words(notes)}`, async () => {
     const { revision } = await get(who, `/api/maintenance/plans/${id}`);
-    await post(who, `/api/maintenance/plans/${id}/complete`, { requestId: key(), revision, notes, ...(table ? { parts, extraCents } : {}), ...(share ? { share: { categoryId, paidBy: ids[share.paidBy] } } : {}) });
+    await post(who, `/api/maintenance/plans/${id}/complete`, { requestId: key(), revision, notes: rich(notes), ...(table ? { parts, extraCents } : {}), ...(share ? { share: { categoryId, paidBy: ids[share.paidBy] } } : {}) });
   });
 }
 When('{person} does {string}: {string}', (who, title, notes) => maintain(who, title, notes));
@@ -46,7 +46,7 @@ When('{person} does {string}: {string}, with these costs under {string}, shared 
 When('{person} skips this week’s {string}: {string}', (who, title, notes) =>
   event(`${name(who)} skipped this week’s “${title}”: the printer will be busy.`, async () => {
     const { id } = story.plans[title], { revision } = await get(who, `/api/maintenance/plans/${id}`);
-    await post(who, `/api/maintenance/plans/${id}/skip`, { requestId: key(), revision, notes });
+    await post(who, `/api/maintenance/plans/${id}/skip`, { requestId: key(), revision, notes: rich(notes) });
   }));
 When('{person} cancels the plan {string} because {string}', (who, title, reason) =>
   event(`${name(who)} cancelled the plan “${title}”: ${reason}.`, async () => {
@@ -58,8 +58,8 @@ When('{person} cancels the plan {string} because {string}', (who, title, reason)
 
 async function repair(who, title, printer, notes, table = null) {
   const { parts, total } = costs(table);
-  const { id } = await event(`${name(who)} recorded a repair on the ${PRINTERS[printer]}, “${title}”${total ? `, for ${money(total)}` : ''}${notes ? `: ${quote(notes)}` : '.'}`, () =>
-    post(who, '/api/maintenance/records', { requestId: key(), printer, title, notes, parts: table ? parts : undefined }));
+  const { id } = await event(`${name(who)} recorded a repair on the ${PRINTERS[printer]}, “${title}”${total ? `, for ${money(total)}` : ''}${notes ? `: ${words(notes)}` : '.'}`, () =>
+    post(who, '/api/maintenance/records', { requestId: key(), printer, title, notes: rich(notes), parts: table ? parts : undefined }));
   story.repairs.push({ id, title, printer, parts });
 }
 When('{person} records the repair {string} on the {printer}: {string}', (who, title, printer, notes) => repair(who, title, printer, notes));

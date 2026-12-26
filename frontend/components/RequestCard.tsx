@@ -10,6 +10,8 @@ import { FileDrop } from './FileDrop';
 import { Badge, type BadgeTone } from './Badge';
 import { Button } from './Button';
 import { Card } from './Card';
+import { Comments } from './Comments';
+import { PhotoPicker } from './Photos';
 import { DateTime } from './DateTime';
 import { checkFields, Field } from './Field';
 import { askDiscard } from './leaveGuard';
@@ -22,6 +24,8 @@ import { ApprovalDialog } from '../requests/ApprovalDialog';
 import { NewRequestDialog } from '../requests/NewRequestDialog';
 import { RequestTimeline } from '../requests/RequestTimeline';
 import { RequestForecast, isPrintReady } from '../requests/RequestForecast';
+import { RichText } from '../richtext/RichText';
+import { plainText } from '../../lib/markdown';
 
 export const stageLabels = {
   pending: 'In review',
@@ -271,6 +275,9 @@ export function RequestCard({
     [messageError, setMessageError] = useState<string>(),
     [detailsOpen, setDetailsOpen] = useState(initiallyOpen || !!draft),
     [rejecting, setRejecting] = useState(!!draft?.reason),
+    [reasonPhotos, setReasonPhotos] = useState<string[]>([]),
+    [versionPhotos, setVersionPhotos] = useState<string[]>([]),
+    [sendingPhotos, setSendingPhotos] = useState(false),
     [repeating, setRepeating] = useState(false),
     [approving, setApproving] = useState<{ enqueue: boolean } | null>(null);
   function keep(next: { reason: string; message: string }) {
@@ -279,10 +286,15 @@ export function RequestCard({
     if (next.reason || next.message) drafts.set(draftKey, next);
     else drafts.delete(draftKey);
   }
-  const sent = () => keep({ reason: '', message: '' });
+  const sent = () => {
+    keep({ reason: '', message: '' });
+    setReasonPhotos([]);
+    setVersionPhotos([]);
+  };
   async function stopRejecting() {
-    if (reason.trim() && !(await askDiscard())) return;
+    if ((reason.trim() || reasonPhotos.length) && !(await askDiscard())) return;
     keep({ reason: '', message: revisionMessage });
+    setReasonPhotos([]);
     setReasonError(undefined);
     setRejecting(false);
   }
@@ -320,11 +332,6 @@ export function RequestCard({
       setBusy(false);
     }
   }
-  // A print-ready file is approved with its cost; anything else right away.
-  const approve = (enqueue: boolean, note: string) => {
-    if (isPrintReady(item)) setApproving({ enqueue });
-    else void action('/decision', { decision: 'approved', reason: note, version: item.version, enqueue });
-  };
   return (
     <Card
       className="request-card"
@@ -369,13 +376,14 @@ export function RequestCard({
                   name: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
                   primary: true,
                   disabled: busy,
-                  run: () => (canReview ? approve(true, '') : void action('/enqueue', { version: item.version })),
+                  run: () =>
+                    canReview ? setApproving({ enqueue: true }) : void action('/enqueue', { version: item.version }),
                 },
               canReview && {
                 label: i18n.t('Approve'),
                 name: i18n.t('Approve request'),
                 disabled: busy,
-                run: () => approve(false, reason),
+                run: () => setApproving({ enqueue: false }),
               },
               canReview && {
                 label: i18n.t('Reject'),
@@ -450,14 +458,15 @@ export function RequestCard({
                 {i18n.t('From the library, version {{number}}', { number: item.libraryVersion })}
               </p>
             )}
-            {item.decisionReason && (
-              <p className="request-notes">
-                {i18n.t('Reason:')} {item.decisionReason}
-              </p>
-            )}
           </div>
           {detailsOpen && <RequestForecast item={item} user={user} />}
           {detailsOpen && <RequestTimeline item={item} />}
+          {detailsOpen && printed && item.ownerId === user.id && (
+            <div className="request-comments">
+              <span className="request-detail-label">{i18n.t('Comments on the print')}</span>
+              <Comments kind="request" id={item.id} />
+            </div>
+          )}
           <details
             className="request-history"
             onToggle={(event) => {
@@ -472,8 +481,8 @@ export function RequestCard({
               <p key={version.version}>
                 {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
                 {i18n.t(version.decision ? stageLabels[version.decision] : 'No decision')}
-                {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`}{' '}
-                · SHA-256 {version.fileSha256}
+                {version.decisionReason && ` · ${plainText(version.decisionReason)}`}{' '}
+                {version.message && ` · ${plainText(version.message)}`} · SHA-256 {version.fileSha256}
               </p>
             ))}
           </details>
@@ -487,12 +496,17 @@ export function RequestCard({
                 const errors = checkFields(event.currentTarget, ['reason'], { reason: i18n.t('Fill in this field') });
                 setReasonError(blank ? i18n.t('Fill in this field') : errors.reason);
                 if (blank || errors.reason) return reasonInput.current?.focus();
-                void action('/decision', { decision: 'rejected', reason, version: item.version });
+                void action('/decision', {
+                  decision: 'rejected',
+                  reason,
+                  version: item.version,
+                  photos: reasonPhotos,
+                });
               }}
             >
               <div className="request-reason-highlight">
                 <Field label={i18n.t('Reason for rejection')} error={reasonError}>
-                  <textarea
+                  <RichText
                     ref={reasonInput}
                     name="reason"
                     rows={3}
@@ -503,8 +517,11 @@ export function RequestCard({
                   />
                 </Field>
               </div>
+              {can(user, 'photos:upload') && (
+                <PhotoPicker photos={reasonPhotos} change={setReasonPhotos} busy={setSendingPhotos} disabled={busy} />
+              )}
               <div className="request-decision-actions">
-                <Button type="submit" variant="danger" disabled={busy}>
+                <Button type="submit" variant="danger" disabled={busy || sendingPhotos}>
                   {i18n.t('Reject')}
                 </Button>
                 <Button variant="ghost" disabled={busy} onClick={() => void stopRejecting()}>
@@ -529,6 +546,7 @@ export function RequestCard({
                       version: item.version,
                       ...(await requestFile(file, libraryId)),
                       message: revisionMessage,
+                      photos: versionPhotos,
                     },
                     'PUT'
                   );
@@ -548,7 +566,7 @@ export function RequestCard({
                 }}
               />
               <Field label={i18n.t('Revision message')} error={messageError}>
-                <textarea
+                <RichText
                   name="message"
                   required
                   maxLength={1000}
@@ -557,6 +575,9 @@ export function RequestCard({
                   placeholder={i18n.t('Example: Adjusted wall thickness and improved supports')}
                 />
               </Field>
+              {can(user, 'photos:upload') && (
+                <PhotoPicker photos={versionPhotos} change={setVersionPhotos} busy={setSendingPhotos} disabled={busy} />
+              )}
               <div className="request-replace-actions">
                 {['pending', 'approved'].includes(item.status) && (
                   <Button
@@ -579,7 +600,7 @@ export function RequestCard({
                     {i18n.t('Cancel request')}
                   </Button>
                 )}
-                <RequestSubmitButton busy={busy}>{i18n.t('Submit new version')}</RequestSubmitButton>
+                <RequestSubmitButton busy={busy || sendingPhotos}>{i18n.t('Submit new version')}</RequestSubmitButton>
               </div>
             </form>
           )}

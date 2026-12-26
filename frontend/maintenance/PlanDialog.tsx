@@ -12,6 +12,7 @@ import { Wizard } from '../components/Wizard';
 import { formatDate } from '../dates';
 import { buildRule, parseHours, readRule, templates } from './model';
 import type { Frequency, Overview, Plan } from './model';
+import { RichText } from '../richtext/RichText';
 
 const frequencies: [Frequency, string][] = [
   ['none', 'Does not repeat'],
@@ -322,7 +323,7 @@ export function PlanDialog({
                     )}
                   </Field>
                   <Field label={i18n.t('Notes')}>
-                    <textarea rows={3} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                    <RichText rows={3} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
                   </Field>
                 </div>
               ),

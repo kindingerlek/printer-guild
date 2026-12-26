@@ -823,12 +823,22 @@ test('spool details show filament data, distinguish empty stock and omit missing
   assert.doesNotMatch(empty, /<progress/); // the stock is on the line with the spool's name
   assert.match(renderSpoolStock({ ...spool, remaining_weight: 0 }), /<progress[^>]+value="0" max="750".*0 \/ 750 g/);
   assert.match(empty, /Edit · Location/);
-  assert.equal((empty.match(/<form hidden="" noValidate="" class="filament-editor"/g) || []).length, 9);
+  assert.equal((empty.match(/<form hidden="" noValidate="" class="filament-editor"/g) || []).length, 10);
   assert.match(empty, /<input[^>]+aria-label="Location"[^>]+disabled/);
   assert.match(empty, /filament-costs-heading.*Add contributions/);
   assert.match(empty, /No contributions or spending yet/);
   assert.doesNotMatch(empty, /undefined/);
   assert.doesNotMatch(renderSpoolStock(spool), /<progress/);
+});
+
+test('spool details come in parts, with the general information first', () => {
+  const html = componentModule.exports.renderSpoolDetails({ id: 42, filament: { id: 7, name: 'Ocean' } });
+  assert.match(html, /aria-pressed="true">General information<.*aria-pressed="false">Consumption and shares<.*aria-pressed="false">Comments</);
+  const [, general, usage, comments] = html.split(/<div(?: hidden="")?>(?=<div class="purchase-summary|<div class="spool-reserves|<section class="comments-section)/);
+  assert.match(general, /Amount paid.*Remaining weight.*Where it was bought/);
+  assert.match(usage, /Filament reserves.*Contributions and spending by partner/);
+  assert.match(comments, /aria-label="Comments"/);
+  assert.equal((html.match(/<div hidden="">/g) || []).length, 2);
 });
 
 test('spool details separate contributions from material and shared costs for this spool only', () => {
@@ -1440,15 +1450,48 @@ test('cancel is offered on any print or only on the person’s own', () => {
   assert.deepEqual(['all', 'own', null].map((scope) => mayStop(user(scope), { ownJob: 'j' })), [true, true, false]);
 });
 
-test('the request timeline names every step in order', () => {
+test('the request timeline says who decided on each version and why, latest first', () => {
   const html = componentModule.exports.renderTimeline([
-    { kind: 'submitted', at: 1, version: 1, actor: 'ana', file: 'part.gcode', note: 'Thanks' },
-    { kind: 'moved', at: 2, version: 1, actor: 'op', from: 3, to: 1, note: 'Urgent' },
-    { kind: 'dispatch-sending', at: 3, version: 1, actor: 'op' },
-    { kind: 'print-completed', at: 4, version: 1, actor: null },
+    { kind: 'submitted', at: 1, version: 1, actor: 'ana', actorId: 'a', file: 'part.gcode', note: 'Thanks' },
+    { kind: 'rejected', at: 2, version: 1, actor: 'bia', actorId: 'b', note: 'Too thin', photos: ['p1'] },
+    { kind: 'revised', at: 3, version: 2, actor: 'ana', actorId: 'a', file: 'part2.gcode', note: 'Thicker' },
+    { kind: 'approved', at: 4, version: 2, actor: 'caio', actorId: 'c', note: '' },
+    { kind: 'moved', at: 5, version: 2, actor: 'op', from: 3, to: 1, note: 'Urgent' },
+    { kind: 'dispatch-sending', at: 6, version: 2, actor: 'op' },
+    { kind: 'print-completed', at: 7, version: 2, actor: null },
   ]);
-  assert.equal((html.match(/<li>/g) || []).length, 3);
-  assert.ok(html.indexOf('Request submitted') < html.indexOf('Position 3 to 1') && html.indexOf('Urgent') < html.indexOf('Print completed'));
+  const order = ['Approved by caio', 'No reason given', 'Position 3 to 1', 'Rejected by bia', 'Too thin', '/api/photos/p1'];
+  assert.deepEqual(order.map((text) => html.indexOf(text)), order.map((text) => html.indexOf(text)).sort((a, b) => a - b));
+  assert.ok(order.every((text) => html.includes(text)), html);
+  assert.match(html, /<summary>Queue and printing · Print completed/);
+  assert.equal((html.match(/<details/g) || []).length, 1);
+  const waiting = componentModule.exports.renderTimeline([
+    { kind: 'submitted', at: 1, version: 1, actor: 'ana' }, { kind: 'revised', at: 2, version: 2, actor: 'ana' },
+  ]);
+  assert.ok(waiting.indexOf('Waiting for review') < waiting.indexOf('Replaced before a decision'));
+});
+
+test('a comment says who wrote it, who sees it and what the reader may do', () => {
+  const { renderComments, linkOf } = componentModule.exports;
+  const comment = { id: 'c', text: 'Nice', photos: ['p'], author: 'ana', authorId: 'a', everyone: false, createdAt: 1, editedAt: 2, editable: false, removable: true };
+  const html = renderComments({ comments: [comment], may: { comment: true, photos: true } });
+  assert.match(html, /ana.*edited.*Only the author and the file’s owner.*Delete.*Nice/s);
+  assert.doesNotMatch(html, />Edit</);
+  assert.doesNotMatch(renderComments({ comments: [{ ...comment, removable: false }], may: {} }), />Delete</);
+  assert.equal(linkOf('www.shop.example/a').href, 'https://www.shop.example/a');
+  for (const text of ['Main St, 10', 'javascript:alert(1)', 'https://', '', undefined]) assert.equal(linkOf(text), null);
+});
+
+test('texts about comments and photos are translated', () => {
+  const pt = require('../locales/pt-BR.json'), en = require('../locales/en.json');
+  const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const texts = [
+    ...read('lib/comments.js').matchAll(/fail\('([^']+ [^']+)'/g),
+    ...['components/Comments', 'components/Photos', 'spools/FilamentPrints', 'requests/RequestTimeline']
+      .flatMap((file) => [...read(`frontend/${file}.tsx`).matchAll(/i18n\.t\(\s*'([^']+)'/g)]),
+  ].map((m) => m[1]);
+  assert.ok(texts.length > 40, String(texts.length));
+  for (const text of texts) assert.ok(pt[text] && en[text], text);
 });
 
 test('closing a print asks for a decision only when it can be closed', () => {

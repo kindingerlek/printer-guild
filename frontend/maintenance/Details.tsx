@@ -21,6 +21,7 @@ import { ACCEPT, uploadFile } from './RecordDialog';
 import { reminderLabel } from './PlanDialog';
 import { describeSchedule, formatHours, leftText, parseHours, recordStatus, statusLabels } from './model';
 import type { MaintenanceRecord, Plan } from './model';
+import { Markdown } from '../richtext/Markdown';
 
 const tones: Record<string, BadgeTone> = {
   overdue: 'danger',
@@ -127,7 +128,7 @@ export function PlanDetails({
             plan.recipientNames.length ? plan.recipientNames.join(', ') : i18n.t('Whoever manages maintenance'),
           ],
           ['Created by', plan.createdBy],
-          ['Notes', plan.notes && <span className="maintenance-notes">{plan.notes}</span>],
+          ['Notes', plan.notes && <Markdown className="maintenance-notes" text={plan.notes} />],
         ]}
       />
       <h4>{i18n.t('History')}</h4>
@@ -261,7 +262,9 @@ export function RecordDetails({
         ]}
       />
       <h4>{i18n.t('Notes')}</h4>
-      <div className="maintenance-notes">{field('notes', 'Notes', record.notes, 'textarea', { maxLength: 4000 })}</div>
+      <div className="maintenance-notes">
+        {field('notes', 'Notes', record.notes && <Markdown text={record.notes} />, 'textarea', { maxLength: 4000 })}
+      </div>
       {costs ? (
         <>
           <h4>{i18n.t('Costs')}</h4>

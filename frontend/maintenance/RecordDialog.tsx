@@ -13,6 +13,7 @@ import { Modal } from '../components/Modal';
 import { CostFields, costNames, costsBody, costsTotal, emptyCosts } from './CostFields';
 import { formatHours, newRequestId, parseHours } from './model';
 import type { MaintenanceRecord, Overview, Plan } from './model';
+import { RichText } from '../richtext/RichText';
 
 export const ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf';
 export async function uploadFile(record: string, file: File) {
@@ -155,7 +156,7 @@ export function RecordDialog({
             </Field>
           </div>
           <Field label={i18n.t('Notes')}>
-            <textarea name="notes" rows={3} maxLength={4000} />
+            <RichText name="notes" rows={3} maxLength={4000} />
           </Field>
           <section className="maintenance-section">
             <h4>{i18n.t('Parts and costs (optional)')}</h4>

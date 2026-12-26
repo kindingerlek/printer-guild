@@ -17,6 +17,7 @@ import { useLeaveGuard } from '../components/useLeaveGuard';
 import { FilamentColor } from './FilamentInventory';
 import type { User } from '../types';
 import { formatMoney as money, moneyInput } from '../currency';
+import { RichText } from '../richtext/RichText';
 
 export type Vendor = { id: number; name: string; comment?: string; empty_spool_weight?: number };
 export type Filament = {
@@ -41,6 +42,7 @@ export type InventorySpool = {
   location?: string;
   lot_nr?: string;
   price?: number;
+  purchase?: string; // a link or an address
   comment?: string;
   first_used?: string;
   last_used?: string;
@@ -58,6 +60,7 @@ export function spoolFields(s?: InventorySpool) {
     location: s?.location ?? '',
     lotNumber: s?.lot_nr ?? '',
     comment: s?.comment ?? '',
+    purchase: s?.purchase ?? '',
     firstUsed: s?.first_used?.slice(0, 10) ?? '',
     lastUsed: s?.last_used?.slice(0, 10) ?? '',
   };
@@ -266,6 +269,16 @@ export function SpoolDialog({
     content: (
       <>
         {!link && chosen}
+        {!link && !created && (
+          <Field label={t('Where it was bought')} help={t('A link to the listing or the address of the shop.')}>
+            <input
+              name="purchase"
+              maxLength={1000}
+              value={fields.purchase}
+              onChange={(e) => setFields({ ...fields, purchase: e.target.value })}
+            />
+          </Field>
+        )}
         {created && <p role="status">{t('Spool saved. Retry contributions only.')}</p>}
         {!!candidates.length && (
           <fieldset className="finance-members contribution-fields">
@@ -532,8 +545,8 @@ export function SpoolDialog({
                 {field('lotNumber', 'Lot number', 'text', { maxLength: 64 })}
                 {field('firstUsed', 'First used', 'date', { max: fields.lastUsed })}
                 {field('lastUsed', 'Last used', 'date', { min: fields.firstUsed })}
-                <Field label={t('Comment')} className="spool-comment">
-                  <textarea
+                <Field label={t('Notes')} className="spool-comment">
+                  <RichText
                     maxLength={900}
                     value={fields.comment}
                     onChange={(e) => setFields({ ...fields, comment: e.target.value })}

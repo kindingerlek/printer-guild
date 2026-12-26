@@ -1,7 +1,7 @@
 // Everything the story left behind, as text that is the same on every run: dates
 // become a distance from today, and what is secret or internal is left out.
 const crypto = require('node:crypto');
-const { get, spoolman, dayStart, LAST_DAY, NAMES, ids } = require('./hub');
+const { get, rows, spoolman, dayStart, LAST_DAY, NAMES, ids } = require('./hub');
 
 // spoolmanUpdatedAt is when the hub last read Spoolman, which it does again as soon as the demo opens.
 const HIDDEN = new Set(['spoolmanUpdatedAt', 'token', 'avatarUrl', 'registered', 'updatedAt', 'temps', 'size']);
@@ -29,6 +29,11 @@ async function snapshot() {
     for (const filter of ['inbox', 'archived', 'snoozed']) out[`notifications ${who} ${filter}`] = await get(who, `/api/notifications?filter=${filter}`);
     out[`statement ${who}`] = await get('admin', `/api/member-statement/${ids[who]}`);
   }
+  // Read from the database, as some comments are only for their author and the file's owner.
+  out.comments = await rows('SELECT * FROM comments ORDER BY created_at, id');
+  out.photos = await rows('SELECT parent_kind, parent, position, type FROM photos ORDER BY created_at, id');
+  out['files open to comments'] = await rows('SELECT file FROM comments_open ORDER BY file');
+  for (const { id } of out['/api/print-requests']) out[`timeline ${id}`] = await get('admin', `/api/print-requests/${id}/timeline`);
   out.filaments = await spoolman('GET', '/filament');
   const text = JSON.stringify(normal(out), null, 1);
   return { text, hash: crypto.createHash('sha256').update(text).digest('hex').slice(0, 16) };

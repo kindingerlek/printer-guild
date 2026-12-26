@@ -709,3 +709,36 @@ export const renderField = (props: Omit<FieldProps, 'children'>) =>
   );
 
 export { shortTime } from './components/PrintFacts';
+
+import { CommentList, type CommentThread } from './components/Comments';
+export { linkOf } from './spools/SpoolDetails';
+export const renderComments = (thread: CommentThread) =>
+  renderToStaticMarkup(<CommentList thread={thread} kind="file" />);
+
+import { getSchema } from '@tiptap/core';
+import { extensions, fromMarkdown, toMarkdown } from './richtext/editor';
+import { Markdown } from './richtext/Markdown';
+const richSchema = getSchema(extensions);
+// Opened in the editor and saved again.
+export const reopen = (text: string) => toMarkdown(fromMarkdown(richSchema, text));
+// Typed letter by letter, a paragraph per item and "\n" as a line break.
+export const typed = (paragraphs: string[]) =>
+  toMarkdown(
+    richSchema.node(
+      'doc',
+      null,
+      paragraphs.map((text) =>
+        richSchema.node(
+          'paragraph',
+          null,
+          text
+            .split('\n')
+            .flatMap((line, i) => [
+              ...(i ? [richSchema.node('hardBreak')] : []),
+              ...(line ? [richSchema.text(line)] : []),
+            ])
+        )
+      )
+    )
+  );
+export const renderMarkdown = (text: string) => renderToStaticMarkup(<Markdown text={text} />);

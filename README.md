@@ -68,7 +68,7 @@ follows their own requests, from review to print.
 
 ### User permissions
 
-Four profiles to start from (admin, operator, member and viewer) and 45 permissions to
+Four profiles to start from (admin, operator, member and viewer) and 47 permissions to
 adjust for each person, also limited to some of the printers. Whoever can use the library
 has one of their own, private until they share a file or folder, with an optional size limit.
 

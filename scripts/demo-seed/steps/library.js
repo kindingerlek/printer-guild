@@ -25,6 +25,8 @@ When('{person} shares the folder {string} with everyone', (who, folder) =>
 When('{person} lets {person} add versions to {string} and lets {person} use it', (who, editor, file, user) =>
   event(`${name(who)} let ${name(editor)} add versions to “${file}” and let ${name(user)} use it.`, () =>
     put(who, `/api/library/${story.files[file].id}/shares`, { users: { [ids[editor]]: 'edit', [ids[user]]: 'use' } })));
+When('{person} lets {person} use {string}', (who, user, file) =>
+  event(`${name(who)} let ${name(user)} use “${file}”.`, () => put(who, `/api/library/${story.files[file].id}/shares`, { users: { [ids[user]]: 'use' } })));
 When('{person} renames the folder {string} to {string}', (who, from, to) =>
   event(`${name(who)} renamed the folder ${from} to ${to}.`, () => patch(who, '/api/library/folders', { from, to })));
 When('{person} renames {string} to {string} and moves it to the folder {string}', (who, from, to, folder) =>

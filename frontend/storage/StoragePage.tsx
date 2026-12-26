@@ -15,6 +15,7 @@ interface Storage {
   models: { count: number; bytes: number };
   timelapses: { count: number; bytes: number };
   maintenance?: { count: number; bytes: number };
+  photos?: { count: number; bytes: number };
   other: { bytes: number };
   total: number;
   disk: { size: number; free: number } | null;
@@ -131,6 +132,11 @@ export function StoragePage() {
           href: '#maintenance',
           count: storage.maintenance?.count ?? 0,
           size: storage.maintenance?.bytes ?? 0,
+        },
+        {
+          name: 'Photos in comments and requests',
+          count: storage.photos?.count ?? 0,
+          size: storage.photos?.bytes ?? 0,
         },
         { name: 'Everything else (settings, job log)', count: null, size: storage.other.bytes },
       ]

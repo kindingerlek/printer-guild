@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { DateTime } from '../components/DateTime';
 import { Hint, HintButton } from '../components/Tooltip';
+import { Comments } from '../components/Comments';
 import { Activity } from './Activity';
 import { fileWarnings, fullDate, madeFor, modified, printerName, seesActivity } from './fileFacts';
 import type { folderFacts } from './fileFacts';
@@ -18,7 +19,7 @@ import type { MenuAction } from '../components/RowMenu';
 import { bytes, folderName, sliceSummary, thumbUrl } from './types';
 import type { LibraryItem } from './types';
 
-export type DetailsTab = 'details' | 'activity';
+export type DetailsTab = 'details' | 'comments' | 'activity';
 // Kept by the page, so it stays the same from one file or folder to the next.
 type Tabs = { tab: DetailsTab; setTab: (tab: DetailsTab) => void; hold?: Hold };
 // Pinned, the panel stays open and follows what is opened or picked. Locked, it
@@ -47,6 +48,7 @@ function Panel({
   title,
   close,
   activity,
+  comments,
   stamp,
   tab,
   setTab,
@@ -57,10 +59,16 @@ function Panel({
   title: string;
   close: () => void;
   activity?: string;
+  comments?: string; // of this file
   stamp: unknown;
   children: ReactNode;
 }) {
-  const shown = activity ? tab : 'details',
+  const tabs: [DetailsTab, string][] = [
+    ['details', 'Details'],
+    ...(comments ? [['comments', 'Comments'] as [DetailsTab, string]] : []),
+    ...(activity ? [['activity', 'Activity'] as [DetailsTab, string]] : []),
+  ];
+  const shown = tabs.some(([id]) => id === tab) ? tab : 'details',
     button = useRef<HTMLButtonElement>(null),
     closing = useRef(close);
   // Escape is too easy to press by accident for one that was told to stay.
@@ -120,18 +128,19 @@ function Panel({
           ✕
         </HintButton>
       </header>
-      {activity && (
+      {tabs.length > 1 && (
         <div className="lib-tabs" role="group" aria-label={i18n.t('Details')}>
-          <button type="button" aria-pressed={shown === 'details'} onClick={() => setTab('details')}>
-            {i18n.t('Details')}
-          </button>
-          <button type="button" aria-pressed={shown === 'activity'} onClick={() => setTab('activity')}>
-            {i18n.t('Activity')}
-          </button>
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={shown === id} onClick={() => setTab(id)}>
+              {i18n.t(label)}
+            </button>
+          ))}
         </div>
       )}
       <div className="lib-details-body">
-        {shown === 'details' ? children : <Activity url={activity!} stamp={stamp} />}
+        {shown === 'details' && children}
+        {shown === 'comments' && <Comments kind="file" id={comments!} />}
+        {shown === 'activity' && <Activity url={activity!} stamp={stamp} />}
       </div>
     </aside>
   );
@@ -171,6 +180,7 @@ export function FileDetails({
       title={item.name}
       close={close}
       activity={seesActivity(item) ? `/api/library/${encodeURIComponent(item.id)}/activity` : undefined}
+      comments={item.id}
       stamp={items}
     >
       <button

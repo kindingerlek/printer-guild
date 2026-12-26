@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const { Readable } = require('node:stream');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -31,6 +32,7 @@ const { RequestCosts } = require('./lib/request-costs');
 const { Attempts } = require('./lib/attempts');
 const { Closings } = require('./lib/closings');
 const { Dispatch } = require('./lib/dispatch');
+const { Comments } = require('./lib/comments');
 const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
 const { FilamentTelemetry } = require('./lib/filament-telemetry');
@@ -109,6 +111,7 @@ const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
 const permissionAudit = new PermissionAudit(expenses.db);
 const libraryRecords = new LibraryRecords(expenses.db, library);
+const comments = new Comments(expenses.db, dataDir);
 auth.audit = (entry, save) => permissionAudit.record(entry, save);
 if (auth.users.some((u) => u.partner === undefined)) {
   for (const u of auth.users) u.partner ??= u.role !== 'viewer' && expenses.shared.hasAssets(u.id);
@@ -1506,7 +1509,7 @@ async function requestFile(user, body) {
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments);
   const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
   // Also who has a limit but no files yet.
@@ -1739,6 +1742,7 @@ const STATIC = {
   '/expense-split.js': ['lib/expense-split.js', 'text/javascript; charset=utf-8'],
   '/build/fork.js': ['public/build/fork.js', 'text/javascript; charset=utf-8'],
   '/build/gcode-worker.js': ['public/build/gcode-worker.js', 'text/javascript; charset=utf-8'],
+  '/build/editor.js': ['public/build/editor.js', 'text/javascript; charset=utf-8'],
   '/build/licenses.txt': ['public/build/licenses.txt', 'text/plain; charset=utf-8'],
   '/sw.js': ['public/sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
@@ -1937,6 +1941,197 @@ async function readUpload(req, limit) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+// ---- Comments and photos ----
+
+const fileExists = (id) => library.items.some((i) => i.id === id);
+library.on('change', () => {
+  try {
+    comments.keepFiles(fileExists);
+  } catch (err) {
+    console.error('Could not remove the comments of deleted files:', err.message);
+  }
+});
+function assertPhotos(user, photos) {
+  if (photos !== undefined && !Array.isArray(photos)) throw new Error('Invalid photos');
+  if (photos?.length && !can(user, 'photos:upload')) throw Object.assign(new Error('You don’t have permission to send photos'), { status: 403 });
+  comments.checkPhotos(photos, user.id);
+}
+// The library file a request's comments are on, or null until there is one.
+function commentFile(request) {
+  const from = printRequests.source(request.id, request.version);
+  return [from, comments.requestFile(request.id)].find((id) => id && fileExists(id)) || null;
+}
+// Whether someone made a print of a file, or of one sliced from it: they started
+// it, or it was confirmed as theirs.
+function printedFile(user, item) {
+  const files = new Set(library.items.filter((i) => i === item || i.modelId === item.id).map((i) => i.id));
+  return attempts.madeBy(user.id).some(({ jobId, requestId }) => {
+    const used = jobs.jobs.find((j) => j.id === jobId)?.libraryFile?.id;
+    if (used && files.has(used)) return true;
+    const request = requestId && printRequests.get(requestId);
+    return !!request && files.has(commentFile(request));
+  });
+}
+const commentsOnFile = (user, item) => comments.isOpen(item.id) || printedFile(user, item);
+// The rolls the Spools page shows someone: the whole stock, or those behind their costs.
+const seesSpool = (user, id) =>
+  can(user, 'costs:view') &&
+  (can(user, 'inventory:manage') ||
+    expenses.spools.spoolIds(seesAllCosts(user) || can(user, 'costs:expenses') ? null : user.id).has(Number(id)));
+// Private comments are for their author and the file's owner, admins included.
+const seesComment = (user, comment, item) => {
+  if (comment.kind === 'filament') return can(user, 'costs:view');
+  if (comment.kind === 'spool') return seesSpool(user, comment.target);
+  return comment.author === user.id || (!!item && ownsItem(user, item)) || (comment.everyone && !!item && seesItem(user, item));
+};
+const commentFor = (user) => ({ kind, target, author, ...comment }) => ({
+  ...comment,
+  authorId: author,
+  author: userName(author),
+  editable: comments.mayEdit({ author, ...comment }, user.id),
+  removable: user.role === 'admin' || comments.mayEdit({ author, ...comment }, user.id),
+});
+const commentList = (user, kind, target, item) =>
+  comments.list(kind, target).filter((c) => seesComment(user, c, item)).map(commentFor(user));
+
+// Where someone is reading or writing comments: a file, a filament, a
+// spool or their own
+// printed request, whose comments are kept with its file.
+async function commentPlace(user, kind, id) {
+  const unknown = () => Object.assign(new Error('Not found'), { status: 404 });
+  const photos = can(user, 'photos:upload');
+  if (kind === 'filament' || kind === 'spool') {
+    if (!/^[1-9]\d{0,14}$/.test(id) || !seesComment(user, { kind, target: id })) throw unknown();
+    return { kind, target: id, item: null, may: { comment: can(user, 'filament:comment'), photos } };
+  }
+  if (kind === 'request') {
+    const request = printRequests.get(id);
+    if (!request || request.ownerId !== user.id || request.printOutcome !== 'completed') throw unknown();
+    const file = commentFile(request);
+    return { kind: 'file', target: file, request, item: file && library.get(file), may: { comment: true, photos, choose: true } };
+  }
+  const item = kind === 'file' && library.items.find((i) => i.id === id);
+  if (!item || !seesItem(user, item)) throw unknown();
+  return {
+    kind, target: id, item,
+    may: { comment: commentsOnFile(user, item), photos, choose: true, open: ownsItem(user, item) },
+  };
+}
+// /api/comments/:kind/:id[/access] and /api/comments/:id
+async function commentRoutes(req, res, parts, user) {
+  const { method } = req;
+  if (parts.length === 3 && ['PATCH', 'DELETE'].includes(method)) {
+    const comment = comments.get(parts[2]);
+    const item = comment?.kind === 'file' ? library.items.find((i) => i.id === comment.target) : null;
+    if (!comment || !seesComment(user, comment, item)) return json(res, 404, { error: 'Not found' });
+    if (method === 'DELETE') {
+      comments.remove(comment.id, user.id, { any: user.role === 'admin' });
+      return json(res, 200, { ok: true });
+    }
+    const body = await readBody(req);
+    if (Array.isArray(body.photos)) {
+      const had = comments.photosOf('comment', comment.id);
+      if (body.photos.some((id) => !had.includes(id))) assertPhotos(user, body.photos.filter((id) => !had.includes(id)));
+    }
+    comments.edit(comment.id, body, user.id);
+    return json(res, 200, { ok: true });
+  }
+  if (parts.length < 4) return json(res, 404, { error: 'Not found' });
+  const place = await commentPlace(user, parts[2], parts[3]);
+  const answer = (status) =>
+    json(res, status, {
+      may: place.may,
+      ...(place.item ? { open: comments.isOpen(place.item.id) } : {}),
+      comments: place.target ? commentList(user, place.kind, place.target, place.item) : [],
+    });
+  if (parts.length === 4 && method === 'GET') return answer(200);
+  if (parts.length === 5 && parts[4] === 'access' && method === 'PUT') {
+    if (!place.may.open) return json(res, 403, { error: 'Permission denied' });
+    comments.setOpen(place.target, (await readBody(req)).open);
+    place.may.comment = commentsOnFile(user, place.item);
+    return answer(200);
+  }
+  if (parts.length !== 4 || method !== 'POST') return json(res, 404, { error: 'Not found' });
+  if (!place.may.comment) return json(res, 403, { error: 'Permission denied' });
+  const body = await readBody(req);
+  assertPhotos(user, body.photos);
+  comments.check(body, user.id);
+  if (place.kind !== 'file') await assertInSpoolman(place.kind, place.target);
+  if (!place.target) {
+    // Sent from a computer: kept in their own library from now on, within their limit.
+    const { request } = place;
+    const data = Buffer.from(printRequests.file(request.id));
+    const added = await library.addFromStream(request.fileName, Readable.from([data]), { ownerId: user.id }, {
+      reuse: (existing) => ownsItem(user, existing), expected: data.length,
+    });
+    comments.setRequestFile(request.id, added.id);
+    Object.assign(place, { target: added.id, item: added });
+  }
+  comments.add(place.kind, place.target, body, user.id);
+  return answer(201);
+}
+async function assertInSpoolman(kind, id) {
+  try {
+    await spoolman.get(`/${kind}/${id}`);
+  } catch (err) {
+    if (err.status === 404) throw Object.assign(new Error('Not found'), { status: 404 });
+    throw Object.assign(new Error('Spoolman is unavailable'), { status: 503 });
+  }
+}
+
+function seesPhoto(user, photo) {
+  if (!photo.parent) return photo.createdBy === user.id;
+  if (photo.parentKind === 'comment') {
+    const comment = comments.get(photo.parent);
+    if (!comment) return false;
+    const item = comment.kind === 'file' ? library.items.find((i) => i.id === comment.target) : null;
+    return (comment.kind !== 'file' || !!item) && seesComment(user, comment, item);
+  }
+  const request = printRequests.get(photo.parent.slice(0, photo.parent.lastIndexOf(':')));
+  return !!request && can(user, 'requests:view') && (request.ownerId === user.id || can(user, 'requests:view', 'all'));
+}
+async function photoRoutes(req, res, parts, user) {
+  if (parts.length === 2 && req.method === 'POST')
+    return json(res, 201, comments.addPhoto(await readUpload(req, MAX_FILE_BYTES), user.id));
+  const photo = parts.length === 3 && comments.photo(parts[2]);
+  if (!photo || !seesPhoto(user, photo)) return json(res, 404, { error: 'Not found' });
+  if (req.method === 'GET') return sendFile(req, res, photo.path, photo.type, { 'Cache-Control': 'private, no-store' });
+  if (req.method === 'DELETE') {
+    comments.discardPhoto(photo.id, user.id);
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
+// The prints made with any roll of a filament, as far as the job log shows them
+// to this person. Weights nobody confirmed are marked.
+async function filamentPrints(req, res, parts, user) {
+  if (parts.length !== 3 || !/^[1-9]\d{0,14}$/.test(parts[2])) return json(res, 404, { error: 'Not found' });
+  let rolls;
+  try {
+    rolls = new Set((await spoolman.spoolsOf(parts[2])).filter((s) => s.filament?.id === Number(parts[2])).map((s) => s.id));
+  } catch {
+    return json(res, 503, { error: 'Spoolman is unavailable' });
+  }
+  const using = attempts.usingRolls([...rolls]);
+  const prints = jobsFor(user, jobs.list().filter((job) => using.has(job.id))).flatMap((job) => {
+    const settled = attempts.reconciled(job.id);
+    const { rolls: used, unassigned } = settled ? { rolls: settled.rolls, unassigned: [] } : attempts.estimate(job);
+    const mine = [
+      ...used.filter((entry) => rolls.has(entry.spoolmanId)),
+      ...unassigned.filter((entry) => entry.roll?.startsWith('spool:') && rolls.has(Number(entry.roll.slice(6)))),
+    ];
+    if (!mine.length) return [];
+    const known = mine.every((entry) => Number.isFinite(entry.grams));
+    return [{
+      id: job.id, item: job.item || job.file, file: job.file, printer: job.printerName || job.printerId || null,
+      startedAt: job.startedAt, outcome: job.outcome, person: attempts.person(attempts.owner(job.id)),
+      grams: known ? Math.round(mine.reduce((sum, entry) => sum + entry.grams, 0) * 10) / 10 : null, confirmed: !!settled,
+    }];
+  });
+  return json(res, 200, prints.sort((a, b) => b.startedAt - a.startedAt));
 }
 
 async function maintenanceRoutes(req, res, url, parts, user) {
@@ -2218,8 +2413,11 @@ async function handle(req, res) {
   const allCosts = seesAllCosts(user);
   const costViewer = allCosts ? null : user.id;
 
-  if (['maintenance', 'notifications'].includes(parts[1])) {
+  if (['maintenance', 'notifications', 'comments', 'photos', 'filament-prints'].includes(parts[1])) {
     try {
+      if (parts[1] === 'comments') return await commentRoutes(req, res, parts, user);
+      if (parts[1] === 'photos') return await photoRoutes(req, res, parts, user);
+      if (parts[1] === 'filament-prints') return await filamentPrints(req, res, parts, user);
       if (parts[1] === 'maintenance') return await maintenanceRoutes(req, res, url, parts, user);
       return await notificationRoutes(req, res, url, parts, ctx);
     } catch (err) {
@@ -2265,8 +2463,13 @@ async function handle(req, res) {
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
       if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST') {
         const body = await readBody(req);
+        assertPhotos(actor, body.photos);
         const saveCost = await requestCosts.prepare(item.id, body, loadedRolls(actor));
-        return json(res, 200, noted(printRequests.decide(item.id, actor, body, saveCost), actor.id));
+        const save = (...args) => {
+          saveCost(...args);
+          comments.attach(body.photos, 'decision', `${item.id}:${body.version}`, actor.id);
+        };
+        return json(res, 200, noted(printRequests.decide(item.id, actor, body, save), actor.id));
       }
       if (parts.length === 4 && parts[3] === 'cost' && req.method === 'GET') {
         if (!requestCosts.visible(actor, item)) return json(res, 403, { error: 'Permission denied' });
@@ -2289,17 +2492,16 @@ async function handle(req, res) {
         return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version), actor.id));
       }
       if (parts.length === 4 && parts[3] === 'timeline' && req.method === 'GET')
-        return json(res, 200, printRequests.timeline(item, dispatch, attempts));
+        return json(res, 200, printRequests.timeline(item, dispatch, attempts, (kind, version) => comments.photosOf(kind, `${item.id}:${version}`)));
       if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET')
         return json(res, 200, printRequests.history(item.id));
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can replace the file' });
         const body = await readRequestBody(req);
-        return json(
-          res,
-          200,
-          noted(printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) }), actor.id)
-        );
+        assertPhotos(actor, body.photos);
+        const file = await requestFile(actor, body);
+        const save = (version) => comments.attach(body.photos, 'version', `${item.id}:${version}`, actor.id);
+        return json(res, 200, noted(printRequests.replace(item.id, actor, { ...body, ...file }, save), actor.id));
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
         if (url.searchParams.get('version') !== String(item.version))
