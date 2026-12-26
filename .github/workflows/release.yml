@@ -25,11 +25,11 @@ jobs:
     strategy:
       matrix:
         include:
-          - name: printer-hub
+          - name: printer-guild
             context: .
             platforms: linux/amd64,linux/arm64
           # OrcaSlicer only ships x86-64 Linux builds.
-          - name: printer-hub-slicer
+          - name: printer-guild-slicer
             context: slicer
             platforms: linux/amd64
     steps:
@@ -51,7 +51,7 @@ jobs:
             type=raw,value=latest
           labels: |
             org.opencontainers.image.title=${{ matrix.name }}
-            org.opencontainers.image.description=Printer Hub: self-hosted dashboard, control and slicing for 3D printers
+            org.opencontainers.image.description=Printer Guild: self-hosted 3D printing for groups that share printers, filament and costs
             org.opencontainers.image.licenses=MIT
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
@@ -81,10 +81,10 @@ jobs:
           sleep 1
           version=${GITHUB_REF_NAME#v}
           [ "$version" = "$GITHUB_REF_NAME" ] && version=latest   # manual runs
-          export HUB_VERSION=$version PRINTER_HUB_RAW=http://127.0.0.1:8765 PRINTER_HUB_DIR=$RUNNER_TEMP/hub
+          export HUB_VERSION=$version PRINTER_GUILD_RAW=http://127.0.0.1:8765 PRINTER_GUILD_DIR=$RUNNER_TEMP/hub
           sh ./install.sh | tee install.log
           grep -Eq 'Setup code:  [0-9A-Z]{5}-[0-9A-Z]{5}' install.log
-          docker inspect --format '{{.Config.Image}}' printer-hub printer-hub-slicer
+          docker inspect --format '{{.Config.Image}}' printer-guild printer-guild-slicer
       - name: First run, add a printer, slicer reachable
         run: |
           base=http://127.0.0.1:3000
@@ -100,7 +100,7 @@ jobs:
           curl -sf -b jar $base/api/auth/me | jq -r '.hub.version'
       - name: Re-running the installer updates and keeps the data
         run: |
-          export HUB_VERSION=${GITHUB_REF_NAME#v} PRINTER_HUB_RAW=http://127.0.0.1:8765 PRINTER_HUB_DIR=$RUNNER_TEMP/hub
+          export HUB_VERSION=${GITHUB_REF_NAME#v} PRINTER_GUILD_RAW=http://127.0.0.1:8765 PRINTER_GUILD_DIR=$RUNNER_TEMP/hub
           [ "$HUB_VERSION" = "$GITHUB_REF_NAME" ] && export HUB_VERSION=latest
           (python3 -m http.server 8765 >/dev/null 2>&1 &) ; sleep 1
           sh ./install.sh | tee again.log

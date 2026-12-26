@@ -1,5 +1,5 @@
 name: Support another printer
-description: Ask for a printer or firmware Printer Hub can't connect to yet.
+description: Ask for a printer or firmware Printer Guild can't connect to yet.
 labels: [new printer]
 body:
   - type: markdown
