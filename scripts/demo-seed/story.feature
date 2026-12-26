@@ -146,6 +146,10 @@ Feature: The demo's story
     And 20 minutes go by
     And Admin closes its cost, charging nobody: "The workshop’s treat for the event"
     And Admin notes 6 pieces on its plate: "Handed to Daniel"
+    Given it is 18:00 on day 11
+    When Daniel comments on the filament "Snow White PLA" with a photo of it: "The keychains came out very clean. Does it yellow in the sun?"
+    And Alice comments on the filament "Snow White PLA": "Mine has been by the window for a year and is still white."
+    And Admin comments on the filament "Snow White PLA": "210 °C is enough. Hotter than that and it gets shiny."
 
     Given it is 16:00 on day 12
     When Alice does "Level the bed": "Front left corner was 0.1 mm low."
@@ -187,6 +191,11 @@ Feature: The demo's story
     And 20 minutes go by
     And Admin closes its cost
     And Ben comments on the print of "Stepper motor mount": "This one held. Washing the plate with soap first made the difference."
+    Given it is 17:00 on day 15
+    When Admin comments on the filament "Black PETG": "Agreed about the 235 °C. The bed needs all of its 75 °C, or corners lift."
+    And Alice comments on the filament "Black PETG": "Use the textured plate. It sticks too well to the smooth one."
+    And Alice comments on the "Black PETG" roll: "Half of what I paid for is for the garden clips, so please leave me 300 g."
+    And Ben comments on the "Black PETG" roll: "Sure. My next parts are small."
 
     Given it is 10:00 on day 16
     When Frank leaves the workshop, and Admin deletes the account and moves its files to Alice
@@ -237,6 +246,14 @@ Feature: The demo's story
     And the print finishes and Admin clears the plate
     And 20 minutes go by
     And Admin closes its cost
+    And Alice comments on the filament "Matte Pink PLA" with a photo of it: "The matte finish hides the layer lines. Great for cake toppers."
+    And Alice comments on the "Matte Pink PLA" roll with a photo of it: "Only about 215 g left. Weigh it before a long print."
+    Given it is 09:00 on day 24
+    When Chloe comments on the filament "Matte Pink PLA": "Love this color! Is it strong enough for a phone stand?"
+    And Ben comments on the filament "Matte Pink PLA": "Not really, matte PLA is brittle. Use Graphite Gray PLA+ for that."
+    And Ben comments on the "Matte Pink PLA" roll: "It snapped once in the tube. Cut the first 20 cm before loading it."
+    And Admin comments on the "Matte Pink PLA" roll: "I weighed it: the hub is right to within 3 g."
+    And Alice comments on the "Matte Pink PLA" roll: "Thanks! I’ll buy another one next month."
 
   Scenario: Requests that took more than one try
     Given it is 12:00 on day 25
@@ -256,6 +273,11 @@ Feature: The demo's story
     And 20 minutes go by
     And Admin closes its cost, charging nobody: "A gift from the group"
     And Daniel comments on the print of "Trophy replica" with a photo: "Everyone at the party asked where I bought it."
+    Given it is 20:00 on day 26
+    When Daniel comments on the filament "Graphite Gray PLA+": "Looks like real metal from a distance."
+    And Alice comments on the filament "Graphite Gray PLA+" with a photo of it: "A 0.2 mm layer hides the lines best in this color."
+    And Ben comments on the "Graphite Gray PLA+" roll: "The end was tangled. I rewound it, so it runs freely now."
+    And Admin comments on the "Graphite Gray PLA+" roll: "Good catch. That explains the noise on the Kobra X."
 
     Given it is 09:00 on day 28
     When Ben does "Check the belt tension": "No slack."
@@ -315,6 +337,11 @@ Feature: The demo's story
     And Admin comments on the filament "Signal Red TPU 95A" with a photo of it: "Print it slowly, at 30 mm/s, and never through the 4-color hub."
     And Admin comments on the "Signal Red TPU 95A" roll with a photo of it: "Dried for 6 h before this case. No bubbles."
     And Admin loads "Sunset Orange PLA" into the Adventurer 5M
+    Given it is 18:00 on day 34
+    When Chloe comments on the filament "Signal Red TPU 95A": "The case fits perfectly and survived its first fall."
+    And Ben comments on the filament "Signal Red TPU 95A": "Turn retraction almost off, or it jams."
+    And Chloe comments on the "Signal Red TPU 95A" roll: "Is there enough left for a second case?"
+    And Admin comments on the "Signal Red TPU 95A" roll: "Plenty, almost 700 g. Dry it again first."
 
     Given it is 12:00 on day 35
     When Admin records $99.00 paid by Admin for "Filament shipping (wrong amount)" under "Shipping", shared by all partners
@@ -327,6 +354,9 @@ Feature: The demo's story
     And Chloe gives Alice 250 g of the "Ocean Blue PLA" roll
     And Alice sells Ben 200 g of the "Leaf Green PLA" roll for $4.00, paid on the spot
     And Chloe comments on the "Snow White PLA" roll: "I paid for a share of this one, for the window decorations."
+    Given it is 18:00 on day 36
+    When Alice comments on the "Snow White PLA" roll: "Welcome aboard! It’s in slot 1 of the Kobra X."
+    And Admin comments on the "Snow White PLA" roll: "When it gets below 200 g, tell me and I’ll order the next one."
 
     Given it is 09:00 on day 37
     When Chloe requests "Succulent pot":

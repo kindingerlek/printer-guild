@@ -129,309 +129,336 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 86. `11:35` “Event keychains (x6)” finished after 1 h 35 min, using 27.8 g. Alice cleared the plate.
 87. `11:55` Admin closed the cost of “Event keychains (x6)” and charged nobody: “The workshop’s treat for the event”.
 88. `11:55` Admin noted 6 pieces on the plate of “Event keychains (x6)”.
+89. `18:00` Daniel commented on the filament Snow White PLA with a photo: “The keychains came out very clean. Does it yellow in the sun?”
+90. `18:00` Alice commented on the filament Snow White PLA: “Mine has been by the window for a year and is still white.”
+91. `18:00` Admin commented on the filament Snow White PLA: “210 °C is enough. Hotter than that and it gets shiny.”
 
 ### Day 12
 
-89. `16:00` Alice did “Level the bed” on the Adventurer 5M: “Front left corner was 0.1 mm low.”
+92. `16:00` Alice did “Level the bed” on the Adventurer 5M: “Front left corner was 0.1 mm low.”
 
 ## PETG week
 
 ### Day 13
 
-90. `09:00` Ben bought a 1 kg roll of Black PETG for $23.99 at Filament Corner, 12 Mill Street.
-91. `09:00` Admin split the Black PETG roll: Ben paid $14.39 and Alice paid $9.60.
-92. `09:00` Ben loaded Black PETG into the Adventurer 5M.
-93. `09:00` Ben preheated the Adventurer 5M to 240 °C and the bed to 75 °C.
-94. `09:00` Ben homed the Adventurer 5M.
-95. `09:00` Ben started printing “12-tooth gear_AD5M_PETG.gcode” on the Adventurer 5M with Black PETG.
-96. `10:15` “12-tooth gear_AD5M_PETG.gcode” finished after 1 h 15 min, using 21.7 g. Ben cleared the plate.
-97. `10:15` Ben turned off the heaters of the Adventurer 5M.
-98. `10:15` Ben noted that “12-tooth gear_AD5M_PETG.gcode” was printed for Ben: “Spare gear for the drill press”.
-99. `10:15` Admin closed the cost of “12-tooth gear_AD5M_PETG.gcode” and charged it to Ben.
-100. `10:15` Ben commented on the filament Black PETG with a photo: “Strings at 240 °C. 235 °C and less fan work better.”
-101. `10:15` Ben commented on the Black PETG roll: “Opened today. Keep it in the dry box.”
-102. `10:45` Ben changed that comment to “Opened today. Keep it in the dry box, with the silica gel bag.”
+93. `09:00` Ben bought a 1 kg roll of Black PETG for $23.99 at Filament Corner, 12 Mill Street.
+94. `09:00` Admin split the Black PETG roll: Ben paid $14.39 and Alice paid $9.60.
+95. `09:00` Ben loaded Black PETG into the Adventurer 5M.
+96. `09:00` Ben preheated the Adventurer 5M to 240 °C and the bed to 75 °C.
+97. `09:00` Ben homed the Adventurer 5M.
+98. `09:00` Ben started printing “12-tooth gear_AD5M_PETG.gcode” on the Adventurer 5M with Black PETG.
+99. `10:15` “12-tooth gear_AD5M_PETG.gcode” finished after 1 h 15 min, using 21.7 g. Ben cleared the plate.
+100. `10:15` Ben turned off the heaters of the Adventurer 5M.
+101. `10:15` Ben noted that “12-tooth gear_AD5M_PETG.gcode” was printed for Ben: “Spare gear for the drill press”.
+102. `10:15` Admin closed the cost of “12-tooth gear_AD5M_PETG.gcode” and charged it to Ben.
+103. `10:15` Ben commented on the filament Black PETG with a photo: “Strings at 240 °C. 235 °C and less fan work better.”
+104. `10:15` Ben commented on the Black PETG roll: “Opened today. Keep it in the dry box.”
+105. `10:45` Ben changed that comment to “Opened today. Keep it in the dry box, with the silica gel bag.”
 
 ### Day 14
 
-103. `09:00` Ben did “Check the belt tension” on the Kobra X: “The Y belt was slightly loose. Tightened it.”
-104. `09:00` Ben requested “Stepper motor mount”.
-105. `10:00` Admin approved “Stepper motor mount” with an expected cost of $1.67 and put it in the queue.
-106. `10:00` Admin started printing “Stepper motor mount” on the Adventurer 5M with Black PETG.
-107. `12:13` Admin stopped “Stepper motor mount” at 58%: it came loose from the bed.
-108. `12:15` Admin marked that print of “Stepper motor mount” as failed.
-109. `12:15` Admin took the 39 g used by “Stepper motor mount” off the roll.
-110. `12:15` Admin closed the cost of “Stepper motor mount” and charged nobody: “The bed was dirty, so nobody pays for this one”.
+106. `09:00` Ben did “Check the belt tension” on the Kobra X: “The Y belt was slightly loose. Tightened it.”
+107. `09:00` Ben requested “Stepper motor mount”.
+108. `10:00` Admin approved “Stepper motor mount” with an expected cost of $1.67 and put it in the queue.
+109. `10:00` Admin started printing “Stepper motor mount” on the Adventurer 5M with Black PETG.
+110. `12:13` Admin stopped “Stepper motor mount” at 58%: it came loose from the bed.
+111. `12:15` Admin marked that print of “Stepper motor mount” as failed.
+112. `12:15` Admin took the 39 g used by “Stepper motor mount” off the roll.
+113. `12:15` Admin closed the cost of “Stepper motor mount” and charged nobody: “The bed was dirty, so nobody pays for this one”.
 
 ### Day 15
 
-111. `09:00` Ben put “Stepper motor mount” in the queue.
-112. `09:00` Admin started printing “Stepper motor mount” on the Adventurer 5M with Black PETG.
-113. `12:50` “Stepper motor mount” finished after 3 h 50 min, using 66.9 g. Admin cleared the plate.
-114. `13:10` Admin closed the cost of “Stepper motor mount” and charged it to Ben, with $0.07 of energy owed to Admin.
-115. `13:10` Ben commented on the print of “Stepper motor mount”: “This one held. Washing the plate with soap first made the difference.”
+114. `09:00` Ben put “Stepper motor mount” in the queue.
+115. `09:00` Admin started printing “Stepper motor mount” on the Adventurer 5M with Black PETG.
+116. `12:50` “Stepper motor mount” finished after 3 h 50 min, using 66.9 g. Admin cleared the plate.
+117. `13:10` Admin closed the cost of “Stepper motor mount” and charged it to Ben, with $0.07 of energy owed to Admin.
+118. `13:10` Ben commented on the print of “Stepper motor mount”: “This one held. Washing the plate with soap first made the difference.”
+119. `17:00` Admin commented on the filament Black PETG: “Agreed about the 235 °C. The bed needs all of its 75 °C, or corners lift.”
+120. `17:00` Alice commented on the filament Black PETG: “Use the textured plate. It sticks too well to the smooth one.”
+121. `17:00` Alice commented on the Black PETG roll: “Half of what I paid for is for the garden clips, so please leave me 300 g.”
+122. `17:00` Ben commented on the Black PETG roll: “Sure. My next parts are small.”
 
 ### Day 16
 
-116. `10:00` Frank left the workshop. Admin deleted the account and moved its files to Alice.
+123. `10:00` Frank left the workshop. Admin deleted the account and moved its files to Alice.
 
 ## More people, more rolls
 
 ### Day 17
 
-117. `09:00` Chloe bought a 1 kg roll of Ocean Blue PLA for $24.99, and Admin registered it.
-118. `09:00` Admin put the Ocean Blue PLA roll in Chloe’s name.
-119. `09:00` Alice bought an opened roll with 640 g of Leaf Green PLA for $19.99.
-120. `09:00` Admin put the Leaf Green PLA roll in Alice’s name.
-121. `09:00` Chloe requested “Drawer organizer”.
-122. `11:00` Alice approved “Drawer organizer” with an expected cost of $2.37 and put it in the queue.
-123. `11:00` Alice started printing “Drawer organizer” on the Kobra X with Graphite Gray PLA+.
-124. `13:10` Alice paused “Drawer organizer” at 45% to remove a loose strand.
-125. `13:22` Alice resumed “Drawer organizer” 12 minutes later.
-126. `16:02` “Drawer organizer” finished after 4 h 50 min, using 88.3 g. Alice cleared the plate.
-127. `16:02` Admin closed the cost of “Drawer organizer” and charged it to Chloe, with $0.08 of energy owed to Alice.
+124. `09:00` Chloe bought a 1 kg roll of Ocean Blue PLA for $24.99, and Admin registered it.
+125. `09:00` Admin put the Ocean Blue PLA roll in Chloe’s name.
+126. `09:00` Alice bought an opened roll with 640 g of Leaf Green PLA for $19.99.
+127. `09:00` Admin put the Leaf Green PLA roll in Alice’s name.
+128. `09:00` Chloe requested “Drawer organizer”.
+129. `11:00` Alice approved “Drawer organizer” with an expected cost of $2.37 and put it in the queue.
+130. `11:00` Alice started printing “Drawer organizer” on the Kobra X with Graphite Gray PLA+.
+131. `13:10` Alice paused “Drawer organizer” at 45% to remove a loose strand.
+132. `13:22` Alice resumed “Drawer organizer” 12 minutes later.
+133. `16:02` “Drawer organizer” finished after 4 h 50 min, using 88.3 g. Alice cleared the plate.
+134. `16:02` Admin closed the cost of “Drawer organizer” and charged it to Chloe, with $0.08 of energy owed to Alice.
 
 ### Day 18
 
-128. `13:00` Alice recorded $39.00 paid by Alice for “Extra textured PEI plate” (Upgrades), shared by the owners of the Kobra X.
+135. `13:00` Alice recorded $39.00 paid by Alice for “Extra textured PEI plate” (Upgrades), shared by the owners of the Kobra X.
 
 ### Day 19
 
-129. `14:00` Admin sold a quarter of Admin’s share of the Kobra X to Chloe for $90.00, in 4 monthly installments.
+136. `14:00` Admin sold a quarter of Admin’s share of the Kobra X to Chloe for $90.00, in 4 monthly installments.
 
 ### Day 20
 
-130. `16:00` Chloe paid Admin the first installment of the Kobra X, $22.50.
-131. `16:00` Alice cancelled the plan “Dust the camera lens”: it’s part of cleaning the filament path now.
+137. `16:00` Chloe paid Admin the first installment of the Kobra X, $22.50.
+138. `16:00` Alice cancelled the plan “Dust the camera lens”: it’s part of cleaning the filament path now.
 
 ### Day 21
 
-132. `12:00` Admin loaded Sunset Orange PLA into the Adventurer 5M.
-133. `12:00` Admin started printing “Hexagonal pen holder_AD5M_PLA.gcode” on the Adventurer 5M with Sunset Orange PLA.
-134. `14:40` “Hexagonal pen holder_AD5M_PLA.gcode” finished after 2 h 40 min, using 48.1 g. Admin cleared the plate.
-135. `14:40` Admin noted that “Hexagonal pen holder_AD5M_PLA.gcode” was printed for Admin: “For the front desk”.
-136. `14:40` Admin closed the cost of “Hexagonal pen holder_AD5M_PLA.gcode” and charged it to Admin.
+139. `12:00` Admin loaded Sunset Orange PLA into the Adventurer 5M.
+140. `12:00` Admin started printing “Hexagonal pen holder_AD5M_PLA.gcode” on the Adventurer 5M with Sunset Orange PLA.
+141. `14:40` “Hexagonal pen holder_AD5M_PLA.gcode” finished after 2 h 40 min, using 48.1 g. Admin cleared the plate.
+142. `14:40` Admin noted that “Hexagonal pen holder_AD5M_PLA.gcode” was printed for Admin: “For the front desk”.
+143. `14:40` Admin closed the cost of “Hexagonal pen holder_AD5M_PLA.gcode” and charged it to Admin.
 
 ### Day 22
 
-137. `09:00` Ben paid Admin $10.95: “Share of the first electricity bill”.
-138. `09:00` Alice did “Level the bed” on the Adventurer 5M: “Still level. Nothing to adjust.”
+144. `09:00` Ben paid Admin $10.95: “Share of the first electricity bill”.
+145. `09:00` Alice did “Level the bed” on the Adventurer 5M: “Still level. Nothing to adjust.”
 
 ### Day 23
 
-139. `09:00` Alice requested “Cake topper”, noting: “Pink, please!”
-140. `10:00` Admin approved “Cake topper” with an expected cost of $0.91 and put it in the queue.
-141. `10:00` Admin started printing “Cake topper” on the Kobra X with Matte Pink PLA.
-142. `11:50` “Cake topper” finished after 1 h 50 min, using 31.5 g. Admin cleared the plate.
-143. `12:10` Admin closed the cost of “Cake topper” and charged it to Alice, with $0.03 of energy owed to Admin.
+146. `09:00` Alice requested “Cake topper”, noting: “Pink, please!”
+147. `10:00` Admin approved “Cake topper” with an expected cost of $0.91 and put it in the queue.
+148. `10:00` Admin started printing “Cake topper” on the Kobra X with Matte Pink PLA.
+149. `11:50` “Cake topper” finished after 1 h 50 min, using 31.5 g. Admin cleared the plate.
+150. `12:10` Admin closed the cost of “Cake topper” and charged it to Alice, with $0.03 of energy owed to Admin.
+151. `12:10` Alice commented on the filament Matte Pink PLA with a photo: “The matte finish hides the layer lines. Great for cake toppers.”
+152. `12:10` Alice commented on the Matte Pink PLA roll with a photo: “Only about 215 g left. Weigh it before a long print.”
+
+### Day 24
+
+153. `09:00` Chloe commented on the filament Matte Pink PLA: “Love this color! Is it strong enough for a phone stand?”
+154. `09:00` Ben commented on the filament Matte Pink PLA: “Not really, matte PLA is brittle. Use Graphite Gray PLA+ for that.”
+155. `09:00` Ben commented on the Matte Pink PLA roll: “It snapped once in the tube. Cut the first 20 cm before loading it.”
+156. `09:00` Admin commented on the Matte Pink PLA roll: “I weighed it: the hub is right to within 3 g.”
+157. `09:00` Alice commented on the Matte Pink PLA roll: “Thanks! I’ll buy another one next month.”
 
 ## Requests that took more than one try
 
 ### Day 25
 
-144. `12:00` Daniel requested “Trophy replica”.
-145. `15:00` Alice rejected “Trophy replica”, with a photo: “It uses too much filament. Could you scale it down to 50%?”
+158. `12:00` Daniel requested “Trophy replica”.
+159. `15:00` Alice rejected “Trophy replica”, with a photo: “It uses too much filament. Could you scale it down to 50%?”
 
 ### Day 26
 
-146. `12:00` Daniel sent a new file for “Trophy replica”, with a photo: “Scaled down to 50%”.
-147. `14:00` Alice approved “Trophy replica” with an expected cost of $1.58 and put it in the queue, with a photo: “Much better!”
-148. `14:00` Alice started printing “Trophy replica” on the Kobra X with Graphite Gray PLA+.
-149. `17:20` “Trophy replica” finished after 3 h 20 min, using 58.7 g. Alice cleared the plate.
-150. `17:40` Admin closed the cost of “Trophy replica” and charged nobody: “A gift from the group”.
-151. `17:40` Daniel commented on the print of “Trophy replica” with a photo: “Everyone at the party asked where I bought it.”
+160. `12:00` Daniel sent a new file for “Trophy replica”, with a photo: “Scaled down to 50%”.
+161. `14:00` Alice approved “Trophy replica” with an expected cost of $1.58 and put it in the queue, with a photo: “Much better!”
+162. `14:00` Alice started printing “Trophy replica” on the Kobra X with Graphite Gray PLA+.
+163. `17:20` “Trophy replica” finished after 3 h 20 min, using 58.7 g. Alice cleared the plate.
+164. `17:40` Admin closed the cost of “Trophy replica” and charged nobody: “A gift from the group”.
+165. `17:40` Daniel commented on the print of “Trophy replica” with a photo: “Everyone at the party asked where I bought it.”
+166. `20:00` Daniel commented on the filament Graphite Gray PLA+: “Looks like real metal from a distance.”
+167. `20:00` Alice commented on the filament Graphite Gray PLA+ with a photo: “A 0.2 mm layer hides the lines best in this color.”
+168. `20:00` Ben commented on the Graphite Gray PLA+ roll: “The end was tangled. I rewound it, so it runs freely now.”
+169. `20:00` Admin commented on the Graphite Gray PLA+ roll: “Good catch. That explains the noise on the Kobra X.”
 
 ### Day 28
 
-152. `09:00` Ben did “Check the belt tension” on the Kobra X: “No slack.”
-153. `15:00` Ben uploaded version 2 of “12-tooth gear.stl”: “Center hole widened for a 5 mm shaft”.
-154. `15:00` Alice uploaded version 3 of “12-tooth gear.stl”: “Larger version for the drill press”.
-155. `15:00` Ben went back to version 2 of “12-tooth gear.stl”, which became version 4.
-156. `15:00` Ben pinned version 1 of “12-tooth gear.stl” so its file is kept.
+170. `09:00` Ben did “Check the belt tension” on the Kobra X: “No slack.”
+171. `15:00` Ben uploaded version 2 of “12-tooth gear.stl”: “Center hole widened for a 5 mm shaft”.
+172. `15:00` Alice uploaded version 3 of “12-tooth gear.stl”: “Larger version for the drill press”.
+173. `15:00` Ben went back to version 2 of “12-tooth gear.stl”, which became version 4.
+174. `15:00` Ben pinned version 1 of “12-tooth gear.stl” so its file is kept.
 
 ### Day 29
 
-157. `10:00` Chloe requested “Door ornament”.
-158. `14:00` Chloe cancelled “Door ornament” before anyone reviewed it.
+175. `10:00` Chloe requested “Door ornament”.
+176. `14:00` Chloe cancelled “Door ornament” before anyone reviewed it.
 
 ## Keeping the printers healthy
 
 ### Day 30
 
-159. `09:00` Ben did “Replace the 0.4 mm nozzle” on the Adventurer 5M, spending $12.00, shared by the printer’s owners: “Fitted a new brass nozzle and calibrated the Z offset.”
+177. `09:00` Ben did “Replace the 0.4 mm nozzle” on the Adventurer 5M, spending $12.00, shared by the printer’s owners: “Fitted a new brass nozzle and calibrated the Z offset.”
 
 ### Day 31
 
-160. `12:00` Alice recorded a repair on the Kobra X, “Unclog the extruder”: “Leftover matte PLA in the hotend. A cold pull cleared it.”
-161. `12:00` Admin recorded a repair on the Adventurer 5M, “Replace the part cooling fan”, for $11.50: “The old fan was noisy.”
-162. `12:00` Admin attached a photo of the fan to that repair.
-163. `12:00` Admin recorded a repair on the Adventurer 5M, “Replace the part cooling fan”.
-164. `12:00` Admin undid the second record of that repair: it had been saved twice.
-165. `12:00` Admin corrected the price of the fan from $11.50 to $12.50.
-166. `12:00` Admin added 2.5 hours to the meter of the Kobra X for prints made from its own screen.
+178. `12:00` Alice recorded a repair on the Kobra X, “Unclog the extruder”: “Leftover matte PLA in the hotend. A cold pull cleared it.”
+179. `12:00` Admin recorded a repair on the Adventurer 5M, “Replace the part cooling fan”, for $11.50: “The old fan was noisy.”
+180. `12:00` Admin attached a photo of the fan to that repair.
+181. `12:00` Admin recorded a repair on the Adventurer 5M, “Replace the part cooling fan”.
+182. `12:00` Admin undid the second record of that repair: it had been saved twice.
+183. `12:00` Admin corrected the price of the fan from $11.50 to $12.50.
+184. `12:00` Admin added 2.5 hours to the meter of the Kobra X for prints made from its own screen.
 
 ### Day 32
 
-167. `12:00` Admin created the expense category Workshop supplies.
-168. `12:00` Ben recorded $18.40 paid by Ben for “Flush cutters and a spatula” (Tools), shared by all partners.
-169. `12:00` Admin recorded $12.60 paid by Chloe for “Isopropyl alcohol and wipes” (Workshop supplies), shared by all partners.
+185. `12:00` Admin created the expense category Workshop supplies.
+186. `12:00` Ben recorded $18.40 paid by Ben for “Flush cutters and a spatula” (Tools), shared by all partners.
+187. `12:00` Admin recorded $12.60 paid by Chloe for “Isopropyl alcohol and wipes” (Workshop supplies), shared by all partners.
 
 ### Day 33
 
-170. `16:00` Alice did “Level the bed” on the Adventurer 5M: “Leveled again after the nozzle change.”
+188. `16:00` Alice did “Level the bed” on the Adventurer 5M: “Leveled again after the nozzle change.”
 
 ## Flexible parts and shared costs
 
 ### Day 34
 
-171. `09:00` Admin bought an opened roll with 730 g of Signal Red TPU 95A for $34.99 at https://flexparts.example/tpu-95a-red.
-172. `09:00` Admin put the Signal Red TPU 95A roll in Admin’s name.
-173. `09:00` Admin loaded Signal Red TPU 95A into the Adventurer 5M.
-174. `09:00` Chloe requested “Soft phone case”, noting: “Flexible, please.”
-175. `10:00` Admin approved “Soft phone case” with an expected cost of $1.21 and put it in the queue.
-176. `10:00` Admin started printing “Soft phone case” on the Adventurer 5M with Signal Red TPU 95A.
-177. `12:55` “Soft phone case” finished after 2 h 55 min, using 33.4 g. Admin cleared the plate.
-178. `13:15` Admin closed the cost of “Soft phone case” and charged it to Chloe, with $0.04 of energy owed to Admin.
-179. `13:15` Admin commented on the filament Signal Red TPU 95A with a photo: “Print it slowly, at 30 mm/s, and never through the 4-color hub.”
-180. `13:15` Admin commented on the Signal Red TPU 95A roll with a photo: “Dried for 6 h before this case. No bubbles.”
-181. `13:15` Admin loaded Sunset Orange PLA into the Adventurer 5M.
+189. `09:00` Admin bought an opened roll with 730 g of Signal Red TPU 95A for $34.99 at https://flexparts.example/tpu-95a-red.
+190. `09:00` Admin put the Signal Red TPU 95A roll in Admin’s name.
+191. `09:00` Admin loaded Signal Red TPU 95A into the Adventurer 5M.
+192. `09:00` Chloe requested “Soft phone case”, noting: “Flexible, please.”
+193. `10:00` Admin approved “Soft phone case” with an expected cost of $1.21 and put it in the queue.
+194. `10:00` Admin started printing “Soft phone case” on the Adventurer 5M with Signal Red TPU 95A.
+195. `12:55` “Soft phone case” finished after 2 h 55 min, using 33.4 g. Admin cleared the plate.
+196. `13:15` Admin closed the cost of “Soft phone case” and charged it to Chloe, with $0.04 of energy owed to Admin.
+197. `13:15` Admin commented on the filament Signal Red TPU 95A with a photo: “Print it slowly, at 30 mm/s, and never through the 4-color hub.”
+198. `13:15` Admin commented on the Signal Red TPU 95A roll with a photo: “Dried for 6 h before this case. No bubbles.”
+199. `13:15` Admin loaded Sunset Orange PLA into the Adventurer 5M.
+200. `18:00` Chloe commented on the filament Signal Red TPU 95A: “The case fits perfectly and survived its first fall.”
+201. `18:00` Ben commented on the filament Signal Red TPU 95A: “Turn retraction almost off, or it jams.”
+202. `18:00` Chloe commented on the Signal Red TPU 95A roll: “Is there enough left for a second case?”
+203. `18:00` Admin commented on the Signal Red TPU 95A roll: “Plenty, almost 700 g. Dry it again first.”
 
 ### Day 35
 
-182. `12:00` Admin recorded $99.00 paid by Admin for “Filament shipping (wrong amount)” (Shipping), shared by all partners.
-183. `13:00` Admin reversed that expense: the amount was typed wrong.
-184. `13:00` Admin recorded $9.90 paid by Admin for “Filament shipping” (Shipping), shared by all partners.
+204. `12:00` Admin recorded $99.00 paid by Admin for “Filament shipping (wrong amount)” (Shipping), shared by all partners.
+205. `13:00` Admin reversed that expense: the amount was typed wrong.
+206. `13:00` Admin recorded $9.90 paid by Admin for “Filament shipping” (Shipping), shared by all partners.
 
 ### Day 36
 
-185. `12:00` Admin recorded $51.20 paid by Admin for “Workshop electricity, second bill” (Electricity), shared by all partners.
-186. `12:00` Chloe chipped in $6.00 for a share of the Snow White PLA roll.
-187. `12:00` Chloe gave Alice 250 g of the Ocean Blue PLA roll.
-188. `12:00` Alice sold Ben 200 g of the Leaf Green PLA roll for $4.00, paid on the spot.
-189. `12:00` Chloe commented on the Snow White PLA roll: “I paid for a share of this one, for the window decorations.”
+207. `12:00` Admin recorded $51.20 paid by Admin for “Workshop electricity, second bill” (Electricity), shared by all partners.
+208. `12:00` Chloe chipped in $6.00 for a share of the Snow White PLA roll.
+209. `12:00` Chloe gave Alice 250 g of the Ocean Blue PLA roll.
+210. `12:00` Alice sold Ben 200 g of the Leaf Green PLA roll for $4.00, paid on the spot.
+211. `12:00` Chloe commented on the Snow White PLA roll: “I paid for a share of this one, for the window decorations.”
+212. `18:00` Alice commented on the Snow White PLA roll: “Welcome aboard! It’s in slot 1 of the Kobra X.”
+213. `18:00` Admin commented on the Snow White PLA roll: “When it gets below 200 g, tell me and I’ll order the next one.”
 
 ### Day 37
 
-190. `09:00` Chloe requested “Succulent pot”.
-191. `10:00` Ben approved “Succulent pot” with an expected cost of $1.04 and put it in the queue.
-192. `10:00` Ben started printing “Succulent pot” on the Adventurer 5M with Sunset Orange PLA.
-193. `12:30` “Succulent pot” finished after 2 h 30 min, using 45.6 g. Ben cleared the plate.
-194. `12:50` Admin closed the cost of “Succulent pot” and charged it to Chloe, with $0.04 of energy owed to Admin.
+214. `09:00` Chloe requested “Succulent pot”.
+215. `10:00` Ben approved “Succulent pot” with an expected cost of $1.04 and put it in the queue.
+216. `10:00` Ben started printing “Succulent pot” on the Adventurer 5M with Sunset Orange PLA.
+217. `12:30` “Succulent pot” finished after 2 h 30 min, using 45.6 g. Ben cleared the plate.
+218. `12:50` Admin closed the cost of “Succulent pot” and charged it to Chloe, with $0.04 of energy owed to Admin.
 
 ### Day 39
 
-195. `09:00` Ben requested “Remote control cover”.
-196. `10:00` Alice approved “Remote control cover” with an expected cost of $0.96 and put it in the queue.
-197. `10:00` Alice started printing “Remote control cover” on the Kobra X with Snow White PLA.
-198. `10:44` Alice stopped “Remote control cover” at 34%: Ben spotted the wrong button layout.
-199. `10:46` Alice took the 13 g used by “Remote control cover” off the roll.
-200. `10:46` Admin closed the cost of “Remote control cover” and charged it to Ben, with $0.03 of energy owed to Admin: “Ben pays for the filament used so far”.
+219. `09:00` Ben requested “Remote control cover”.
+220. `10:00` Alice approved “Remote control cover” with an expected cost of $0.96 and put it in the queue.
+221. `10:00` Alice started printing “Remote control cover” on the Kobra X with Snow White PLA.
+222. `10:44` Alice stopped “Remote control cover” at 34%: Ben spotted the wrong button layout.
+223. `10:46` Alice took the 13 g used by “Remote control cover” off the roll.
+224. `10:46` Admin closed the cost of “Remote control cover” and charged it to Ben, with $0.03 of energy owed to Admin: “Ben pays for the filament used so far”.
 
 ### Day 40
 
-201. `09:00` Alice paid Admin $20.00: “Partial settlement”.
+225. `09:00` Alice paid Admin $20.00: “Partial settlement”.
 
 ## Automations and everyday use
 
 ### Day 41
 
-202. `10:00` Admin connected the Adventurer 5M’s smart plug and a “Workshop lights” button to Home Assistant.
-203. `10:00` Home Assistant reported that the Adventurer 5M’s plug is on.
-204. `10:00` Ben switched off the light of the Kobra X.
+226. `10:00` Admin connected the Adventurer 5M’s smart plug and a “Workshop lights” button to Home Assistant.
+227. `10:00` Home Assistant reported that the Adventurer 5M’s plug is on.
+228. `10:00` Ben switched off the light of the Kobra X.
 
 ### Day 42
 
-205. `09:00` Ben did “Check the belt tension” on the Kobra X: “Both belts are fine.”
-206. `09:00` Admin started printing “Storage box_KobraX_PLA.gcode” on the Kobra X with Graphite Gray PLA+.
-207. `09:49` Admin switched “Storage box_KobraX_PLA.gcode” to Sport speed.
-208. `13:05` “Storage box_KobraX_PLA.gcode” finished after 4 h 5 min, using 73.5 g. Admin cleared the plate.
-209. `13:05` Admin noted that “Storage box_KobraX_PLA.gcode” was printed for Alice: “Alice asked for it in the group chat”.
-210. `13:05` Admin closed the cost of “Storage box_KobraX_PLA.gcode” and charged it to Alice.
-211. `13:05` Admin let Alice use “Storage box_KobraX_PLA.gcode”.
-212. `13:05` Alice commented on “Storage box_KobraX_PLA.gcode”, only for its owner: “The lid is a bit tight. Could the next version have 0.2 mm more room?”
+229. `09:00` Ben did “Check the belt tension” on the Kobra X: “Both belts are fine.”
+230. `09:00` Admin started printing “Storage box_KobraX_PLA.gcode” on the Kobra X with Graphite Gray PLA+.
+231. `09:49` Admin switched “Storage box_KobraX_PLA.gcode” to Sport speed.
+232. `13:05` “Storage box_KobraX_PLA.gcode” finished after 4 h 5 min, using 73.5 g. Admin cleared the plate.
+233. `13:05` Admin noted that “Storage box_KobraX_PLA.gcode” was printed for Alice: “Alice asked for it in the group chat”.
+234. `13:05` Admin closed the cost of “Storage box_KobraX_PLA.gcode” and charged it to Alice.
+235. `13:05` Admin let Alice use “Storage box_KobraX_PLA.gcode”.
+236. `13:05` Alice commented on “Storage box_KobraX_PLA.gcode”, only for its owner: “The lid is a bit tight. Could the next version have 0.2 mm more room?”
 
 ### Day 43
 
-213. `11:00` Admin logged 2 plates of wall hooks, 8 pieces each, printed before the hub was watching.
-214. `11:00` Alice renamed the folder Decor/Lamps to Decor/Lighting.
-215. `11:00` Alice renamed “Wall hook.stl” to “Sturdy wall hook.stl” and moved it to the folder Home.
+237. `11:00` Admin logged 2 plates of wall hooks, 8 pieces each, printed before the hub was watching.
+238. `11:00` Alice renamed the folder Decor/Lamps to Decor/Lighting.
+239. `11:00` Alice renamed “Wall hook.stl” to “Sturdy wall hook.stl” and moved it to the folder Home.
 
 ### Day 44
 
-216. `09:00` Alice requested “Vase for the lobby” with the file “Spiral vase_AD5M_PLA.gcode” from the library.
-217. `10:00` Admin approved “Vase for the lobby” with an expected cost of $1.43 and put it in the queue.
-218. `10:00` Alice took “Vase for the lobby” out of the queue: the lobby is being painted.
-219. `10:00` Ben commented on “Spiral vase_AD5M_PLA.gcode”: “Who took the last coffee?”
-220. `10:00` Admin deleted Ben’s comment on “Spiral vase_AD5M_PLA.gcode”: it isn’t about the file.
+240. `09:00` Alice requested “Vase for the lobby” with the file “Spiral vase_AD5M_PLA.gcode” from the library.
+241. `10:00` Admin approved “Vase for the lobby” with an expected cost of $1.43 and put it in the queue.
+242. `10:00` Alice took “Vase for the lobby” out of the queue: the lobby is being painted.
+243. `10:00` Ben commented on “Spiral vase_AD5M_PLA.gcode”: “Who took the last coffee?”
+244. `10:00` Admin deleted Ben’s comment on “Spiral vase_AD5M_PLA.gcode”: it isn’t about the file.
 
 ### Day 45
 
-221. `10:00` Alice bought a 1 kg roll of Matte Pink PLA for $27.99.
-222. `10:00` Admin put the Matte Pink PLA roll in Alice’s name.
-223. `10:00` Ben bought an opened roll with 415 g of Natural ABS for $22.99.
-224. `10:00` Admin put the Natural ABS roll in Ben’s name.
-225. `10:00` Admin registered an empty roll of Sunset Orange PLA, bought long ago for $21.99.
-226. `10:00` Admin archived the empty Sunset Orange PLA roll.
-227. `10:00` Alice signed in from a phone.
+245. `10:00` Alice bought a 1 kg roll of Matte Pink PLA for $27.99.
+246. `10:00` Admin put the Matte Pink PLA roll in Alice’s name.
+247. `10:00` Ben bought an opened roll with 415 g of Natural ABS for $22.99.
+248. `10:00` Admin put the Natural ABS roll in Ben’s name.
+249. `10:00` Admin registered an empty roll of Sunset Orange PLA, bought long ago for $21.99.
+250. `10:00` Admin archived the empty Sunset Orange PLA roll.
+251. `10:00` Alice signed in from a phone.
 
 ## A busy last week
 
 ### Day 48
 
-228. `09:00` Alice requested “Party favors (x4)”.
-229. `10:00` Ben approved “Party favors (x4)” with an expected cost of $1.20 and put it in the queue.
-230. `10:00` Ben started printing “Party favors (x4)” on the Adventurer 5M with Sunset Orange PLA.
-231. `13:00` “Party favors (x4)” finished after 3 h, using 52.4 g. Ben cleared the plate.
-232. `13:20` Admin closed the cost of “Party favors (x4)” and charged it to Alice, with $0.05 of energy owed to Admin.
+252. `09:00` Alice requested “Party favors (x4)”.
+253. `10:00` Ben approved “Party favors (x4)” with an expected cost of $1.20 and put it in the queue.
+254. `10:00` Ben started printing “Party favors (x4)” on the Adventurer 5M with Sunset Orange PLA.
+255. `13:00` “Party favors (x4)” finished after 3 h, using 52.4 g. Ben cleared the plate.
+256. `13:20` Admin closed the cost of “Party favors (x4)” and charged it to Alice, with $0.05 of energy owed to Admin.
 
 ### Day 49
 
-233. `09:00` Admin asked Chloe for the second installment, and Chloe’s payment of $22.50 was recorded.
+257. `09:00` Admin asked Chloe for the second installment, and Chloe’s payment of $22.50 was recorded.
 
 ### Day 50
 
-234. `12:00` Chloe requested “Coaster for the living room”.
-235. `12:00` Ben requested “Workshop coaster”.
-236. `12:00` Admin approved “Coaster for the living room” with an expected cost of $0.60.
-237. `12:00` Admin approved “Workshop coaster” with an expected cost of $0.60.
+258. `12:00` Chloe requested “Coaster for the living room”.
+259. `12:00` Ben requested “Workshop coaster”.
+260. `12:00` Admin approved “Coaster for the living room” with an expected cost of $0.60.
+261. `12:00` Admin approved “Workshop coaster” with an expected cost of $0.60.
 
 ### Day 51
 
-238. `09:00` Chloe requested “Star for the window”.
-239. `10:00` Admin approved “Star for the window” with an expected cost of $0.90 and put it in the queue.
-240. `10:00` Admin started printing “Star for the window” on the Kobra X with Snow White PLA.
-241. `12:00` “Star for the window” finished after 2 h, using 34.9 g. Admin cleared the plate.
+262. `09:00` Chloe requested “Star for the window”.
+263. `10:00` Admin approved “Star for the window” with an expected cost of $0.90 and put it in the queue.
+264. `10:00` Admin started printing “Star for the window” on the Kobra X with Snow White PLA.
+265. `12:00` “Star for the window” finished after 2 h, using 34.9 g. Admin cleared the plate.
 
 ### Day 52
 
-242. `09:00` Emma signed in after a month away and looked at the printers.
-243. `12:00` Alice started printing “Spiral vase_AD5M_PLA.gcode” on the Adventurer 5M with Sunset Orange PLA.
-244. `15:35` “Spiral vase_AD5M_PLA.gcode” finished after 3 h 35 min, using 62.4 g. Alice cleared the plate.
-245. `17:00` Alice uploaded the print file “coaster.gcode” to the folder Decor.
-246. `17:00` Alice started printing “coaster.gcode” on the Adventurer 5M with Sunset Orange PLA.
-247. `18:30` “coaster.gcode” finished after 1 h 30 min, using 26.4 g. Alice cleared the plate.
+266. `09:00` Emma signed in after a month away and looked at the printers.
+267. `12:00` Alice started printing “Spiral vase_AD5M_PLA.gcode” on the Adventurer 5M with Sunset Orange PLA.
+268. `15:35` “Spiral vase_AD5M_PLA.gcode” finished after 3 h 35 min, using 62.4 g. Alice cleared the plate.
+269. `17:00` Alice uploaded the print file “coaster.gcode” to the folder Decor.
+270. `17:00` Alice started printing “coaster.gcode” on the Adventurer 5M with Sunset Orange PLA.
+271. `18:30` “coaster.gcode” finished after 1 h 30 min, using 26.4 g. Alice cleared the plate.
 
 ### Day 53
 
-248. `09:00` Daniel requested “Bike light bracket”, noting: “For a 32 mm handlebar.”
-249. `11:00` Ben rejected “Bike light bracket”, with a photo: “The clamp would snap along the layers. Turn it on its side and use 4 walls.”
+272. `09:00` Daniel requested “Bike light bracket”, noting: “For a 32 mm handlebar.”
+273. `11:00` Ben rejected “Bike light bracket”, with a photo: “The clamp would snap along the layers. Turn it on its side and use 4 walls.”
 
 ### Day 54
 
-250. `10:00` Chloe requested “Phone stand”.
-251. `10:00` Daniel requested “Board game pieces”, noting: “Gray is fine.”
-252. `10:00` Alice requested “Candle holder”, noting: “I need it by the weekend.”
-253. `14:00` Admin approved “Phone stand” with an expected cost of $0.67 and put it in the queue.
-254. `14:00` Admin approved “Board game pieces” with an expected cost of $1.12 and put it in the queue.
-255. `14:00` Ben approved “Candle holder” with an expected cost of $0.99 and put it in the queue.
-256. `14:00` Admin moved “Candle holder” to the front of the queue: it’s needed by the weekend.
+274. `10:00` Chloe requested “Phone stand”.
+275. `10:00` Daniel requested “Board game pieces”, noting: “Gray is fine.”
+276. `10:00` Alice requested “Candle holder”, noting: “I need it by the weekend.”
+277. `14:00` Admin approved “Phone stand” with an expected cost of $0.67 and put it in the queue.
+278. `14:00` Admin approved “Board game pieces” with an expected cost of $1.12 and put it in the queue.
+279. `14:00` Ben approved “Candle holder” with an expected cost of $0.99 and put it in the queue.
+280. `14:00` Admin moved “Candle holder” to the front of the queue: it’s needed by the weekend.
 
 ### Day 55
 
-257. `09:00` Ben requested “Electrical box lid”.
-258. `09:00` Alice approved “Electrical box lid” with an expected cost of $0.80: “Approved. Put it in the queue whenever you like.”
-259. `14:00` Ben skipped this week’s “Check the belt tension”: the printer will be busy.
-260. `16:00` Chloe requested “Dragon miniature”, noting: “With tree supports, if possible.”
-261. `17:00` Daniel requested “Garden hose adapter”.
-262. `19:00` Ben read every notification.
-263. `19:00` Admin put off reviewing “Dragon miniature” for two days.
+281. `09:00` Ben requested “Electrical box lid”.
+282. `09:00` Alice approved “Electrical box lid” with an expected cost of $0.80: “Approved. Put it in the queue whenever you like.”
+283. `14:00` Ben skipped this week’s “Check the belt tension”: the printer will be busy.
+284. `16:00` Chloe requested “Dragon miniature”, noting: “With tree supports, if possible.”
+285. `17:00` Daniel requested “Garden hose adapter”.
+286. `19:00` Ben read every notification.
+287. `19:00` Admin put off reviewing “Dragon miniature” for two days.
