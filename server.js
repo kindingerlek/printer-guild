@@ -50,6 +50,7 @@ const { Notifier, lowDisk } = require('./lib/notifier');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { HomeAssistant } = require('./lib/homeassistant-settings');
 const { HomeActions } = require('./lib/home-actions');
+const { MjpegRelay, cameraTokenFromEnv, tokenMatches, redactToken, needsTranscode } = require('./lib/camera');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -380,6 +381,17 @@ const EVENTS = {
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
 };
+// Camera links for Home Assistant, off unless HA_CAMERA_TOKEN is set (lib/camera.js).
+const CAMERA_TOKEN = cameraTokenFromEnv();
+const cameraRelay = new MjpegRelay();
+// Absolute camera URLs for a printer, when camera links are on and the hub's address is known.
+function cameraLinks(id) {
+  const hubUrl = CAMERA_TOKEN && homeAssistant.config()?.hubUrl;
+  if (!hubUrl) return null;
+  const base = `${hubUrl}/api/ha/camera/${encodeURIComponent(id)}`;
+  const t = `token=${encodeURIComponent(CAMERA_TOKEN)}`;
+  return { stream_url: `${base}/stream?${t}`, snapshot_url: `${base}/snapshot?${t}` };
+}
 // Printers as Home Assistant devices (Settings → Home Assistant). Off until set up.
 const homeAssistant = new HomeAssistant(dataDir, {
   printers: snapshot,
@@ -391,8 +403,12 @@ const homeAssistant = new HomeAssistant(dataDir, {
   },
   topics: () => homeActions.topics(),
   received: (topic, text) => homeActions.message(topic, text),
-  // The printer's own snapshot URL, when it needs no password, so Home Assistant can show the camera.
+  // Camera URLs for Home Assistant: the hub's token links when HA_CAMERA_TOKEN is
+  // set, else the printer's own snapshot URL when it needs no password.
   extras: (id) => {
+    const p = printers.get(id);
+    const links = p?.state.camera && cameraLinks(id);
+    if (links) return links;
     let src = null;
     try {
       src = printers.get(id)?.snapshotSource();
@@ -2121,6 +2137,32 @@ async function notificationRoutes(req, res, url, parts, ctx) {
   return json(res, 404, { error: 'Not found' });
 }
 
+// GET /api/ha/camera/<id>/stream|snapshot?token=…
+async function haCamera(req, res, url, parts) {
+  if (!CAMERA_TOKEN) return json(res, 404, { error: 'Not found' });
+  if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Only GET' });
+  if (!tokenMatches(url.searchParams.get('token'), CAMERA_TOKEN)) return json(res, 401, { error: 'Camera token required' });
+  const printer = printers.get(parts[3] || '');
+  const resource = parts[4];
+  if (!printer || parts.length !== 5 || !['stream', 'snapshot'].includes(resource)) return json(res, 404, { error: 'Not found' });
+  if (!printer.state.online) return json(res, 503, { error: 'Printer is offline' });
+  if (resource === 'stream') {
+    const source = printer.cameraSource();
+    if (needsTranscode(source, printer.state)) return cameraRelay.serve(printer.state.id, () => printer.cameraSource(), req, res);
+    if (printer.serveCamera) return printer.serveCamera(req, res);
+    return proxy(req, res, source, { timeoutMs: 15000 });
+  }
+  // A still: the running stream's newest frame, else one from the printer.
+  const recent = cameraRelay.latest(printer.state.id);
+  try {
+    const { data, type } = recent ? { data: recent, type: 'image/jpeg' } : await timelapses.frame(printer);
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length, 'Cache-Control': 'no-store' });
+    return res.end(data);
+  } catch (err) {
+    return json(res, 502, { error: err.message });
+  }
+}
+
 async function handle(req, res) {
   let url;
   try {
@@ -2146,6 +2188,9 @@ async function handle(req, res) {
   if (slicerBridge.handles(url.pathname)) return slicerBridge.handle(req, res, url);
   if (parts[0] !== 'api') return json(res, 404, { error: 'Not found' });
   if (url.pathname === '/api/health') return json(res, 200, { ok: true });
+  // Camera links for Home Assistant: the camera token instead of a session,
+  // for these two read-only routes only.
+  if (parts[1] === 'ha' && parts[2] === 'camera') return haCamera(req, res, url, parts);
 
   // Home Assistant says whether a printer's plug is on. The secret in the address is the sign-in.
   if (parts[1] === 'hooks' && parts[2] === 'power' && parts.length === 4) {
@@ -3461,7 +3506,7 @@ async function handle(req, res) {
 // A request that throws gets an error reply; it must never stop the hub.
 const server = http.createServer((req, res) => {
   handle(req, res).catch((err) => {
-    console.error(`${req.method} ${req.url} failed: ${err.stack || err}`);
+    console.error(`${req.method} ${redactToken(req.url)} failed: ${err.stack || err}`);
     if (!res.headersSent) json(res, 500, { error: 'Something went wrong in the hub' });
     else res.destroy();
   });
@@ -3529,6 +3574,8 @@ server.listen(port, async () => {
 `);
   started = true;
   homeAssistant.start();
+  if (CAMERA_TOKEN && homeAssistant.config() && !homeAssistant.config().hubUrl)
+    console.warn('HA_CAMERA_TOKEN is set but the hub’s address isn’t: camera links can’t be sent to Home Assistant without it');
   if (!printers.size) console.log('No printers yet: add them in the hub under Settings → Printers.');
   for (const p of printers.values()) {
     console.log(`  - ${p.state.name} (${p.cfg.type}${p.cfg.host ? ' @ ' + p.cfg.host : ''})`);
@@ -3538,6 +3585,7 @@ server.listen(port, async () => {
 
 process.on('SIGINT', async () => {
   await homeAssistant.stop().catch(() => {});
+  cameraRelay.stopAll();
   await Promise.all([...printers.values()].map((p) => p.stop()));
   process.exit(0);
 });

@@ -1,5 +1,5 @@
 // Home Assistant MQTT discovery (lib/homeassistant.js), against a small
-// in-process MQTT broker built on mqtt-packet (installed with mqtt).
+// in-process MQTT broker (test/fake-broker.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -75,6 +75,7 @@ test('announces each printer as a device, with a last will and retained state', 
     assert.equal(will.topic, 'printer-hub/status');
     assert.equal(will.payload.toString(), 'offline');
     assert.ok(will.retain);
+    // The bridge counts as connected at CONNACK; its "online" reaches the broker a moment later.
     await until(() => broker.get('printer-hub/status') === 'online', 2000, 'online status');
 
     bridge.update(printing);
@@ -216,8 +217,9 @@ test('stopping says offline straight away', async () => {
   const bridge = new HomeAssistantBridge({ ...configFromEnv({ HA_MQTT_URL: broker.url }), log: quiet });
   bridge.start();
   await until(() => bridge.connected);
+  await until(() => broker.get('printer-hub/status') === 'online', 2000, 'online status');
   await bridge.stop();
-  assert.equal(broker.get('printer-hub/status'), 'offline');
+  await until(() => broker.get('printer-hub/status') === 'offline', 2000, 'offline status');
   await broker.close();
 });
 
