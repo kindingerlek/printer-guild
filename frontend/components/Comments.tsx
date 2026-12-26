@@ -172,7 +172,15 @@ export function CommentList({
 }
 
 // What people wrote about a library file, a filament, a spool or their own printed request.
-export function Comments({ kind, id }: { kind: CommentKind; id: string | number }) {
+export function Comments({
+  kind,
+  id,
+  counted,
+}: {
+  kind: CommentKind;
+  id: string | number;
+  counted?: (comments: number) => void; // told how many there are
+}) {
   const key = `${kind}/${encodeURIComponent(id)}`,
     url = `/api/comments/${key}`;
   const [thread, setThread] = useState<CommentThread | null>(null),
@@ -189,6 +197,8 @@ export function Comments({ kind, id }: { kind: CommentKind; id: string | number 
       active = false;
     };
   }, [url]);
+  const count = thread?.comments.length ?? 0;
+  useEffect(() => counted?.(count), [counted, count]);
   const attempt = (work: Promise<unknown>) => {
     setError('');
     work.catch((err: Error) => setError(err.message));

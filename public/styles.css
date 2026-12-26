@@ -3100,8 +3100,9 @@ dialog[tabindex="-1"]:focus { outline: none; }
 .request-verdict-why .photo-grid { margin-top: var(--space-inline); }
 .request-steps { color: var(--muted); font-size: 13px; }
 .request-steps summary { cursor: pointer; }
-.filament-section { margin-top: var(--space-panel); }
-.filament-section h4 { margin: 0 0 var(--space-inline); font-size: 14px; }
+.detail-sections { margin-bottom: var(--space-panel); background: var(--bg); } /* its usual color is the panel's */
+@media (max-width: 600px) { .detail-sections { width: 100%; box-sizing: border-box; } .detail-sections button { padding-inline: 2px; font-size: 12px; } }
+.filament-panel .purchase-summary + .filament-properties { margin-top: var(--space-field); }
 .filament-text { display: block; padding: 3px 5px; overflow-wrap: anywhere; }
 .purchase-link { display: inline-block; margin: 2px 5px 0; color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
 .filament-prints { margin: 0; padding: 0; list-style: none; }

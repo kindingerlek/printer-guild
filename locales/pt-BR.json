@@ -2541,5 +2541,7 @@
   "Comments can be changed for 2 hours after they are written": "Comentários podem ser alterados até 2 horas depois de escritos",
   "Invalid setting": "Configuração inválida",
   "You don’t have permission to send photos": "Você não tem permissão para enviar fotos",
-  "The comment stays with the file. If the file isn’t in your library yet, it’s saved there and uses your space.": "O comentário fica junto do arquivo. Se o arquivo ainda não estiver na sua biblioteca, ele é salvo nela e usa o seu espaço."
+  "The comment stays with the file. If the file isn’t in your library yet, it’s saved there and uses your space.": "O comentário fica junto do arquivo. Se o arquivo ainda não estiver na sua biblioteca, ele é salvo nela e usa o seu espaço.",
+  "General information": "Informações gerais",
+  "Consumption and shares": "Consumo e cotas"
 }

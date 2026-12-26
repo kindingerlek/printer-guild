@@ -3,7 +3,6 @@ import { PurchaseBuyers } from './Purchase';
 import { useState } from 'react';
 import type { User } from '../types';
 import { Button } from '../components/Button';
-import { Comments } from '../components/Comments';
 import { DateTime } from '../components/DateTime';
 import { compareValues, SortHeader, type Sort } from '../components/SortHeader';
 import { SortPicker } from '../components/SortPicker';
@@ -11,6 +10,7 @@ import { useInlineFields } from './useInlineFields';
 import { api } from '../api';
 import { formatMoney } from '../currency';
 import i18n from '../i18n';
+import { DetailSections } from './DetailSections';
 import { SpoolDialog, spoolFields, type InventorySpool } from './SpoolDialog';
 import type { Report } from './SpoolsPage';
 import { SpoolReserves } from './SpoolReserves';
@@ -157,21 +157,21 @@ export function SpoolStock({ spool }: { spool: InventorySpool }) {
   );
 }
 
-function SpoolComments({ id }: { id: number }) {
-  return (
-    <div className="filament-section">
-      <h4>{i18n.t('Comments')}</h4>
-      <Comments kind="spool" id={id} />
-    </div>
-  );
-}
-
 // For people who don't manage the inventory, and for spools that left it.
 export function SpoolSummary({ id, report, addExpense }: { id: number; report: Figures; addExpense?: () => void }) {
   return (
     <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + id}>
-      <SpoolReserves id={id} report={report} addExpense={addExpense} />
-      <SpoolComments id={id} />
+      <DetailSections
+        kind="spool"
+        id={id}
+        sections={[
+          {
+            id: 'usage',
+            label: 'Consumption and shares',
+            content: <SpoolReserves id={id} report={report} addExpense={addExpense} />,
+          },
+        ]}
+      />
     </section>
   );
 }
@@ -209,8 +209,8 @@ export function SpoolDetails({
     ['purchase', 'Where it was bought', 'text', spool.purchase],
     ['comment', 'Notes', 'text', spool.comment],
   ] as const;
-  return (
-    <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + spool.id}>
+  const general = (
+    <>
       <div className="purchase-summary">
         <PurchaseBuyers spool={spool} buyers={buyers} saved={saved} />
         <div>
@@ -229,7 +229,6 @@ export function SpoolDetails({
           </strong>
         </div>
       </div>
-      <SpoolReserves id={spool.id} report={report} addExpense={addExpense} />
       <dl className="filament-properties">
         {fields.map(([key, label, type, value]) => (
           <div key={key} className={key === 'comment' || key === 'purchase' ? 'filament-wide' : ''}>
@@ -254,8 +253,24 @@ export function SpoolDetails({
         ))}
       </dl>
       <p className="finance-caption">{i18n.t('Stock changes do not recalculate contributions or past usage.')}</p>
+    </>
+  );
+  const usage = (
+    <>
+      <SpoolReserves id={spool.id} report={report} addExpense={addExpense} />
       <PartnerCosts spool={spool} report={report} users={users} reload={reload} />
-      <SpoolComments id={spool.id} />
+    </>
+  );
+  return (
+    <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + spool.id}>
+      <DetailSections
+        kind="spool"
+        id={spool.id}
+        sections={[
+          { id: 'general', label: 'General information', content: general },
+          { id: 'usage', label: 'Consumption and shares', content: usage },
+        ]}
+      />
     </section>
   );
 }

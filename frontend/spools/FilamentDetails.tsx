@@ -4,8 +4,8 @@ import i18n from '../i18n';
 import { Button } from '../components/Button';
 import { useTooltip } from '../components/Tooltip';
 import { useInlineFields } from './useInlineFields';
-import { Comments } from '../components/Comments';
 import { may } from '../permissions';
+import { DetailSections } from './DetailSections';
 import { FilamentPrints } from './FilamentPrints';
 import type { Filament } from './SpoolDialog';
 
@@ -46,8 +46,8 @@ export function FilamentDetails({
   const editable: typeof edit = (key, label, display, ...rest) =>
     saved ? edit(key, label, display, ...rest) : <span className="filament-text">{display || '—'}</span>;
   const number = (n?: number) => (n == null ? '—' : n.toLocaleString(i18n.language, { maximumFractionDigits: 4 }));
-  return (
-    <section className="filament-panel" id={'filament-' + f.id} aria-label={i18n.t('Filament details')}>
+  const general = (
+    <>
       <div className="filament-name">
         {saved && (
           <div className="filament-swatch">
@@ -134,11 +134,18 @@ export function FilamentDetails({
         )}
       </dl>
       {saved && <p className="finance-caption">{i18n.t('This change applies to all spools using this filament.')}</p>}
-      {may('history:view') && <FilamentPrints id={f.id} />}
-      <div className="filament-section">
-        <h4>{i18n.t('Comments')}</h4>
-        <Comments kind="filament" id={f.id} />
-      </div>
+    </>
+  );
+  return (
+    <section className="filament-panel" id={'filament-' + f.id} aria-label={i18n.t('Filament details')}>
+      <DetailSections
+        kind="filament"
+        id={f.id}
+        sections={[
+          { id: 'general', label: 'General information', content: general },
+          ...(may('history:view') ? [{ id: 'prints', label: 'Prints', content: <FilamentPrints id={f.id} /> }] : []),
+        ]}
+      />
     </section>
   );
 }

@@ -211,6 +211,8 @@ as they are.
 ### Changed
 - **A request's timeline is grouped by version** and always open, with who approved or
   rejected each one and why. Queue and printing steps are folded.
+- **Filament and spool details come in parts**: general information, prints or consumption
+  and shares, and comments, instead of one long page.
 - **Approving always opens a window**, for an optional comment and photos.
 - **One look and one way of working on most pages.** Tables sort from their column
   titles, filters sit in one bar, and each row shows its main action with the rest

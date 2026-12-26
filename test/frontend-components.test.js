@@ -831,6 +831,16 @@ test('spool details show filament data, distinguish empty stock and omit missing
   assert.doesNotMatch(renderSpoolStock(spool), /<progress/);
 });
 
+test('spool details come in parts, with the general information first', () => {
+  const html = componentModule.exports.renderSpoolDetails({ id: 42, filament: { id: 7, name: 'Ocean' } });
+  assert.match(html, /aria-pressed="true">General information<.*aria-pressed="false">Consumption and shares<.*aria-pressed="false">Comments</);
+  const [, general, usage, comments] = html.split(/<div(?: hidden="")?>(?=<div class="purchase-summary|<div class="spool-reserves|<section class="comments-section)/);
+  assert.match(general, /Amount paid.*Remaining weight.*Where it was bought/);
+  assert.match(usage, /Filament reserves.*Contributions and spending by partner/);
+  assert.match(comments, /aria-label="Comments"/);
+  assert.equal((html.match(/<div hidden="">/g) || []).length, 2);
+});
+
 test('spool details separate contributions from material and shared costs for this spool only', () => {
   const html = componentModule.exports.renderSpoolDetails(
     { id: 2, filament: { id: 7, name: 'Ocean' } },

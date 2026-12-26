@@ -113,8 +113,11 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 
 ### Filament details
 
-Under **Management → Spools**, open a filament for its comments and the prints made with
-any of its rolls, with a search by file, person or outcome. You only see prints your job
+Under **Management → Spools**, the details of a filament or a spool come in parts:
+**General information**, then **Prints** for a filament or **Consumption and shares** for a
+spool, and **Comments**, with how many there are.
+
+**Prints** lists what was made with any roll of the filament, with a search by file, person or outcome. You only see prints your job
 log shows. A roll nobody confirmed yet is marked **Not confirmed**, and older prints with
 no roll recorded aren't listed.
 

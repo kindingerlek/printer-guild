@@ -98,8 +98,7 @@ export function FilamentPrints({ id }: { id: number }) {
     };
   }, [id]);
   return (
-    <section className="filament-section" aria-label={i18n.t('Prints with this filament')}>
-      <h4>{i18n.t('Prints with this filament')}</h4>
+    <section aria-label={i18n.t('Prints with this filament')}>
       {error && (
         <p className="err" role="alert">
           {error}
