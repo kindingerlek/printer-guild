@@ -20,6 +20,7 @@ if (isMainThread && process.argv[1]?.endsWith('server.js')) {
   const crypto = require('node:crypto');
   let ids = 0;
   crypto.randomUUID = () => {
+    // The old name on purpose: another would change every ID in the demo.
     const h = crypto.createHash('sha256').update(`printer-hub-demo-${ids++}`).digest('hex');
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
   };

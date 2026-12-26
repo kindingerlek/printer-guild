@@ -1,16 +1,17 @@
-# Printer Hub from published images. Download this file, then:
+# Printer Guild from published images. Download this file, then:
 #   docker compose up -d
 # and open http://<this machine>:3000. The first-run setup code is in the log:
-#   docker logs printer-hub 2>&1 | grep "setup code" | tail -n 1
-# Moving from a stack that built from source? Set HUB_VOLUME to its volume's name
-# (see docker volume ls) to keep your data.
+#   docker logs printer-guild 2>&1 | grep "setup code" | tail -n 1
+# Moving from Printer Hub, or a stack that built from source? Set HUB_VOLUME to its
+# volume's name (see docker volume ls) to keep your data:
+# https://github.com/kindingerlek/printer-guild/blob/main/docs/installation.md#moving-from-printer-hub
 services:
-  printer-hub:
-    image: ghcr.io/shawman511/printer-hub:${HUB_VERSION:-latest}
-    container_name: printer-hub
+  printer-guild:
+    image: ghcr.io/kindingerlek/printer-guild:${HUB_VERSION:-latest}
+    container_name: printer-guild
     restart: unless-stopped
     labels:
-      dockhand.changelog.url: https://github.com/Shawman511/printer-hub/blob/main/CHANGELOG.md
+      dockhand.changelog.url: https://github.com/kindingerlek/printer-guild/blob/main/CHANGELOG.md
     ports:
       - "${HUB_PORT:-3000}:3000"
     environment:
@@ -30,20 +31,20 @@ services:
       HA_HUB_URL: ${HA_HUB_URL:-}
       HA_CAMERA_TOKEN: ${HA_CAMERA_TOKEN:-}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
 
   # Slicing (OrcaSlicer). x86-64 only: on a Raspberry Pi or other ARM machine,
   # delete this service and the SLICER_DEFAULT_URL line above, or use PancakeSlicer below; everything else works.
   slicer:
-    image: ghcr.io/shawman511/printer-hub-slicer:${HUB_VERSION:-latest}
-    container_name: printer-hub-slicer
+    image: ghcr.io/kindingerlek/printer-guild-slicer:${HUB_VERSION:-latest}
+    container_name: printer-guild-slicer
     restart: unless-stopped
     labels:
-      dockhand.changelog.url: https://github.com/Shawman511/printer-hub/blob/main/CHANGELOG.md
+      dockhand.changelog.url: https://github.com/kindingerlek/printer-guild/blob/main/CHANGELOG.md
     environment:
       TZ: ${TZ:-UTC}
     volumes:
-      - printer-hub-data:/data
+      - printer-guild-data:/data
 
   # PancakeSlicer, a slicer that runs in the browser (x86-64 and ARM). Optional:
   #   docker compose --profile pancake up -d
@@ -51,7 +52,7 @@ services:
   # hub, and http://<this machine>:6868 for browsers. Use it on your own network only.
   pancakeslicer:
     image: zimengxiong/pancakeslicer:${PANCAKE_VERSION:-0.6.0}
-    container_name: printer-hub-pancake
+    container_name: printer-guild-pancake
     profiles: [pancake]
     restart: unless-stopped
     mem_limit: ${PANCAKE_MEMORY:-8g}
@@ -69,6 +70,6 @@ services:
       - pancakeslicer-data:/data
 
 volumes:
-  printer-hub-data:
-    name: ${HUB_VOLUME:-printer-hub-data}
+  printer-guild-data:
+    name: ${HUB_VOLUME:-printer-guild-data}
   pancakeslicer-data:

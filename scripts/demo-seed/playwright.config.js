@@ -8,6 +8,6 @@ module.exports = {
   workers: 1,
   retries: 0,
   timeout: 10 * 60 * 1000,
-  outputDir: path.join(os.tmpdir(), 'printer-hub-demo-seed'),
+  outputDir: path.join(os.tmpdir(), 'printer-guild-demo-seed'),
   reporter: [['list', { printSteps: true }]],
 };
