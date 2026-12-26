@@ -9,7 +9,8 @@ A tour of each part of the app: [themes](#themes), the [control panel](#control-
 Pick one under your name in the top right, on the **Account** page. The default,
 **Match device**, follows your light or dark setting with the
 [Catppuccin](https://catppuccin.com) colors: Latte when it's light, Mocha when
-it's dark. You can also keep one of the two, or pick Graphite, Paper, Blueprint,
+it's dark. You can also keep one of the two, or pick Pancake (the
+colors of PancakeSlicer), Graphite, Paper, Blueprint,
 Terminal or Original. It's saved in that browser, so each device can have its own.
 
 ## Fullscreen camera

@@ -7,6 +7,7 @@
     { id: '', name: 'Match device', colors: ['#e6e9ef', '#181825', '#94e2d5'], bar: ['#eff1f5', '#1e1e2e'] },
     { id: 'mocha', name: 'Catppuccin Mocha', colors: ['#181825', '#313244', '#94e2d5'], bar: ['#1e1e2e', '#1e1e2e'] },
     { id: 'latte', name: 'Catppuccin Latte', colors: ['#e6e9ef', '#eff1f5', '#116c71'], bar: ['#eff1f5', '#eff1f5'] },
+    { id: 'pancake', name: 'Pancake', colors: ['#2a2a2a', '#484848', '#ffc43d'], bar: ['#363636', '#363636'] },
     { id: 'graphite', name: 'Graphite', colors: ['#121212', '#262626', '#5cb8b2'], bar: ['#1a1a1a', '#1a1a1a'] },
     { id: 'paper', name: 'Paper', colors: ['#f6f5f1', '#fffefb', '#1f4fd8'], bar: ['#fffefb', '#fffefb'] },
     { id: 'blueprint', name: 'Blueprint', colors: ['#0e2a47', '#18406b', '#ffd23f'], bar: ['#123356', '#123356'] },
