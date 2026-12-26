@@ -709,3 +709,8 @@ export const renderField = (props: Omit<FieldProps, 'children'>) =>
   );
 
 export { shortTime } from './components/PrintFacts';
+
+import { CommentList, type CommentThread } from './components/Comments';
+export { linkOf } from './spools/SpoolDetails';
+export const renderComments = (thread: CommentThread) =>
+  renderToStaticMarkup(<CommentList thread={thread} kind="file" />);

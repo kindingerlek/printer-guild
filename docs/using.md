@@ -111,6 +111,17 @@ Protocols: the AD5M takes G-code over its TCP API (`G91`/`G1` jog, `G28`,
 MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 `print/update`.
 
+### Filament details
+
+Under **Management → Spools**, open a filament for its comments and the prints made with
+any of its rolls, with a search by file, person or outcome. You only see prints your job
+log shows. A roll nobody confirmed yet is marked **Not confirmed**, and older prints with
+no roll recorded aren't listed.
+
+Open a spool to write **Where it was bought**: a link or an address, kept in Spoolman.
+Its comments are about that spool only, and are read by those who can open it. **Notes** is
+Spoolman's own comment.
+
 ## Files: library, uploads and starting prints
 
 - **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
@@ -201,6 +212,23 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
 Kobra X uploads and starts follow the format validated on firmware 2.0.2.2
 by [kobra-lan-cli](https://github.com/eduardobittencourt/kobra-lan-cli). The
 printer must be idle to receive files.
+
+### Comments and photos
+
+A file's details have a **Comments** tab. Whoever printed the file can comment there:
+the person confirmed in the job log, or who started the print. A comment is seen by its
+author and the file's owner, unless you tick **Share with everyone who can open the
+file**. The owner can also let everyone who can open the file comment.
+
+If you printed it from a request, you can comment from the request too. If its file
+isn't in your library, the hub saves it there, where it uses your space.
+
+A comment can have up to 10 photos. They are made smaller in the browser, without their
+location, and stored in the hub's data folder. You can change or delete your comment for
+2 hours. Admins can always delete the comments they see.
+
+Two permissions apply: **Comment on filaments and spools**, and **Send photos**, which covers
+files, filaments, spools and requests.
 
 ## Models and slicing
 
@@ -421,6 +449,9 @@ The buttons above the list filter it by status, and each page shows ten requests
   details and file, or another file, and it needs a new approval.
 - A print counts once it's confirmed as made for the request. One started at the
   printer may first need confirming in the [job log](#job-log).
+
+Open a request for its **Timeline**, by version: who sent it, who approved or rejected
+it and why, with any photos. What happened in the queue and on the printer is folded.
 
 **Request review** shows everyone's requests, to those who may see them, with
 the same filters and pages.

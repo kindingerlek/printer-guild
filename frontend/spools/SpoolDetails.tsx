@@ -3,6 +3,7 @@ import { PurchaseBuyers } from './Purchase';
 import { useState } from 'react';
 import type { User } from '../types';
 import { Button } from '../components/Button';
+import { Comments } from '../components/Comments';
 import { DateTime } from '../components/DateTime';
 import { compareValues, SortHeader, type Sort } from '../components/SortHeader';
 import { SortPicker } from '../components/SortPicker';
@@ -15,6 +16,20 @@ import type { Report } from './SpoolsPage';
 import { SpoolReserves } from './SpoolReserves';
 
 type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'> & Partial<Pick<Report, 'usage'>>;
+// The address to open, when what was typed is a link.
+export function linkOf(text = '') {
+  const typed = /^www\./i.test(text) ? `https://${text}` : text;
+  if (!/^https?:\/\/\S+$/i.test(typed) || !URL.canParse(typed)) return null;
+  return new URL(typed);
+}
+export function PurchasePlace({ text }: { text?: string }) {
+  const link = linkOf(text);
+  return link ? (
+    <a className="purchase-link" href={link.href} target="_blank" rel="noopener noreferrer">
+      {i18n.t('Open {{site}}', { site: link.hostname.replace(/^www\./, '') })}
+    </a>
+  ) : null;
+}
 const number = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 4 });
 
 type CostColumn = 'name' | 'paid' | 'mg' | 'material' | 'expenses' | 'total';
@@ -142,11 +157,21 @@ export function SpoolStock({ spool }: { spool: InventorySpool }) {
   );
 }
 
+function SpoolComments({ id }: { id: number }) {
+  return (
+    <div className="filament-section">
+      <h4>{i18n.t('Comments')}</h4>
+      <Comments kind="spool" id={id} />
+    </div>
+  );
+}
+
 // For people who don't manage the inventory, and for spools that left it.
 export function SpoolSummary({ id, report, addExpense }: { id: number; report: Figures; addExpense?: () => void }) {
   return (
     <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + id}>
       <SpoolReserves id={id} report={report} addExpense={addExpense} />
+      <SpoolComments id={id} />
     </section>
   );
 }
@@ -181,7 +206,8 @@ export function SpoolDetails({
     ['lotNumber', 'Lot number', 'text', spool.lot_nr],
     ['firstUsed', 'First used', 'date', spool.first_used],
     ['lastUsed', 'Last used', 'date', spool.last_used],
-    ['comment', 'Comment', 'text', spool.comment],
+    ['purchase', 'Where it was bought', 'text', spool.purchase],
+    ['comment', 'Notes', 'text', spool.comment],
   ] as const;
   return (
     <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + spool.id}>
@@ -206,7 +232,7 @@ export function SpoolDetails({
       <SpoolReserves id={spool.id} report={report} addExpense={addExpense} />
       <dl className="filament-properties">
         {fields.map(([key, label, type, value]) => (
-          <div key={key} className={key === 'comment' ? 'filament-wide' : ''}>
+          <div key={key} className={key === 'comment' || key === 'purchase' ? 'filament-wide' : ''}>
             <dt>{i18n.t(label)}</dt>
             <dd>
               {editable(
@@ -219,14 +245,17 @@ export function SpoolDetails({
                 ) : (
                   value
                 ),
-                type
+                type,
+                key === 'purchase' ? { maxLength: 1000 } : undefined
               )}
+              {key === 'purchase' && <PurchasePlace text={spool.purchase} />}
             </dd>
           </div>
         ))}
       </dl>
       <p className="finance-caption">{i18n.t('Stock changes do not recalculate contributions or past usage.')}</p>
       <PartnerCosts spool={spool} report={report} users={users} reload={reload} />
+      <SpoolComments id={spool.id} />
     </section>
   );
 }

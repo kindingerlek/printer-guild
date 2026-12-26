@@ -55,27 +55,23 @@ export function FilamentInventory({
         );
         return (
           <section className="inventory-group" key={id}>
-            {saved ? (
-              <header>
-                <button
-                  type="button"
-                  className="inventory-details filament-toggle"
-                  aria-expanded={open === id}
-                  aria-controls={open === id ? 'filament-' + id : undefined}
-                  onClick={() => setOpen(open === id ? undefined : id)}
-                >
-                  {title}
-                </button>
+            <header>
+              <button
+                type="button"
+                className="inventory-details filament-toggle"
+                aria-expanded={open === id}
+                aria-controls={open === id ? 'filament-' + id : undefined}
+                onClick={() => setOpen(open === id ? undefined : id)}
+              >
+                {title}
+              </button>
+              {saved && (
                 <Button size="small" disabled={!add} aria-label={i18n.t('Add spool')} onClick={() => add?.(filament)}>
                   + <span>{i18n.t('Add spool')}</span>
                 </Button>
-              </header>
-            ) : (
-              <header>
-                <div className="filament-toggle filament-title">{title}</div>
-              </header>
-            )}
-            {saved && open === id && <FilamentDetails filament={filament} saved={saved} />}
+              )}
+            </header>
+            {open === id && <FilamentDetails key={id} filament={filament} saved={saved} />}
             <ul className="spool-thread">
               {spools.map((s) => (
                 <li key={s.id}>{children(s)}</li>

@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
+import { PhotoPicker } from '../components/Photos';
+import { may } from '../permissions';
+import { isPrintReady } from './RequestForecast';
 import { SpoolSelect } from '../components/SpoolSelect';
 import { buildForecast } from '../../lib/cost-forecast';
 import type { CostColor, CostRoll } from '../../lib/cost-forecast';
@@ -27,12 +31,14 @@ export function ApprovalForm({
   enqueue,
   busy,
   approve,
+  children,
 }: {
   item: RequestItem;
   options: CostOptions;
   enqueue: boolean;
   busy: boolean;
   approve: (cost: unknown) => void;
+  children?: ReactNode; // before the total
 }) {
   useCurrency();
   const [picked, setPicked] = useState<Record<number, string>>({}),
@@ -167,6 +173,7 @@ export function ApprovalForm({
           />
         </Field>
       </div>
+      {children}
       <p className="cost-total" role="status">
         <span>
           {i18n.t('Expected cost')}
@@ -194,7 +201,8 @@ export function ApprovalForm({
   );
 }
 
-// Approving a print-ready file: confirm the roll for each color and the cost.
+// Approving, with an optional comment and photos. For a print-ready file, also the
+// roll for each color and the cost.
 export function ApprovalDialog({
   item,
   enqueue,
@@ -210,12 +218,54 @@ export function ApprovalDialog({
 }) {
   const [options, setOptions] = useState<CostOptions | null>(null),
     [error, setError] = useState(''),
+    [note, setNote] = useState(reason),
+    [photos, setPhotos] = useState<string[]>([]),
+    [sending, setSending] = useState(false),
     [busy, setBusy] = useState(false);
+  const ready = isPrintReady(item);
   const url = `/api/print-requests/${encodeURIComponent(item.id)}`;
   const load = useCallback(() => api<CostOptions>(`${url}/cost-options`).then(setOptions), [url]);
   useEffect(() => {
+    if (!ready) return;
     load().catch((err: Error) => setError(err.message));
-  }, [load]);
+  }, [load, ready]);
+  async function approve(cost?: unknown) {
+    setBusy(true);
+    setError('');
+    try {
+      await api(`${url}/decision`, 'POST', {
+        decision: 'approved',
+        reason: note,
+        photos,
+        // The version on the page, so a newer file isn't approved unseen.
+        version: item.version,
+        enqueue,
+        cost,
+      });
+      close();
+      void approved().catch(() => {}); // approved all the same
+    } catch (err) {
+      setError((err as Error).message);
+      if (ready) await load().catch(() => {}); // prices may have changed
+    } finally {
+      setBusy(false);
+    }
+  }
+  const comment = (
+    <>
+      <Field label={i18n.t('Comment (optional)')}>
+        <textarea
+          name="note"
+          rows={2}
+          maxLength={1000}
+          value={note}
+          disabled={busy}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </Field>
+      {may('photos:upload') && <PhotoPicker photos={photos} change={setPhotos} busy={setSending} disabled={busy} />}
+    </>
+  );
   return (
     <Modal
       size="medium"
@@ -225,41 +275,34 @@ export function ApprovalDialog({
       busy={busy}
     >
       <Modal.Body>
-        <p className="dlg-hint">{i18n.t('These prices are kept as approved, even if they change later.')}</p>
+        {ready && <p className="dlg-hint">{i18n.t('These prices are kept as approved, even if they change later.')}</p>}
         {error && (
           <p className="err" role="alert">
             {error}
           </p>
         )}
-        {!options && !error && <p role="status">{i18n.t('Loading…')}</p>}
-        {options ? (
-          <ApprovalForm
-            item={item}
-            options={options}
-            enqueue={enqueue}
-            busy={busy}
-            approve={async (cost) => {
-              setBusy(true);
-              setError('');
-              try {
-                await api(`${url}/decision`, 'POST', {
-                  decision: 'approved',
-                  reason,
-                  // The version on the page, so a newer file isn't approved unseen.
-                  version: item.version,
-                  enqueue,
-                  cost,
-                });
-                close();
-                void approved().catch(() => {}); // approved all the same
-              } catch (err) {
-                setError((err as Error).message);
-                await load().catch(() => {}); // prices may have changed
-              } finally {
-                setBusy(false);
-              }
+        {ready && !options && !error && <p role="status">{i18n.t('Loading…')}</p>}
+        {!ready ? (
+          <form
+            className="form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && !sending) void approve();
             }}
-          />
+          >
+            {comment}
+            <Modal.Actions>
+              <Modal.Cancel />
+              <Button type="submit" variant="primary" disabled={busy || sending}>
+                {i18n.t(enqueue ? 'Approve and queue' : 'Approve')}
+              </Button>
+            </Modal.Actions>
+          </form>
+        ) : options ? (
+          <ApprovalForm item={item} options={options} enqueue={enqueue} busy={busy || sending} approve={approve}>
+            {comment}
+          </ApprovalForm>
         ) : (
           <Modal.Actions>
             <Modal.Cancel />
