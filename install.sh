@@ -50,9 +50,10 @@ fetch "$RAW/deploy/docker-compose.yml" docker-compose.yml
 if [ ! -f .env ]; then
   tz=$(cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed 's#.*/zoneinfo/##' || true)
   printf 'HUB_PORT=%s\nTZ=%s\n' "${HUB_PORT:-3000}" "${tz:-UTC}" > .env
-  if [ -n "${HUB_VOLUME:-}" ]; then printf 'HUB_VOLUME=%s\n' "$HUB_VOLUME" >> .env; fi
   say "Wrote .env (port ${HUB_PORT:-3000}, time zone ${tz:-UTC})"
 fi
+# Saved, or the next update would start on another, empty volume.
+if [ -n "${HUB_VOLUME:-}" ] && ! grep -q '^HUB_VOLUME=' .env; then printf 'HUB_VOLUME=%s\n' "$HUB_VOLUME" >> .env; fi
 port=$(sed -n 's/^HUB_PORT=//p' .env | tail -n 1)
 port=${port:-3000}
 
