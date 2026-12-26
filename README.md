@@ -10,8 +10,7 @@
 </p>
 
 <p align="center">
-  <em>A fork of <a href="https://github.com/Shawman511/printer-hub">Printer Hub</a> by Shawman511, which provides the
-  dashboard, printer drivers and slicing this project builds on.</em>
+  <em>A <a href="#about-this-fork">fork</a> of <a href="https://github.com/Shawman511/printer-hub">Printer Hub</a> by Shawman511.</em>
 </p>
 
 <p align="center">
@@ -21,6 +20,8 @@
 </p>
 
 <p align="center">
+  <a href="#highlights">Highlights</a> ·
+  <a href="#about-this-fork">About this fork</a> ·
   <a href="#install-in-one-minute">Install</a> ·
   <a href="#supported-printers">Printers</a> ·
   <a href="#screenshots">Screenshots</a> ·
@@ -34,33 +35,81 @@ Printer Guild connects straight to your **Klipper**, **OctoPrint**, **Prusa**,
 a few friends can share them: everyone asks for prints, the filament has an owner,
 and the hub works out who owes what.
 
-**For the group**
+## About this fork
 
-- **Requests and a print queue:** people send a file, someone approves it, and it waits in the queue until it's printed
-- **What each print costs:** a forecast when a request is approved, and the real filament and energy when it's closed
-- **Shared expenses:** split the cost of printers, parts and filament, record payments, and see each person's balance and statement
-- **Rolls with an owner:** who bought each roll, how much is left and who used it, with [Spoolman](https://github.com/Donkie/Spoolman)
-- **Permissions and personal libraries:** choose what each person can see and do, printer by printer. Files are private until they're shared
-- **Maintenance and notifications:** recurring tasks per printer, and alerts in the hub or on your phone
+**Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub)
+by Shawman511.** The printer drivers, live dashboard, OrcaSlicer integration,
+timelapses and job log come from there, and this project wouldn't exist without
+them. It's based on Printer Hub 0.26.0, keeps the same MIT license, and is maintained
+separately: please report problems with Printer Guild
+[here](https://github.com/kindingerlek/printer-guild/issues), not to the original.
 
-**For the printers**
+Printer Hub is about the printers. Printer Guild adds the people who share them.
 
-- **Live status and cameras:** progress, layers, time left, temperatures, and what a printer is getting ready to print. Crop each camera to just the build plate
-- **Full control:** pause, resume, cancel, jog, home, temperatures, fans, speed and lights
-- **Built-in slicer:** drop in an STL, 3MF or STEP file, slice it with OrcaSlicer or PancakeSlicer, and print
-- **Timelapses:** every print recorded from the camera as a short video, cropped to the build plate
-- **Job log:** every print recorded automatically, which printer made it, totals per item and CSV export
-- **Home Assistant:** each printer shows up as a device over MQTT, with status, progress, temperatures, time left and live cameras. Off until you turn it on
-
-## Which one should I use?
-
-| | |
+| Use | If |
 | --- | --- |
 | [**Printer Hub**](https://github.com/Shawman511/printer-hub) | You want a dashboard for your own printers. It's the original, and simpler |
 | **Printer Guild** | Several people share the printers, and you want requests, a queue, permissions and split costs |
 
 Already on Printer Hub? You can
 [move and keep your data](docs/installation.md#moving-from-printer-hub).
+
+## Highlights
+
+What Printer Guild adds:
+
+### Requests and print queue
+
+People send a file and say what they need. Someone reviews it, sees what it should
+cost, and approves it into a queue that can be reordered by dragging. Each person
+follows their own requests, from review to print.
+
+![Request review](docs/screenshots/requests.png)
+
+### User permissions
+
+Four profiles to start from (admin, operator, member and viewer) and 45 permissions to
+adjust for each person, also limited to some of the printers. Whoever can use the library
+has one of their own, private until they share a file or folder, with an optional size limit.
+
+![Users with their profile, permissions and whether they are partners](docs/screenshots/users.png)
+
+### Partners and shared costs
+
+Mark who is a partner and what share of each printer they own. Parts, maintenance and
+other expenses are split by those shares. Payments are recorded, shares can be
+transferred, and the statement works out who should pay whom.
+
+![A printer's owners with their shares, and its costs](docs/screenshots/partners.png)
+
+### Spools
+
+Filament comes from [Spoolman](https://github.com/Donkie/Spoolman): what's left on each
+roll, where it is and who bought it. A roll can belong to several partners. When a print
+is closed, whoever it was for is charged for the filament they used of other people's.
+
+![Spools by filament, with what is left on each](docs/screenshots/spools.png)
+
+### And also
+
+- **Maintenance:** plans per printer by date or printing hours, with parts, costs, photos and receipts
+- **Notifications:** a bell in the hub and push on your phone or computer, chosen event by event
+- **A library that works like a file explorer:** folders, drag and drop, versions, sharing, search that forgives typos
+- **PancakeSlicer:** slice with it instead of OrcaSlicer, also on ARM machines
+- **G-code player and camera timeline:** follow a print layer by layer
+- **Power and automations:** turn a printer's smart plug on and off through Home Assistant
+- **Made for phones too:** its own layout, and it can be added to the home screen
+- **Themes, density and language:** Catppuccin light and dark by default, six more themes, compact or comfortable, in English and Brazilian Portuguese
+- **New frontend in React and TypeScript:** the pages were rewritten with shared components and one [design guide](docs/design-patterns.md)
+
+### From Printer Hub
+
+- **Live status and cameras:** progress, layers, time left, temperatures, and what a printer is getting ready to print. Crop each camera to just the build plate
+- **Full control:** pause, resume, cancel, jog, home, temperatures, fans, speed and lights
+- **Built-in slicer:** drop in an STL, 3MF or STEP file, slice it with OrcaSlicer's profile for your printer, and print
+- **Timelapses:** every print recorded from the camera as a short video, cropped to the build plate
+- **Job log:** every print recorded automatically, which printer made it, totals per item and CSV export
+- **Home Assistant:** each printer shows up as a device over MQTT, with status, progress, temperatures, time left and live cameras. Off until you turn it on
 
 ## Install in one minute
 
@@ -203,12 +252,12 @@ FFmpeg for timelapses. Slicing needs OrcaSlicer as well. See the
 
 ## Screenshots
 
+More are under [Highlights](#highlights).
+
 | | |
 | --- | --- |
-| ![Request review](docs/screenshots/requests.png) | ![Print queue](docs/screenshots/queue.png) |
-| **Requests:** what people asked for, with time, material and filament | **Print queue:** what was approved, in order |
-| ![Statement](docs/screenshots/statement.png) | ![Spools](docs/screenshots/spools.png) |
-| **Statement:** who owes whom, and why | **Spools:** what's left on each roll, with Spoolman |
+| ![Print queue](docs/screenshots/queue.png) | ![Statement](docs/screenshots/statement.png) |
+| **Print queue:** what was approved, in order | **Statement:** who owes whom, and why |
 | ![Control panel](docs/screenshots/control.png) | ![Library](docs/screenshots/library.png) |
 | **Control panel:** camera, motion, temperatures, fans, filament | **Library:** folders, sharing, sending to printers |
 | ![Job log](docs/screenshots/jobs.png) | ![Request review in the light theme](docs/screenshots/light.png) |

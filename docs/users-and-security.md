@@ -9,9 +9,11 @@ user. Only the sign-in page and `/api/health` are open.
   (`*** First run: ... setup code XXXXX-XXXXX`; with Docker,
   `docker logs printer-guild 2>&1 | grep "setup code" | tail -n 1`). Open the hub, enter the code, and create
   the admin account. After that, the code is gone.
-- **Settings → Users** (admins only) adds accounts with one of three roles:
+- **Settings → Users** (admins only) adds accounts with one of four roles, and
+  each account's permissions can then be adjusted one by one:
   - **Admin**: everything, including printers and users.
   - **Operator**: print, control printers, manage files, rolls and the job log.
+  - **Member**: ask for prints, follow them and see the printers. Doesn't start or control prints.
   - **Viewer**: watch status, cameras and logs. Every change is refused.
 - **Account** (your name, top right): change your password, see the devices
   you're signed in on, and sign them out.

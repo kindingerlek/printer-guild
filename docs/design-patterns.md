@@ -65,7 +65,7 @@ and a computer can differ. Use tokens, never fixed values, so both work:
 
 Text sizes: 20 px page title, 17 px dialog title, 14 px body, 13 px secondary, 12 px
 labels and column titles. Use the theme's colors and radii (`--accent`, `--r`), never
-fixed ones: there are nine themes.
+fixed ones: there are eight themes.
 
 Breakpoints: 600 px (phone) and 960 px (tablet). For a panel that can be narrow on a
 wide screen, use a container query, not another breakpoint.
