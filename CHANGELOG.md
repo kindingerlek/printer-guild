@@ -43,9 +43,9 @@ the app's top bar.
   It also shows the print queue, and when there are any: requests to review, overdue
   maintenance, uploads and slicing under way, little disk space and Spoolman offline.
   The connection and version are on the left, and warnings, prints, the queue and the
-  slicer on the right. How a command on the control page went shows in the space
-  between them for a few seconds, and nothing else moves; a long one hides what
-  matters less while it shows.
+  slicer on the right. How a command on the control page went fills the space
+  between them with its color for a few seconds, and nothing else moves; a long one
+  hides what matters less while it shows.
 - **Slice in the background.** Close the slicing window while it works and carry on;
   a message says when the file is ready.
 - **Pin or lock the library's details.** They close when you go to another folder. A

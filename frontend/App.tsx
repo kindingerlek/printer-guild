@@ -161,6 +161,7 @@ function fitNotice(bar: HTMLElement) {
   const notice = bar.querySelector<HTMLElement>('.status-notice'),
     rest = bar.querySelector<HTMLElement>('.status-rest');
   if (!notice || !rest) return;
+  notice.style.width = '';
   notice.style.maxWidth = 'none';
   const need = Math.ceil(notice.getBoundingClientRect().width),
     edge = bar.getBoundingClientRect(),
@@ -183,9 +184,12 @@ function fitNotice(bar: HTMLElement) {
     ],
     [from, to] = places.find(([from, to]) => to - from >= need) || places[places.length - 1],
     start = Math.max(edge.left, from),
-    stop = Math.min(to, start + need);
+    stop = Math.min(to, start + need),
+    // The color goes on to the next item that stays, or the end.
+    next = phone ? [] : boxes.map(({ box }) => box.left - 2).filter((left) => left >= stop - 3),
+    fill = Math.max(stop, Math.min(to, ...next));
   notice.style.left = `${start - (phone ? edge : rest.getBoundingClientRect()).left}px`;
-  notice.style.maxWidth = `${to - start}px`;
+  notice.style.width = `${fill - start}px`;
   for (const { item, box } of boxes) if (box.right > start + 1 && box.left < stop - 1) item.style.visibility = 'hidden';
 }
 // One line at the bottom of the screen. On phones and tablets it also has what
