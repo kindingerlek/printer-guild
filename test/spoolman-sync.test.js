@@ -2,6 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SpoolmanSync } = require('../lib/spoolman-sync');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// A busy machine runs timers late, so wait for what should happen, not for a time.
+const until = async (check, what) => {
+  for (const end = Date.now() + 5000; !check(); await pause(5)) assert.ok(Date.now() < end, `never happened: ${what}`);
+};
 class FakeSocket {
   static sockets = [];
   constructor(url) { this.url = url; FakeSocket.sockets.push(this); }
@@ -20,20 +24,19 @@ test('websocket events invalidate once, reconnect refreshes, and polling covers 
     const first = FakeSocket.sockets[0];
     assert.equal(first.url, 'wss://example.test/spoolman/api/v1/');
     first.open();
+    await until(() => refreshes, 'first refresh');
     await pause(20);
     assert.equal(refreshes, 1);
     first.message({ resource: 'spool', type: 'updated' });
     first.message({ resource: 'filament', type: 'updated' });
     first.message({ status: 'healthy' });
+    await until(() => refreshes >= 2, 'refresh after messages');
     await pause(20);
     assert.equal(refreshes, 2, 'burst is coalesced');
     first.close();
-    await pause(20);
-    const second = FakeSocket.sockets[1];
-    assert.ok(second);
-    second.open();
-    await pause(20);
-    assert.ok(refreshes >= 3, 'reconnect or fallback rereads data');
+    await until(() => FakeSocket.sockets[1], 'reconnection');
+    FakeSocket.sockets[1].open();
+    await until(() => refreshes >= 3 && notifications === refreshes, 'reconnect or fallback rereads data');
     assert.equal(notifications, refreshes);
   } finally { sync.stop(); }
   const before = refreshes;
@@ -49,9 +52,9 @@ test('an event during an in-flight refresh is reread without overlapping request
     inFlight--;
   }, notify: () => {}, WebSocketImpl: null, pollMs: 10000, debounceMs: 1 });
   try {
-    sync.start(); await pause(10);
+    sync.start(); await until(() => release, 'first refresh');
     sync.invalidate(); sync.invalidate();
-    release(); await pause(10);
+    release(); await until(() => count >= 2, 'second refresh'); await pause(20);
     assert.equal(count, 2);
     assert.equal(max, 1);
   } finally { sync.stop(); }
@@ -60,5 +63,5 @@ test('an event during an in-flight refresh is reread without overlapping request
 test('polling refreshes when websocket is unavailable', async () => {
   let count = 0;
   const sync = new SpoolmanSync({ client: { url: new URL('http://example.test') }, refresh: async () => { count++; }, notify: () => {}, WebSocketImpl: null, pollMs: 20, debounceMs: 1 });
-  try { sync.start(); await pause(65); assert.ok(count >= 2); } finally { sync.stop(); }
+  try { sync.start(); await until(() => count >= 2, 'refresh by polling'); } finally { sync.stop(); }
 });
