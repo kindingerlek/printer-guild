@@ -59,6 +59,8 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
   disk, up to 100 MB, and so does downloading it. The browser refuses a larger one before
   sending it. Until now there was no limit for files from the computer.
 - Anything else that is too large gets an answer that says so, instead of a closed connection.
+- **A print started on an Anycubic's screen is one entry in the job log.** For files in a folder
+  the printer reports the name with and without it, and each change started another entry.
 
 ### Security
 - The hub only takes the G-code a slicer made. Its answer could name any file of the hub.
