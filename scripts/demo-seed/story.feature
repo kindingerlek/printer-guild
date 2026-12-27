@@ -386,7 +386,7 @@ Feature: The demo's story
 
   Scenario: Automations and everyday use
     Given it is 10:00 on day 41
-    When Admin connects the Adventurer 5M’s smart plug and a "Workshop lights" button to Home Assistant
+    When Admin connects the Adventurer 5M’s smart plug and the buttons "Workshop lights" and "Desk" to Home Assistant
     And Home Assistant reports that the Adventurer 5M’s plug is on
     And Ben switches off the light of the Kobra X
 

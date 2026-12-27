@@ -2,10 +2,13 @@
 // power button without a real one. Each plug takes commands by webhook or MQTT
 // and reports its state on a retained MQTT topic:
 //   POST /api/webhook/<id>-power-simulated   {"action":"power_on"} or {"action":"power_off"}
-//   POST /api/webhook/<any other>    an automation, which only gets logged
+//   POST /api/webhook/<any other>    an automation: a name with "desk" switches the desk
+//                                  lamp, one with "light" the workshop's lights, and the
+//                                  rest only get logged. The simulated cameras show both.
 //   plugs/<id>/set                 ON or OFF
 //   plugs/<id>/state               ON or OFF (published)
-//   GET or POST /plugs/<id>        {"state":"on"}: read it, or flip it like someone at the plug
+//   any other topic                PRESS runs an automation too, called like the topic
+//   GET or POST /plugs/<id>        {"state":"on"}: read it, with the room's lights, or flip it like someone at the plug
 const http = require('node:http');
 const { fakeBroker } = require('./fake-broker');
 
@@ -15,6 +18,13 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
   const states = new Map(plugs.map((id) => [id, 'on']));
   const calls = []; // every webhook call that switches a plug: { id, action }
   const automations = []; // the names of the others
+  const room = { workshop: true, desk: false }; // the lights around the printers
+  const press = (name) => {
+    automations.push(name);
+    const light = /desk|mesa/i.test(name) ? 'desk' : /light|luz/i.test(name) ? 'workshop' : null;
+    if (light) room[light] = !room[light];
+    log(`Ran the automation ${JSON.stringify(name)}${light ? `: ${light} lights ${room[light] ? 'on' : 'off'}` : ''}`);
+  };
   const set = (id, state) => {
     if (!states.has(id) || !['on', 'off'].includes(state)) return false;
     states.set(id, state);
@@ -28,6 +38,7 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
     onPublish: (topic, payload) => {
       const id = /^plugs\/([^/]+)\/set$/.exec(topic)?.[1];
       if (id) set(id, payload.toLowerCase());
+      else if (payload === 'PRESS') press(topic);
     },
   });
   for (const id of plugs) set(id, 'on');
@@ -50,14 +61,13 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
       }
       if (req.method === 'POST' && /^\/api\/webhook\/[^/]+$/.test(pathname)) {
         if (random() >= successRate) return reply(503, { error: 'Simulated Home Assistant failure' });
-        automations.push(body.automation);
-        log(`Ran the automation ${JSON.stringify(body.automation)} for ${JSON.stringify(body.printer)}`);
+        press(String(body.automation));
         return reply(200, {}); // the real one also accepts webhooks it doesn't know
       }
       const plug = /^\/plugs\/([^/]+)$/.exec(pathname)?.[1];
       if (!states.has(plug)) return reply(404, { error: 'Not found' });
       if (req.method === 'POST' && !set(plug, body.state)) return reply(400, { error: 'Send the state as on or off' });
-      return reply(200, { state: states.get(plug) });
+      return reply(200, { state: states.get(plug), room });
     } catch (err) {
       return reply(400, { error: err.message });
     }
@@ -65,7 +75,7 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
   await new Promise((resolve) => server.listen(port, host, resolve));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    broker, states, calls, automations, set,
+    broker, states, calls, automations, room, set,
     close: async () => {
       await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
       await broker.close();

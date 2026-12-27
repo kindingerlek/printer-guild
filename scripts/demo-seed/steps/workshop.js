@@ -80,15 +80,16 @@ When('{person} switches off the light of the {printer}', (who, printer) =>
 
 // ---- Home Assistant and notifications ----------------------------------------------------
 
-When('Admin connects the {printer}’s smart plug and a {string} button to Home Assistant', (printer, button) =>
-  event(`Admin connected the ${PRINTERS[printer]}’s smart plug and a “${button}” button to Home Assistant.`, async () => {
+When('Admin connects the {printer}’s smart plug and the buttons {string} and {string} to Home Assistant', (printer, lights, desk) =>
+  event(`Admin connected the ${PRINTERS[printer]}’s smart plug and the buttons “${lights}” and “${desk}” to Home Assistant.`, async () => {
     // The simulated one in compose.demo.yaml, so the buttons can't reach a real device.
     const host = 'simulated-home-assistant';
     await put('admin', '/api/home-assistant', { enabled: true, url: `mqtt://${host}:1883` });
     const webhook = (id) => ({ via: 'webhook', target: `http://${host}:8123/api/webhook/${id}` });
+    const button = (name, icon) => ({ name, icon, printer, ...webhook(`${name.toLowerCase().replaceAll(' ', '-')}-demo-webhook`) });
     return put('admin', '/api/home-assistant/actions', {
       power: { [printer]: { ...webhook(`${printer}-power-simulated`), state: { via: 'mqtt', topic: `plugs/${printer}/state` } } },
-      automations: [{ name: button, icon: 'lightbulb', printer, ...webhook(`${button.toLowerCase().replaceAll(' ', '-')}-demo-webhook`) }],
+      automations: [button(lights, 'lightbulb'), button(desk, 'lamp-desk')],
     });
   }));
 When('Home Assistant reports that the {printer}’s plug is on', (printer) =>

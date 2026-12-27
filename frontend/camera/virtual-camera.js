@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   camera as cameraAt,
   LIGHTS,
+  lighting,
   glow,
   linear,
   parked,
@@ -84,8 +85,8 @@ function stage(kind) {
   return made;
 }
 
-function light({ sky, sun }, kind, on) {
-  const lamp = { ...LIGHTS[kind], ...(on ? {} : LIGHTS.off) };
+function light({ sky, sun }, kind, on, room) {
+  const lamp = lighting(kind, on, room);
   sky.color.setRGB(...lamp.sky);
   sky.groundColor.setRGB(...lamp.ground);
   sky.intensity = lamp.skyPower;
@@ -193,6 +194,7 @@ function draw(view, dt) {
     cut,
     scene.color,
     on,
+    JSON.stringify(scene.room),
     heat,
     x.toFixed(2),
     z.toFixed(2),
@@ -204,7 +206,7 @@ function draw(view, dt) {
   const eye = cameraAt(scene.kind, view.spot.h);
   made.camera.position.set(...eye.from);
   made.camera.lookAt(...eye.at);
-  light(made, scene.kind, on);
+  light(made, scene.kind, on, scene.room);
   setPart(made, model, cut, scene.color, at.bed[1]);
   for (const key of ['bed', 'plate', 'part', 'top']) made.parts[key].position.set(...at.bed);
   made.parts.gantry.position.set(...at.gantry);

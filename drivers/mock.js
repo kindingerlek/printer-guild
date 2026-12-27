@@ -68,10 +68,14 @@ class MockDriver extends PrinterDriver {
     this.checkingPlug = true;
     try {
       const res = await fetch(this.cfg.plugUrl, { signal: AbortSignal.timeout(2000) });
-      const { state } = await res.json();
+      const { state, room } = await res.json();
       if (!res.ok) return;
       if (this.unplugged && state === 'on') this.bootedAt = Date.now() + (this.cfg.bootSeconds || 0) * 1000;
       this.unplugged = state === 'off';
+      if (room && JSON.stringify(room) !== JSON.stringify(this.room)) {
+        this.room = room;
+        if (this.state.online) this.update({ scene: this.scene() }); // without waiting for the next tick
+      }
     } catch { /* no answer: keep the last known state */ } finally { this.checkingPlug = false; }
   }
 
@@ -248,6 +252,7 @@ class MockDriver extends PrinterDriver {
     return {
       kind: this.kind(), part: this.readyPart(), model: this.model()?.key || null,
       cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58], head: this.head,
+      ...(this.room && { room: this.room }), // its lights, if there is a pretend Home Assistant
     };
   }
 

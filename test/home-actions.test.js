@@ -331,6 +331,22 @@ test('the power button switches a printer off and on through a fake Home Assista
     const [{ id }] = (await sim()).automations;
     assert.equal((await hub.call('/api/printers/sim/automation', { cookie: hub.admin, body: { id } })).status, 200);
     assert.deepEqual(ha.automations, ['Fan']);
+    // Its lights show on the simulated camera, by webhook or MQTT.
+    const seen = async (room) => {
+      for (let i = 0; i < 60; i++) {
+        if (JSON.stringify((await sim()).scene.room) === JSON.stringify(room)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.fail(`the camera never showed ${JSON.stringify(room)}`);
+    };
+    await seen({ workshop: true, desk: false });
+    const lights = [{ name: 'Workshop lights', printer: 'sim', via: 'webhook', target: `${ha.url}/api/webhook/lights-demo-webhook` }, { name: 'Desk', printer: 'sim', via: 'mqtt', target: 'room/desk' }];
+    assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power: {}, automations: lights } })).status, 200);
+    const buttons = (await sim()).automations;
+    for (const [i, room] of [[0, { workshop: false, desk: false }], [1, { workshop: false, desk: true }], [0, { workshop: true, desk: true }]]) {
+      await hub.call('/api/printers/sim/automation', { cookie: hub.admin, body: { id: buttons[i].id } });
+      await seen(room);
+    }
   } finally {
     await hub.stop();
     await ha.close();

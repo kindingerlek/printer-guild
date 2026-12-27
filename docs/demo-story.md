@@ -364,7 +364,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 
 ### Day 41
 
-228. `10:00` Admin connected the Adventurer 5M’s smart plug and a “Workshop lights” button to Home Assistant.
+228. `10:00` Admin connected the Adventurer 5M’s smart plug and the buttons “Workshop lights” and “Desk” to Home Assistant.
 229. `10:00` Home Assistant reported that the Adventurer 5M’s plug is on.
 230. `10:00` Ben switched off the light of the Kobra X.
 

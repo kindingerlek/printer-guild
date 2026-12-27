@@ -90,6 +90,15 @@ test('the simulator says what its camera shows, and draws it for timelapses', as
   assert.ok(before.data.equals(again.data), 'the head is parked, so nothing moves between frames');
   enclosed.sim.progress = 80;
   assert.ok(!enclosed.captureFrame().data.equals(before.data), 'the part grew');
+  // The room's lights change the picture, each in its own way.
+  for (const sim of [enclosed, open]) {
+    const pictures = [undefined, { workshop: true, desk: false }, { workshop: false, desk: false }, { workshop: false, desk: true }, { workshop: true, desk: true }].map((room) => {
+      sim.room = room;
+      return sim.captureFrame().data.toString('base64');
+    });
+    assert.equal(pictures[0], pictures[1], 'as without a Home Assistant');
+    assert.equal(new Set(pictures).size, 4);
+  }
   await enclosed.setLight(false);
   assert.ok(open.captureFrame().data.length > 1000);
 });
