@@ -444,6 +444,7 @@ const homeActions = new HomeActions(dataDir, {
     const user = auth.publicUser(auth.getUser(userId));
     return !!user && can(user, 'printers:power-off') && canPrinter(user, id);
   },
+  powered: (id, on) => printers.get(id)?.powered(on),
   changed: (id) => {
     const p = printers.get(id);
     if (p) broadcast('printer', view(p.state));

@@ -15,7 +15,8 @@ export function powerPhase(
   now: number
 ): PowerPhase {
   const { online, power } = printer;
-  if (power?.reported === 'off') return target ? 'waking' : 'off';
+  // The hub takes a printer offline when its plug is, so one online answered after that.
+  if (power?.reported === 'off' && !online) return target ? 'waking' : 'off';
   if (target === false) return 'turning-off';
   if (online) return onlineAt != null && now - onlineAt < GREETING_MS ? 'greeting' : 'online';
   if (target) return 'waking';

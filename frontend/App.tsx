@@ -120,6 +120,8 @@ type StatusPrinter = {
   error?: string;
   job?: { file?: string; progress?: number; remaining?: number };
 };
+// Each version's release has its changelog.
+const RELEASES = 'https://github.com/kindingerlek/printer-guild/releases/tag';
 const StatusIcon = ({ path }: { path: string }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d={path} />
@@ -141,7 +143,12 @@ function StatusItem({
   return (
     <>
       {href ? (
-        <a {...props} href={href} className={className}>
+        <a
+          {...props}
+          href={href}
+          className={className}
+          {...(href.startsWith('https:') && { target: '_blank', rel: 'noopener noreferrer' })}
+        >
           {children}
         </a>
       ) : (
@@ -260,11 +267,14 @@ export function StatusLine({
           {hub && (
             <StatusItem
               className="status-version"
+              // A development build has no release of its own.
+              href={development ? undefined : `${RELEASES}/v${encodeURIComponent(hub.version)}`}
               tip={lines(
                 development && `${t('Branch')}: ${development.branch}`,
                 development && `${t('Worktree')}: ${development.worktree}`,
                 `${t('Version')}: ${hub.version}`,
-                date && t('released {{date}}', { date })
+                date && t('released {{date}}', { date }),
+                !development && t('Open the release notes on GitHub')
               )}
             >
               <StatusIcon
@@ -471,8 +481,7 @@ function AccountMenu({ user, role, view }: { user: User; role: string; view: str
 
 export function Header({ view, state }: { view: string; state: ChromeState }) {
   const { t } = useTranslation();
-  const { date, slicer, role } = useHubDetails(state);
-  const short = state.hub?.version.replace(/\.0$/, '');
+  const { role } = useHubDetails(state);
   // "#settings" opens the printers, or the general settings for those who only manage them.
   const settings = settingsViews.find((id) => id !== 'general' && canOpen(state.user, id));
   return (
@@ -481,18 +490,6 @@ export function Header({ view, state }: { view: string; state: ChromeState }) {
         <span className="logo" aria-hidden="true" />
         <div className="brand-text">
           <h1>Printer Guild</h1>
-          <StatusItem
-            className="version"
-            tip={
-              state.hub
-                ? [`Printer Guild ${state.hub.version}`, date && t('released {{date}}', { date }), slicer]
-                    .filter(Boolean)
-                    .join('\n')
-                : ''
-            }
-          >
-            {short && `v${short}${date ? ` · ${date}` : ''}`}
-          </StatusItem>
         </div>
       </div>
       <MenuBar

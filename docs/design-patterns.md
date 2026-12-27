@@ -50,20 +50,27 @@ and a computer can differ. Use tokens, never fixed values, so both work:
 
 | Token | For | Comfortable | Compact |
 | --- | --- | --- | --- |
-| `--space-label` | Label to its control, control to its help | 6 px | 4 px |
-| `--space-inline` | Buttons or icons side by side | 8 px | 6 px |
-| `--space-field` | Between fields | 16 px | 12 px |
-| `--space-panel` | Inside a panel or dialog | 20 px | 16 px |
-| `--space-section` | Between sections | 32 px | 24 px |
-| `--row-pad` | Above and below the text in a table row | 12 px | 6 px |
+| `--space-label` | Label to its control, control to its help | 8 px | 3 px |
+| `--space-inline` | Buttons or icons side by side | 10 px | 5 px |
+| `--space-field` | Between fields | 20 px | 10 px |
+| `--space-panel` | Inside a panel or dialog | 24 px | 12 px |
+| `--space-section` | Between sections | 40 px | 20 px |
+| `--row-pad` | Above and below the text in a table row | 15 px | 4 px |
+| `--s-4` to `--s-32` | Anything else, by its size halfway between the two | 5 to 40 px | 3 to 20 px |
+
+Fixed values are only for what density must not move: the page frame, the status bar,
+what lies over the camera or the 3D view, room kept for an icon, and gaps under 4 px.
 
 - Help text must sit closer to its own field than to the next label.
 - Separate sections with space and a heading. Add a line only if that isn't enough,
   and don't put a bordered box inside another.
-- Density changes spacing only: not text size, wording or what is shown.
+- Density changes spacing and, a little, text size: never wording or what is shown. Use
+  `--t-12` to `--t-22` for text, named after the comfortable size. Compact is 1 to 2 px
+  smaller, titles 2 to 4 px. Text of 11 px or less stays the same, and fields on touch
+  screens stay 16 px.
 - On touch screens, targets are at least 44 px in both densities.
 
-Text sizes: 20 px page title, 17 px dialog title, 14 px body, 13 px secondary, 12 px
+Text sizes, in comfortable: 20 px page title, 17 px dialog title, 14 px body, 13 px secondary, 12 px
 labels and column titles. Use the theme's colors and radii (`--accent`, `--r`), never
 fixed ones: there are eight themes.
 

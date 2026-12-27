@@ -39,11 +39,6 @@ interface Request {
 declare global {
   interface Window {
     PrinterFilesBridge: {
-      uploadToPrinter: (
-        file: File,
-        printerId: string,
-        options: { print: boolean; onProgress: (value: UploadProgressState) => void }
-      ) => Promise<boolean>;
       openPrint: (printerId: string, file: string, sent?: { id: string; content?: string }) => void;
     };
   }

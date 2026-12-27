@@ -116,7 +116,7 @@ API (needs a session cookie from `POST /api/auth/login`): `GET /api/printers`, `
 ## Releases
 
 1. Bump `version` and `released` in `package.json` (the version shows in
-   the app's top bar), and move the changes in [CHANGELOG.md](../CHANGELOG.md) from
+   the app's status bar), and move the changes in [CHANGELOG.md](../CHANGELOG.md) from
    **Unreleased** to a heading such as `## 0.11.0 — 2026-10-31`. Without it the release stops.
 2. Push a tag such as `v0.11.0`, or `v0.11.0-1`, which uses the notes of 0.11.0 unless
    it has its own.

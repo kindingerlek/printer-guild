@@ -109,4 +109,4 @@ OrcaSlicer only runs on x86-64. Remove the `slicer` service on ARM machines
 ## Still stuck?
 
 [Open an issue](https://github.com/kindingerlek/printer-guild/issues/new/choose)
-with your printer model, the hub version (top bar) and the relevant log lines.
+with your printer model, the hub version (status bar) and the relevant log lines.

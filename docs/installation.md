@@ -248,7 +248,7 @@ PancakeSlicer, if you use it, starts with a new volume of its own.
   remove and re-create the container with the same command.
 
 Your accounts, printers, library and job log are kept (they're in the volume).
-The version is shown in the app's top bar; [CHANGELOG.md](../CHANGELOG.md)
+The version is shown in the app's status bar, with a link to its release; [CHANGELOG.md](../CHANGELOG.md)
 lists what changed.
 
 ## Backups
