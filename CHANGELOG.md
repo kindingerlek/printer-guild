@@ -19,8 +19,15 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 ### Added
 - **Reopen** a request you cancelled after it was approved. The same file needs no new review.
 - **Files of print requests** have their own line under **Settings → Storage**.
+- **What differs from the base profile is marked** in **Settings → Users → Permissions**: each
+  group shows how many permissions changed, added ones are in bold, and the
+  others say whether they were removed or have another reach.
 
 ### Changed
+- **Saving customized permissions moves the account to the closest profile,** the one with
+  the fewest differences. What the person can do stays as you set it.
+- Removing other people's comments takes the permission to manage permissions, instead of
+  the Admin profile.
 - **Someone else reviews your own requests,** whatever your permissions.
 - **Someone else closes the cost of your own print,** gives it to another person or
   deletes its record, if anyone else has the permission. Whoever closes it sees whether

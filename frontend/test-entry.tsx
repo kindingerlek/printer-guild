@@ -354,11 +354,18 @@ import type { Session } from './account/SessionsTable';
 export const renderSessions = (sessions: Session[]) =>
   renderToStaticMarkup(<SessionsTable sessions={sessions} signOut={() => {}} />);
 
-export function renderPermissionGroups(claims: Claims) {
+export function renderPermissionGroups(claims: Claims, base: Claims = claims) {
   return renderToStaticMarkup(
     <>
       {GROUPS.map((group) => (
-        <PermissionGroup key={group.id} group={group} claims={claims} change={() => {}} toggleAll={() => {}} />
+        <PermissionGroup
+          key={group.id}
+          group={group}
+          claims={claims}
+          base={base}
+          change={() => {}}
+          toggleAll={() => {}}
+        />
       ))}
     </>
   );

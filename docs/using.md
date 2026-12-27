@@ -240,7 +240,7 @@ isn't in your library, the hub saves it there, where it uses your space.
 
 A comment can have up to 10 photos. They are made smaller in the browser, without their
 location, and stored in the hub's data folder. You can change or delete your comment for
-2 hours. Admins can always delete the comments they see.
+2 hours. Whoever can manage permissions can always delete the comments they see.
 
 Two permissions apply: **Comment on filaments and spools**, and **Send photos**, which covers
 files, filaments, spools and requests.

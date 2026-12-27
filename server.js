@@ -2082,6 +2082,9 @@ const seesSpool = (user, id) =>
   can(user, 'costs:view') &&
   (can(user, 'inventory:manage') ||
     expenses.spools.spoolIds(seesAllCosts(user) || can(user, 'costs:expenses') ? null : user.id).has(Number(id)));
+// Who removes other people's comments. Not by role: it follows the closest
+// profile, so it can change without anyone choosing it.
+const moderates = (user) => can(user, 'permissions:manage');
 // Private comments are for their author and the file's owner, admins included.
 const seesComment = (user, comment, item) => {
   if (comment.kind === 'filament') return can(user, 'costs:view');
@@ -2093,7 +2096,7 @@ const commentFor = (user) => ({ kind, target, author, ...comment }) => ({
   authorId: author,
   author: userName(author),
   editable: comments.mayEdit({ author, ...comment }, user.id),
-  removable: user.role === 'admin' || comments.mayEdit({ author, ...comment }, user.id),
+  removable: moderates(user) || comments.mayEdit({ author, ...comment }, user.id),
 });
 const commentList = (user, kind, target, item) =>
   comments.list(kind, target).filter((c) => seesComment(user, c, item)).map(commentFor(user));
@@ -2129,7 +2132,7 @@ async function commentRoutes(req, res, parts, user) {
     const item = comment?.kind === 'file' ? library.items.find((i) => i.id === comment.target) : null;
     if (!comment || !seesComment(user, comment, item)) return json(res, 404, { error: 'Not found' });
     if (method === 'DELETE') {
-      comments.remove(comment.id, user.id, { any: user.role === 'admin' });
+      comments.remove(comment.id, user.id, { any: moderates(user) });
       return json(res, 200, { ok: true });
     }
     const body = await readBody(req);

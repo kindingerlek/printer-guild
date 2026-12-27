@@ -15,6 +15,12 @@ user. Only the sign-in page and `/api/health` are open.
   - **Operator**: print, control printers, manage files, rolls and the job log.
   - **Member**: ask for prints, follow them and see the printers. Doesn't start or control prints.
   - **Viewer**: watch status, cameras and logs. Every change is refused.
+
+  Permissions that differ from the base profile are marked, with a count on each group.
+  When you save, the base profile becomes the one with the fewest differences; a tie
+  keeps the current one. The permissions stay as you set them, but whoever becomes a
+  Viewer can't be a partner or the buyer of a roll, and notifications the person never
+  changed follow the new profile.
 - **Account** (your name, top right): change your password, see the devices
   you're signed in on, and sign them out.
 - Sessions last 30 days and renew as you use them. Untick *Keep me signed in*
