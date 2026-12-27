@@ -33,6 +33,8 @@ services:
       HA_MQTT_CONTROLS: ${HA_MQTT_CONTROLS:-false}
       HA_HUB_URL: ${HA_HUB_URL:-}
       HA_CAMERA_TOKEN: ${HA_CAMERA_TOKEN:-}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - printer-guild-data:/data
 
@@ -46,6 +48,9 @@ services:
       dockhand.changelog.url: https://github.com/kindingerlek/printer-guild/blob/main/CHANGELOG.md
     environment:
       TZ: ${TZ:-UTC}
+    mem_limit: ${SLICER_MEMORY:-8g} # the most it can use, not what it needs
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - printer-guild-data:/data
 

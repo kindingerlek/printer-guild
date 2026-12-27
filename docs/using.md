@@ -468,7 +468,8 @@ Open a request for its **Timeline**, by version: who sent it, who approved or re
 it and why, with any photos. What happened in the queue and on the printer is folded.
 
 **Request review** shows everyone's requests, to those who may see them, with
-the same filters and pages.
+the same filters and pages. Nobody can approve or reject their own request, whatever
+their permissions.
 
 ## Print queue
 
@@ -596,6 +597,8 @@ After the filament is reconciled, people with **Manage ownership** see **Cost cl
 - **Shared rolls** are charged at what their owners paid, using the confirmed debit in Spoolman. Resolve missing or uncertain debits first.
 - **Energy and other material** use the prices approved with the request. Choose who paid for them. A different amount needs a reason.
 - **Failed and cancelled prints** always need a reason. **Close without charging** still takes the filament off the owners' reserves, without debts.
+
+**Your own print** is closed by someone else, who sees whether you changed its outcome or weight. Someone else also has to assign it to another person, or delete its record. If nobody else has the permission, you can do it.
 
 Each print closes once. To correct the amount for energy and other material, reverse it in the statement.
 

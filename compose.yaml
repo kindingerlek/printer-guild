@@ -35,6 +35,8 @@ services:
       AD5M_SERIAL: ${AD5M_SERIAL:-}
       AD5M_CHECK_CODE: ${AD5M_CHECK_CODE:-}
       KOBRAX_HOST: ${KOBRAX_HOST:-}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - printer-guild-data:/data
 
@@ -51,6 +53,9 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-UTC}
+    mem_limit: ${SLICER_MEMORY:-8g} # the most it can use, not what it needs
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - printer-guild-data:/data
 

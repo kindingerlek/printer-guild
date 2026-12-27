@@ -44,7 +44,7 @@ declare global {
         printerId: string,
         options: { print: boolean; onProgress: (value: UploadProgressState) => void }
       ) => Promise<boolean>;
-      openPrint: (printerId: string, file: string) => void;
+      openPrint: (printerId: string, file: string, sent?: { id: string; content?: string }) => void;
     };
   }
 }
@@ -327,9 +327,9 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
     ready = !!chosen && !chosen.blocked && !busy;
   // The printer still has the library's copy, so there's nothing to send.
   const there = onPrinter || (!!item?.sentTo?.includes(printerId) && !!files?.some((file) => file.name === item.name));
-  const print = (file: string) => {
+  const print = (file: string, sent?: { id: string; content?: string }) => {
     close();
-    setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, file), 0);
+    setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, file, sent), 0);
   };
   const send = async (then: boolean) => {
     if (!item) return;
@@ -337,8 +337,10 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
     setMessage(null);
     setProgress({ percent: 100, message: i18n.t('Sending {{file}} on…', { file: item.name }) });
     try {
-      await api(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', { printerId });
-      if (then) return print(item.name);
+      const { content } = await api<{ content?: string }>(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', {
+        printerId,
+      });
+      if (then) return print(item.name, { id: item.id, content });
       // Carry on from the printer's copy.
       setFiles(null);
       setRevision((value) => value + 1);

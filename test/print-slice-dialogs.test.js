@@ -58,6 +58,7 @@ const page = `
     if (url.includes('/print-options')) return json(printOptions);
     if (url.startsWith('/api/slicer/profiles')) return json(profiles[new URL(url, location).searchParams.get('printerId')]);
     if (url.endsWith('/project')) return json([{ index: 0, color: '#f00', type: 'PLA', preset: 'Acme PLA' }, { index: 1, color: '#00f', type: 'PLA' }]);
+    if (url.endsWith('/send')) return json({ ok: true, content: 'c1' });
     if (url.endsWith('/slice')) return failSlice ? json({ error: failSlice }, 500) : json({ id: 'out', name: 'test.gcode', kind: 'print', addedAt: 0, grams: 12, copies: 1, bedTemp: 40 });
     if (url === '/api/spoolman') return json({ configured: true, spools: [{ id: 9, remaining_weight: 700, filament: { name: 'Blue', material: 'PLA', color_hex: '0000ff' } }] });
     return json({});
@@ -251,7 +252,7 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
     });
     await shot('sliced.png');
     await press(button('Send & print…'));
-    assert.deepEqual([(await run('sent')).at(-1), await run('opened')], [['POST', '/api/library/out/send', { printerId: 'sim' }], [['sim', 'test.gcode']]]);
+    assert.deepEqual([(await run('sent')).at(-1), await run('opened')], [['POST', '/api/library/out/send', { printerId: 'sim' }], [['sim', 'test.gcode', { id: 'out', content: 'c1' }]]]);
     await run('openSlice()'); // opened again, with what was remembered
     await settle();
     assert.equal(await run(`${select('Quality')}.textContent`), '0.4mm');

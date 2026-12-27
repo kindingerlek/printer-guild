@@ -87,10 +87,13 @@ COPY colors.js gcode.js imports.js options.js profiles.js project-fixture.js ser
 RUN DATA_DIR=/tmp/selftest-data ORCA_HOME=/tmp/selftest-home node selftest.js \
     && rm -rf /tmp/selftest-home /tmp/orcaslicer_model
 
-# ubuntu:24.04 ships uid 1000 "ubuntu", matching the hub's "node" user so both
-# can read and write the shared /data volume.
-RUN mkdir -p /data && chown ubuntu:ubuntu /data
-USER ubuntu
+# ubuntu:24.04 ships uid and gid 1000 "ubuntu", matching the hub's "node" user, who
+# owns the shared /data volume. This service reads models from anyone, so it runs as
+# another user of that group: the hub's private files (0600) stay closed to it, and
+# it can only write in the folders the hub opens to the group.
+RUN mkdir -p /data && chown ubuntu:ubuntu /data \
+    && useradd --uid 1001 --gid 1000 --no-create-home --shell /usr/sbin/nologin slicer
+USER slicer
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1

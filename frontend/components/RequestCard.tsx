@@ -307,7 +307,8 @@ export function RequestCard({
   useEffect(() => {
     if (detailsOpen && rejecting) reasonInput.current?.focus();
   }, [detailsOpen, rejecting]);
-  const canReview = item.status === 'pending' && can(user, 'print:review');
+  const reviews = item.status === 'pending' && can(user, 'print:review');
+  const canReview = reviews && item.ownerId !== user.id; // someone else decides on their own
   const canQueue = /\.(gcode|gx)$/i.test(item.fileName);
   const canSubmit = item.ownerId === user.id && can(user, 'print:submit');
   const stageId = stage(item);
@@ -411,6 +412,9 @@ export function RequestCard({
           grams={item.grams}
           notes={item.notes}
         >
+          {reviews && !canReview && (
+            <p className="request-notes">{i18n.t('Someone else has to review your own request.')}</p>
+          )}
           {waiting && !canOwnerQueue && (
             <p className="request-notes">
               {i18n.t(

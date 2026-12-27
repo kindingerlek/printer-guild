@@ -37,10 +37,12 @@ export interface Closing {
   cost?: { forecastCents: number | null; lines: { kind: string; kwh?: string; cents: number | null }[] };
   otherCents?: number | null;
   decide?: boolean;
+  selfEdited?: string[]; // what the person who pays changed about it
   people: { id: string; username: string }[];
 }
 const blockText: Record<string, string> = {
   owner: 'First confirm who this print was for.',
+  own: 'Someone else has to close the cost of your own print.',
   usage: 'First reconcile the filament of this print.',
   assigned: 'The filament of this print was already charged under Spools, so there is nothing left to close here.',
   uncertain: 'A Spoolman debit has an unknown result. Resolve it first.',
@@ -138,6 +140,18 @@ export function ClosingView({
           </li>
         )}
       </ul>
+      {!!data.selfEdited?.length && (
+        <p className="dlg-hint warn">
+          {i18n.t(
+            data.selfEdited.length > 1
+              ? '{{name}} set the outcome and the weight of their own print. Check both before closing.'
+              : data.selfEdited[0] === 'outcome'
+                ? '{{name}} set the outcome of their own print. Check it before closing.'
+                : '{{name}} set the weight of their own print. Check it before closing.',
+            { name: data.consumerName }
+          )}
+        </p>
+      )}
       {data.blocks.map((block) => (
         <p key={block} className="dlg-hint warn">
           {i18n.t(blockText[block])}

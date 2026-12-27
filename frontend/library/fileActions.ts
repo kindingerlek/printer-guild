@@ -41,8 +41,8 @@ export function useFileActions(item: LibraryItem, context: FileContext) {
     if (!only || !canPrint(item, only)) return send(item);
     setBusy(true);
     try {
-      await sendItem(item, only, true);
-      window.PrinterFilesBridge.openPrint(only.id, item.name);
+      const { content } = await sendItem(item, only, true);
+      window.PrinterFilesBridge.openPrint(only.id, item.name, { id: item.id, content });
     } catch (err) {
       report((err as Error).message, true);
     } finally {

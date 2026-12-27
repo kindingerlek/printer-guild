@@ -64,7 +64,7 @@ test('the requester removes their own request, keeps the approval and can queue 
 
 test('only administrators remove other people’s requests, and the permission can be granted', () =>
   local(({ requests, queued, ids, now }) => {
-    const [a, b, c] = [queued(ana, 'A'), queued(bia, 'B'), queued(admin, 'C')];
+    const [a, b, c] = [queued(ana, 'A'), queued(bia, 'B'), queued({ id: 'caio', role: 'member' }, 'C')];
     for (const actor of [bia, operator, { id: 'v', role: 'viewer' }])
       assert.throws(() => requests.withdraw(a.id, actor, now(a)), { status: 403 });
     const noSubmit = { claims: { 'requests:view': 'own', 'queue:view': 'own' }, printers: 'all' };

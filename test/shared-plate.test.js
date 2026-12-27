@@ -2,14 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
 const { startHub } = require('./start-hub');
+const { sliceOutput } = require('./slice-output');
 const { projectFixture } = require('../slicer/project-fixture');
 
 async function fakeSlicer() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-slicer-'));
   const calls = [];
   const server = http.createServer(async (req, res) => {
     let text = '';
@@ -18,10 +17,9 @@ async function fakeSlicer() {
     if (req.url === '/slice') {
       const body = JSON.parse(text);
       calls.push(body);
-      const output = path.join(dir, `${calls.length}.gcode`);
       // Like OrcaSlicer, the same input gives the same file.
-      fs.writeFileSync(output, `; ${body.inputs.map((i) => `${fs.readFileSync(i.input, 'latin1').length}x${i.copies}`)}\nG1 X1\n`);
-      reply = { id: String(calls.length), output, stats: { material: 'PLA', grams: 5, time: '1h', colors: [] } };
+      const made = sliceOutput(body, `; ${body.inputs.map((i) => `${fs.readFileSync(i.input, 'latin1').length}x${i.copies}`)}\nG1 X1\n`);
+      reply = { ...made, stats: { material: 'PLA', grams: 5, time: '1h', colors: [] } };
     }
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(reply));
@@ -33,7 +31,6 @@ async function fakeSlicer() {
     close: () => {
       server.closeAllConnections();
       server.close();
-      fs.rmSync(dir, { recursive: true, force: true });
     },
   };
 }

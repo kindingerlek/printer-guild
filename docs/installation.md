@@ -306,7 +306,8 @@ Environment variables for the `printer-guild` container:
 | `TZ` | `UTC` | Time zone for the job log |
 | `SLICER_DEFAULT_URL` | `http://slicer:8080` in the compose file | The hub's OrcaSlicer container, used until another slicer is chosen in the app |
 | `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |
-| `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For` |
+| `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For`. `true` for one reverse proxy, or how many there are, such as `2` |
+| `SLICER_MEMORY` | `8g` | In the compose files, not in the container: the most memory the OrcaSlicer container can use |
 | `HUB_RESET_PASSWORD` | | A username: sets a new random password for it at startup (shown in the log). Remove afterwards |
 | `PORT` | `3000` | Port inside the container |
 | `DATA_DIR` | `/data` | Where data is stored |

@@ -163,7 +163,7 @@ export function SlicerConnectionPage() {
   const [round, setRound] = useState(0);
   return (
     <div className="page-sections">
-      {may('settings:manage') && <SlicerServicePanel changed={() => setRound((n) => n + 1)} />}
+      {may('slicer:connect') && <SlicerServicePanel changed={() => setRound((n) => n + 1)} />}
       {(may('library:upload') || may('slicer:manage')) && <DesktopSlicers key={round} />}
     </div>
   );

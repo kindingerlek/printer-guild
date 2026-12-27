@@ -13,6 +13,9 @@ const { usedColors, projectFilamentPresets } = require('./colors');
 const { addThumbnails } = require('./thumbnail');
 const { importPresets, removePreset } = require('./imports');
 
+// Files made here are also for the hub, which runs as another user of this group.
+process.umask(0o002);
+
 const PORT = Number(process.env.PORT) || 8080;
 const ORCA_BIN = process.env.ORCA_BIN || '/opt/orca/AppRun';
 const STEP2STL_BIN = process.env.STEP2STL_BIN || '/opt/step2stl/step2stl';

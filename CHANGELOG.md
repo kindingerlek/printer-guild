@@ -6,6 +6,39 @@ the app's top bar.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## Unreleased
+
+If you use a reverse proxy with `TRUST_PROXY=true`, check that it adds the client's
+address to `X-Forwarded-For`. With more than one proxy, set how many there are instead.
+
+### Changed
+- **Someone else reviews your own requests,** whatever your permissions.
+- **Someone else closes the cost of your own print,** gives it to another person or
+  deletes its record, if anyone else has the permission. Whoever closes it sees whether
+  the person who pays changed the outcome or the weight.
+- **Choosing the slicer the hub uses is a permission of its own,** which only
+  administrators have at first. **Change hub settings** no longer includes it.
+- A person with open debts can't be deleted or stop being a partner.
+- Changing the address of a printer asks for its password or key again.
+- The OrcaSlicer container uses at most 8 GB of memory. Change it with `SLICER_MEMORY`.
+
+### Security
+- The hub only takes the G-code a slicer made. Its answer could name any file of the hub.
+- Sign-in attempts sent at the same time, or with made-up addresses, count towards the
+  limit. So do wrong passwords when changing your own.
+- Changing or resetting a password, and **Sign out other devices**, end the keys of
+  desktop slicers too.
+- With two files of the same name, the hub checks which one is on the printer before
+  starting.
+- Expenses, payments and transfers have a maximum amount. A huge one made balances fail.
+- A Spoolman debit can't be more than what the roll's owners have left.
+- Reading a specially made G-code file no longer blocks the hub.
+- Settings sent as broken JSON are refused instead of being read as empty.
+- Pages only run the hub's own scripts, and what printers and cameras send is never
+  shown as a page.
+- The containers run without special rights, and the slicer can't read the hub's
+  private files.
+
 ## 0.30.0 — 2026-12-26
 
 **Printer Hub is now Printer Guild.** The containers, images and data volume have new

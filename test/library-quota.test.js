@@ -9,6 +9,7 @@ const { PassThrough, Readable } = require('node:stream');
 const { Library, RETENTION_MS } = require('../lib/library');
 const { AuthStore } = require('../lib/auth');
 const { startHub } = require('./start-hub');
+const { sliceOutput } = require('./slice-output');
 
 const MB = 1024 * 1024;
 const text = (n, letter = 'a') => Readable.from([Buffer.alloc(n, letter)]);
@@ -132,16 +133,15 @@ test('the limit is a whole number of MB, kept with the account', async () => {
 });
 
 test('the hub refuses what does not fit on every route, and shows the space', async () => {
-  const outputs = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-slicer-'));
   let sliced = 0;
   const slicer = http.createServer((req, res) => {
-    req.resume();
+    let text = '';
+    req.on('data', (chunk) => (text += chunk));
     req.on('end', () => {
       let data = { ok: true, version: 'fake', vendors: {}, profiles: [] };
       if (req.url === '/slice') {
-        const output = path.join(outputs, `${(sliced += 1)}.gcode`);
-        fs.writeFileSync(output, Buffer.alloc(MB / 2, `${sliced}`));
-        data = { id: String(sliced), output, stats: { material: 'PLA', layerHeight: 0.2 } };
+        sliced += 1;
+        data = { ...sliceOutput(JSON.parse(text), Buffer.alloc(MB / 2, `${sliced}`)), stats: { material: 'PLA', layerHeight: 0.2 } };
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
@@ -213,6 +213,5 @@ test('the hub refuses what does not fit on every route, and shows the space', as
   } finally {
     await hub.stop();
     await new Promise((resolve) => slicer.close(resolve));
-    fs.rmSync(outputs, { recursive: true, force: true });
   }
 });
