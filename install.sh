@@ -24,6 +24,9 @@ fetch() {
   fi
 }
 
+# All in a function, so the shell reads the whole script before running any of it. Piped into
+# sh, a command could otherwise take the rest as its input, or a cut download run in part.
+main() {
 step "Checking Docker"
 command -v docker >/dev/null 2>&1 \
   || die "Docker isn't installed. Install it (https://docs.docker.com/engine/install/), then run this again."
@@ -109,3 +112,6 @@ fi
 say ""
 say "  Then add your printers under Settings -> Printers."
 say "  Update later by running this installer again. Files are in $DIR."
+}
+
+main "$@"
