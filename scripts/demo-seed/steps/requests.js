@@ -7,7 +7,13 @@ const { printOf, slotsOf, photoOf } = require('../prints');
 
 const { requests } = story;
 const update = (r, item) => Object.assign(r, { version: item.version, status: item.status });
-const base64 = (print) => gcode(print).data.toString('base64');
+// The fields of a request with its file, as the browser sends them.
+const formOf = (fields, fileName, print) => {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, typeof value === 'object' ? JSON.stringify(value) : value);
+  form.set('file', new Blob([gcode(print).data]), fileName);
+  return form;
+};
 const onlyRow = (table) => {
   const [row, ...more] = table.hashes();
   if (!row || more.length) throw new Error('This step takes one file');
@@ -17,7 +23,7 @@ const onlyRow = (table) => {
 const ask = (who, title, notes, table) =>
   event(`${name(who)} requested “${title}”${notes ? `, noting: ${words(notes)}` : '.'}`, async () => {
     const row = onlyRow(table), print = printOf(row);
-    const item = await post(who, '/api/print-requests', { title, notes: rich(notes), fileName: row.file, fileBase64: base64(print) });
+    const item = await post(who, '/api/print-requests', formOf({ title, notes: rich(notes) }, row.file, print));
     requests[title] = { ...item, title, file: row.file, print };
   });
 When('{person} requests {string}:', (who, title, table) => ask(who, title, '', table));
@@ -34,7 +40,7 @@ const revise = (who, title, message, table, photo) =>
   event(`${name(who)} sent a new file for “${title}”${withPhoto(photo)}: ${words(message)}`, async () => {
     const r = requests[title], { file } = onlyRow(table), print = printOf(onlyRow(table));
     const photos = await photosOf(who, { print }, photo);
-    update(r, await put(who, `/api/print-requests/${r.id}/file`, { version: r.version, message: rich(message), photos, fileName: file, fileBase64: base64(print) }));
+    update(r, await put(who, `/api/print-requests/${r.id}/file`, formOf({ version: r.version, message: rich(message), photos }, file, print)));
     Object.assign(r, { file, print });
   });
 When('{person} sends a new file for {string}, saying {string}:', (who, title, message, table) => revise(who, title, message, table));

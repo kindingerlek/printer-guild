@@ -55,8 +55,8 @@ const PHONE = 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTM
 function device(ip, userAgent) {
   let cookie = '';
   return async (method, url, data, type = 'application/json') => {
-    const headers = { 'User-Agent': userAgent, 'X-Forwarded-For': ip, ...(cookie && { Cookie: cookie }), ...(data !== undefined && { 'Content-Type': type }) };
-    const response = await fetch(need('HUB_URL') + url, { method, headers, body: data === undefined || Buffer.isBuffer(data) ? data : JSON.stringify(data) });
+    const headers = { 'User-Agent': userAgent, 'X-Forwarded-For': ip, ...(cookie && { Cookie: cookie }), ...(data !== undefined && !(data instanceof FormData) && { 'Content-Type': type }) };
+    const response = await fetch(need('HUB_URL') + url, { method, headers, body: data === undefined || Buffer.isBuffer(data) || data instanceof FormData ? data : JSON.stringify(data) });
     for (const set of response.headers.getSetCookie()) cookie = set.split(';')[0];
     return response;
   };

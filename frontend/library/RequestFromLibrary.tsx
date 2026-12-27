@@ -1,6 +1,6 @@
 import i18n from '../i18n';
 import { useState } from 'react';
-import { api, encodeFile } from '../api';
+import { api } from '../api';
 import { Button } from '../components/Button';
 import { Field, checkFields } from '../components/Field';
 import { Modal } from '../components/Modal';
@@ -8,14 +8,23 @@ import type { RequestItem } from '../types';
 import type { LibraryItem } from './types';
 import { RichText } from '../richtext/RichText';
 
-// What to send for a request's file: a library file's current version, or an upload.
-export async function requestFile(file: File | null, libraryId: string) {
+const MAX_REQUEST_BYTES = 100 * 1024 * 1024; // as in server.js
+
+// What to send for a request with its file: a library file's current version, or an
+// upload, which goes as a form so neither side has to hold all of it.
+export function requestBody(values: Record<string, unknown>, file: File | null, libraryId: string) {
   if (libraryId) {
     const item = window.LibraryBridge.snapshot().library.find((entry) => entry.id === libraryId);
-    return { libraryId, ...(item?.version ? { libraryVersion: item.version } : {}) };
+    return { ...values, libraryId, ...(item?.version ? { libraryVersion: item.version } : {}) };
   }
-  if (!file) throw new Error(i18n.t('Choose a non-empty file'));
-  return { fileName: file.name, fileBase64: await encodeFile(file) };
+  if (!file?.size) throw new Error(i18n.t('Choose a non-empty file'));
+  // The hub refuses it too, but only after it was sent.
+  if (file.size > MAX_REQUEST_BYTES) throw new Error(i18n.t('Files over 100 MB can’t be sent for review'));
+  const form = new FormData();
+  for (const [name, value] of Object.entries(values))
+    form.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
+  form.set('file', file);
+  return form;
 }
 
 export function LibraryRequestDialog({

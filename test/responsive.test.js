@@ -47,7 +47,7 @@ test('no page is wider than a phone or a tablet', { skip: process.env.CI ? false
     assert.equal(upload.status, 200);
     const request = await hub.call('/api/print-requests', {
       cookie,
-      body: { title: 'Suporte de parede para fone de ouvido com passagem de cabo', fileName: long, fileBase64: Buffer.from(gcode).toString('base64') },
+      body: { title: 'Suporte de parede para fone de ouvido com passagem de cabo', fileName: long, file: Buffer.from(gcode) },
     });
     assert.equal(request.status, 201);
     assert.equal((await hub.call('/api/jobs', { cookie, body: { file: long, printerId: 'sim', hours: 3 } })).status, 200);

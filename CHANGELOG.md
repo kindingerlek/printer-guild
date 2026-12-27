@@ -8,8 +8,16 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 
 ## Unreleased
 
+Files of print requests move out of the database the first time this version starts, which
+can take a few minutes and needs free disk space for them. Back up first: earlier versions
+can't open the data afterwards. If a reverse proxy limits uploads, see the
+[installation guide](docs/installation.md#https-and-remote-access).
+
 If you use a reverse proxy with `TRUST_PROXY=true`, check that it adds the client's
 address to `X-Forwarded-For`. With more than one proxy, set how many there are instead.
+
+### Added
+- **Files of print requests** have their own line under **Settings → Storage**.
 
 ### Changed
 - **Someone else reviews your own requests,** whatever your permissions.
@@ -21,6 +29,17 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 - A person with open debts can't be deleted or stop being a partner.
 - Changing the address of a printer asks for its password or key again.
 - The OrcaSlicer container uses at most 8 GB of memory. Change it with `SLICER_MEMORY`.
+- **A print request's file is kept once,** in `data/request-files/`, also when the same file is
+  sent again. It was in the database twice. They still don't count towards the library limit.
+- **The hub's container uses at most 2 GB of memory** with the compose files. Change it with
+  `HUB_MEMORY`.
+- The API takes a request's file as a form (`multipart/form-data`) instead of base64 in JSON.
+
+### Fixed
+- **Sending a file for a print request no longer fills the memory.** It goes straight to the
+  disk, up to 100 MB, and so does downloading it. The browser refuses a larger one before
+  sending it. Until now there was no limit for files from the computer.
+- Anything else that is too large gets an answer that says so, instead of a closed connection.
 
 ### Security
 - The hub only takes the G-code a slicer made. Its answer could name any file of the hub.

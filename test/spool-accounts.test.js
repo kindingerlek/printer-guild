@@ -119,8 +119,8 @@ test('unequal contributions, capped redistribution and rollback on shortage', (t
 test('approved request determines consumer across spools, pending debits cannot be charged', (t) => {
   const { store, save, report, debit, register } = setup(t);
   store.db
-    .prepare("INSERT INTO print_requests VALUES ('r','c','Part','','approved','p','hash',?,1,1,1,'operator',1,'ok')")
-    .run(Buffer.from('file'));
+    .prepare("INSERT INTO print_requests VALUES ('r','c','Part','','approved','p','hash',1,1,1,'operator',1,'ok')")
+    .run();
   save({ ...register, spool: 2 });
   debit('j', 100, 'prepared');
   const close = { action: 'close', job: 'j', request: 'r', version: 1 };

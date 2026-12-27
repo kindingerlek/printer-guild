@@ -3,7 +3,7 @@ import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api';
-import { requestFile } from '../library/RequestFromLibrary';
+import { requestBody } from '../library/RequestFromLibrary';
 import { LibraryFileSelect } from '../requests/LibraryFileSelect';
 import type { RequestItem, RequestVersion, User } from '../types';
 import { FileDrop } from './FileDrop';
@@ -546,12 +546,11 @@ export function RequestCard({
                 try {
                   await action(
                     '/file',
-                    {
-                      version: item.version,
-                      ...(await requestFile(file, libraryId)),
-                      message: revisionMessage,
-                      photos: versionPhotos,
-                    },
+                    requestBody(
+                      { version: item.version, message: revisionMessage, photos: versionPhotos },
+                      file,
+                      libraryId
+                    ),
                     'PUT'
                   );
                 } catch (err) {

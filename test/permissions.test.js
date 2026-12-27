@@ -262,7 +262,7 @@ test('user B reaches only their own requests, files and costs', async () => {
     const request = (
       await hub.call('/api/print-requests', {
         ...c,
-        body: { title: 'Private', fileName: 'p.gcode', fileBase64: Buffer.from('G1 X1').toString('base64') },
+        body: { title: 'Private', fileName: 'p.gcode', file: Buffer.from('G1 X1') },
       })
     ).data;
     const timeline = await hub.call(`/api/print-requests/${request.id}/timeline`, { cookie: c.cookie });

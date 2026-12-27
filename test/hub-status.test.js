@@ -66,7 +66,7 @@ test('the status has the queue, reviews, overdue maintenance, slicing and Spoolm
     const gcode = '; filament_type = PLA\n; filament used [g] = 10\n; estimated printing time (normal mode) = 1h 0m 0s\nG1 X1 E1';
     const ask = async (cookie, title) => {
       const { status: code, data } = await hub.call('/api/print-requests', {
-        cookie, body: { title, notes: '', fileName: `${title}.gcode`, fileBase64: Buffer.from(gcode).toString('base64') },
+        cookie, body: { title, notes: '', fileName: `${title}.gcode`, file: Buffer.from(gcode) },
       });
       assert.equal(code, 201, JSON.stringify(data));
       return data;

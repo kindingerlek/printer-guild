@@ -152,7 +152,7 @@ test('broken JSON is refused instead of read as empty, and large bodies are answ
   const send = async (body) =>
     (await fetch(hub.base + url, { method: 'PUT', headers: { Origin: hub.base, Cookie: ana.cookie, 'Content-Type': 'application/json' }, body })).status;
   assert.equal(await send('{broken'), 400);
-  assert.equal(await send(JSON.stringify({ users: 'x'.repeat(200000) })), 413);
+  assert.equal(await send(JSON.stringify({ users: 'x'.repeat(400000) })), 413);
   assert.ok((await bia.call('/api/library')).data.some((i) => i.id === file.id));
 });
 
@@ -175,7 +175,7 @@ test('nobody approves their own request or closes the cost of their own print', 
   const hub = await hubWith(t);
   const permissions = { printers: 'all', claims: { ...PRESETS.operator.claims, 'costs:view': 'all', 'costs:assets': 'all' } };
   const op = await hub.add('oper', { role: 'operator', partner: true, permissions }), other = await hub.add('second', { role: 'operator', partner: true, permissions });
-  const { data } = await op.call('/api/print-requests', { title: 't', notes: '', fileName: 'p.gcode', fileBase64: gcode('p').toString('base64') });
+  const { data } = await op.call('/api/print-requests', { title: 't', notes: '', fileName: 'p.gcode', file: gcode('p') });
   const decide = (user) => user.call(`/api/print-requests/${data.id}/decision`, { decision: 'approved', reason: '', version: 1, cost: { pending: true } });
   const reviews = async (user) => (await user.call('/api/status')).data.reviews;
   assert.deepEqual([await reviews(op), await reviews(other)], [0, 1]);
