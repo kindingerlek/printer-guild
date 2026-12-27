@@ -2148,7 +2148,7 @@ test('the camera box follows the printer from its plug to its first answer', () 
   const phase = (online, reported, { since = null, target, onlineAt = null } = {}) =>
     powerPhase({ online, power: reported === undefined ? null : { reported, since } }, target, onlineAt, now);
   assert.equal(phase(false, 'off'), 'off');
-  assert.equal(phase(true, 'off'), 'off', 'the plug says so before the connection times out');
+  assert.equal(phase(true, 'off'), 'online', 'it still answers, so the report is out of date');
   assert.equal(phase(false, 'off', { target: true }), 'waking');
   assert.equal(phase(false, null, { target: true }), 'waking', 'without reports, from the click');
   assert.equal(phase(true, 'on', { target: false }), 'turning-off');

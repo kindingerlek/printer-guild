@@ -23,6 +23,9 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 - The version and its date are no longer under the name in the top bar.
 
 ### Fixed
+- A printer whose plug is reported off is offline at once, instead of staying ready to print
+  with its last temperatures. Without a plug, an Anycubic that loses power is noticed in about
+  20 seconds instead of 90.
 - A printer on its own has a card the size it would have beside others, in the middle.
 - The settlement balance is as tall as the card beside it, and there is room above **Add
   expense** and below **Ownership share / Amount** in a spool's contributions.

@@ -135,6 +135,10 @@ class AnycubicDriver extends PrinterDriver {
     this.pending = new Map();
     this.lines = new Map(); // "type:action" -> the last request of that kind
     this.confirmMs = opts?.confirmMs ?? 20000;
+    // A printer that loses power doesn't say goodbye: silent for one and a half
+    // times this, it's offline.
+    this.keepalive = opts?.keepalive ?? 15; // seconds
+    this.connectBroker = opts?.connectBroker ?? mqtt.connect;
   }
 
   async start() {
@@ -159,8 +163,12 @@ class AnycubicDriver extends PrinterDriver {
       return;
     }
     if (this.stopped) return; // stopped while the handshake was under way
+    this.open();
+  }
+
+  open() {
     const { brokerHost, brokerPort, username, password, cert, key, modelId, deviceId } = this.hs;
-    this.client = mqtt.connect({
+    this.client = this.connectBroker({
       protocol: 'mqtts',
       host: brokerHost,
       port: brokerPort,
@@ -172,6 +180,7 @@ class AnycubicDriver extends PrinterDriver {
       clientId: `printer-hub-${crypto.randomBytes(4).toString('hex')}`,
       reconnectPeriod: 0, // reconnect via a fresh handshake instead; credentials may rotate
       connectTimeout: 10000,
+      keepalive: this.keepalive,
     });
     this.client.on('connect', () => {
       this.client.subscribe(`${PREFIX}/printer/public/${modelId}/${deviceId}/#`);

@@ -8,6 +8,8 @@ const refused = (message, status = 400) => Object.assign(new Error(message), sta
 
 // Node's own words for an unreachable printer ("fetch failed") help nobody.
 const NO_ANSWER = 'The printer isn’t answering. Check that it’s on and connected to the network.';
+// How long answers are ignored once the plug is off: they were already on their way.
+const LATE_MS = 10000;
 const UNREACHABLE = ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET'];
 function offlineReason(err) {
   if (!err) return null;
@@ -20,6 +22,7 @@ class PrinterDriver extends EventEmitter {
     super();
     this.cfg = cfg;
     this.pollIntervalMs = opts.pollIntervalMs || 3000;
+    this.unpluggedUntil = 0;
     this.state = {
       id: cfg.id,
       name: cfg.name || cfg.id,
@@ -43,12 +46,20 @@ class PrinterDriver extends EventEmitter {
   }
 
   update(patch) {
+    if (patch.online && Date.now() < this.unpluggedUntil) return;
     Object.assign(this.state, patch, { updatedAt: Date.now() });
     this.emit('update', this.state);
   }
 
   setOffline(err) {
     this.update({ online: false, status: 'offline', error: offlineReason(err) });
+  }
+
+  // The plug was reported on or off. Without power there's no need to wait for the
+  // connection to time out. A printer that goes on answering has power after all.
+  powered(on) {
+    this.unpluggedUntil = on ? 0 : Date.now() + LATE_MS;
+    if (!on) this.setOffline(null);
   }
 
   async start() {}
