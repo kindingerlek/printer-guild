@@ -2131,3 +2131,29 @@ test('a long list of devices shows the last five used until asked for the rest',
   assert.match(html, /aria-expanded="false"[^>]*>Show all \(7\)/);
   assert.doesNotMatch(renderSessions([1, 2].map(session)), /Show all/);
 });
+
+test('the camera box follows the printer from its plug to its first answer', () => {
+  const { powerPhase, powerMessages, renderCameraEmpty, WAKING_MS, GREETING_MS } = componentModule.exports;
+  const now = 1e12;
+  const phase = (online, reported, { since = null, target, onlineAt = null } = {}) =>
+    powerPhase({ online, power: reported === undefined ? null : { reported, since } }, target, onlineAt, now);
+  assert.equal(phase(false, 'off'), 'off');
+  assert.equal(phase(true, 'off'), 'off', 'the plug says so before the connection times out');
+  assert.equal(phase(false, 'off', { target: true }), 'waking');
+  assert.equal(phase(false, null, { target: true }), 'waking', 'without reports, from the click');
+  assert.equal(phase(true, 'on', { target: false }), 'turning-off');
+  assert.equal(phase(false, 'on', { since: now - 1000 }), 'waking');
+  assert.equal(phase(false, 'on', { since: now - WAKING_MS }), 'silent');
+  assert.equal(phase(false, 'on'), 'silent', 'it was on before the hub started');
+  assert.equal(phase(true, 'on', { onlineAt: now - 1000 }), 'greeting');
+  assert.equal(phase(true, 'on', { onlineAt: now - GREETING_MS }), 'online');
+  assert.equal(phase(false, undefined), 'offline');
+  assert.equal(phase(true, undefined), 'online');
+
+  const box = (online, power) => renderCameraEmpty({ id: 'p', name: 'P', online, power });
+  assert.match(box(true, null), /No camera.*Reload camera/);
+  assert.match(box(false, null), /Printer offline.*Reload camera/);
+  assert.doesNotMatch(box(false, { reported: 'off' }), /Reload camera|No camera/);
+  const pt = require('../locales/pt-BR.json');
+  for (const message of Object.values(powerMessages).flat()) assert.ok(pt[message], message);
+});

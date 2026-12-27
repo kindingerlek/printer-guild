@@ -16,7 +16,14 @@ export interface PowerPrinter {
   temps?: Record<string, { cur?: number; target?: number }>;
   job?: { file?: string } | null;
   // Set by the hub when Home Assistant buttons are configured (lib/home-actions.js).
-  power?: { on: boolean; active: boolean; scheduled: boolean; error: string | null } | null;
+  power?: {
+    on: boolean;
+    reported?: 'on' | 'off' | null; // what Home Assistant last said, and since when
+    since?: number | null;
+    active: boolean;
+    scheduled: boolean;
+    error: string | null;
+  } | null;
   automations?: { id: string; name: string }[];
 }
 

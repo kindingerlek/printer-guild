@@ -16,6 +16,7 @@ import { ThermalPanel } from './ThermalPanel';
 import { FilamentPanel } from './FilamentPanel';
 import { LightButton } from '../printers/DeviceButtons';
 import { PowerControls } from '../printers/PowerControls';
+import { usePowerPhase } from '../printers/power-phase';
 import { StatusBadge } from '../printers/StatusBadge';
 import { CameraPanel } from './CameraPanel';
 import { ControlTabs, sectionId, tabId, usePhone } from './ControlTabs';
@@ -53,6 +54,7 @@ function ControlView({
     prep = status === 'preparing' && job,
     remaining = job && busy ? job.remaining || (prep ? job.estimate : null) : null,
     approximate = prep && !job?.remaining ? '~' : '';
+  const phase = usePowerPhase(printer);
   useEffect(() => setUnlocked(false), [busy, job?.file, printer.online]);
   useEffect(() => {
     const panel = root.current;
@@ -356,7 +358,9 @@ function ControlView({
               }}
             />
           </PowerControls>
-          {printer.error && <p className="err">{printer.error}</p>}
+          {printer.error && !['off', 'turning-off', 'waking'].includes(phase) && (
+            <p className="err">{i18n.t(printer.error)}</p>
+          )}
         </aside>
       </div>
       {phone && sections.length > 1 && <ControlTabs sections={sections} current={current} onSelect={setSection} />}

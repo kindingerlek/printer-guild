@@ -2641,5 +2641,21 @@
   "Contributions waiting for the owners": "Contribuições aguardando os donos",
   "Send to the owners": "Enviar aos donos",
   "Nothing changes until everyone whose reserve gets smaller accepts it.": "Nada muda até que todos cuja reserva diminui aceitem.",
-  "Sent to the owners. Follow it under Statement → Ownership transfers.": "Enviada aos donos. Acompanhe em Extrato → Movimentações patrimoniais."
+  "Sent to the owners. Follow it under Statement → Ownership transfers.": "Enviada aos donos. Acompanhe em Extrato → Movimentações patrimoniais.",
+  "Waking up the printer…": "Acordando a impressora…",
+  "Five more minutes, says the printer…": "A impressora pediu só mais cinco minutinhos…",
+  "Stretching the belts…": "Alongando as correias…",
+  "Making coffee for the motors…": "Passando um café para os motores…",
+  "Looking for its nozzle in the dark…": "Procurando o bico no escuro…",
+  "Remembering which way is up on Z…": "Lembrando para que lado sobe o Z…",
+  "Putting its slippers on the bed…": "Calçando as pantufas ao lado da mesa…",
+  "Fast asleep. Dreaming of perfect first layers.": "Dormindo. Sonhando com primeiras camadas perfeitas.",
+  "Off duty. Even robots need a rest.": "De folga. Até robôs precisam descansar.",
+  "Zzz… no spaghetti here.": "Zzz… nada de espaguete por aqui.",
+  "Brushing its nozzle before bed…": "Escovando o bico antes de dormir…",
+  "It’s awake! The camera is opening its eyes…": "Acordou! A câmera está abrindo os olhos…",
+  "Printer online. Fixing its hair for the camera…": "Impressora online. Ajeitando o cabelo para a câmera…",
+  "It has power, but isn’t answering yet. Check its screen and network.": "Está ligada, mas ainda não responde. Confira a tela e a rede dela.",
+  "The printer isn’t answering. Check that it’s on and connected to the network.": "A impressora não responde. Confira se ela está ligada e conectada à rede.",
+  "The printer is turned off": "A impressora está desligada"
 }

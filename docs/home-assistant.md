@@ -162,6 +162,10 @@ choose:
 - **MQTT:** a topic that carries `ON` or `OFF`, or JSON such as `{"state":"ON"}`.
 - **Not reported:** the printer counts as on while it answers the hub.
 
+With a report, the power button is ready again as soon as the plug switches. The camera
+box shows that the printer is starting until it answers, which can take a minute or two.
+Without one, the button waits for the printer itself.
+
 For the webhook, in `configuration.yaml` (then restart Home Assistant):
 
 ```yaml

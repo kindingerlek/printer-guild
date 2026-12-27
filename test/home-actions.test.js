@@ -190,7 +190,7 @@ test('webhooks: each permission is enforced, and the address stays in the hub', 
     ]);
     const power = async () => (await hub.call('/api/printers', { cookie: off })).data.find((p) => p.id === 'busy').power;
     assert.equal(await press(off, 'busy', { action: 'after-print' }), 200);
-    assert.deepEqual(await power(), { on: true, active: true, scheduled: true, error: null });
+    assert.deepEqual(await power(), { on: true, reported: null, since: null, active: true, scheduled: true, error: null });
     assert.equal(await press(off, 'busy', { action: 'keep-on' }), 200);
     assert.equal((await power()).scheduled, false);
 
@@ -292,6 +292,9 @@ test('a plug that is off ends its schedule, and an unreachable printer on it is 
     s.actions.schedule('p', 'u');
     s.over.open = 'a.gcode';
     s.actions.report('p', 'off');
+    const { reported, since } = s.actions.decorate(s.state).power;
+    assert.equal(reported, 'off');
+    assert.ok(Math.abs(Date.now() - since) < 5000);
     assert.deepEqual(s.actions.data.scheduled, {});
     assert.equal(s.actions.active(s.state), true, 'it still answers, so it is printing');
     Object.assign(s.state, { online: false, status: 'offline' });

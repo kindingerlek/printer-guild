@@ -10,6 +10,7 @@ import { Card } from '../components/Card';
 import { DeviceIcon, LightButton } from './DeviceButtons';
 import { PowerControls, type PowerPrinter } from './PowerControls';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { usePowerPhase } from './power-phase';
 import { CameraEmpty } from '../camera/CameraEmpty';
 import { CameraOverlay } from '../camera/CameraOverlay';
 
@@ -94,6 +95,9 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
       setBusy('');
     }
   }
+  const phase = usePowerPhase(printer),
+    // Not answering is expected then, and the camera box says why.
+    problem = ['off', 'turning-off', 'waking'].includes(phase) ? '' : printer.error;
   const job = printer.job,
     state = printer.status,
     caps = printer.capabilities || {},
@@ -114,7 +118,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
     <Card ref={element} className={`card${online ? '' : ' offline'}`} data-s={state}>
       {/* app.js keeps its own classes on this element, so className must never change. */}
       <div className="cam" data-rec={recording || undefined}>
-        <CameraEmpty onReload={() => window.PrinterDashboard.reloadCamera(printer.id)} />
+        <CameraEmpty printer={printer} onReload={() => window.PrinterDashboard.reloadCamera(printer.id)} />
         <FullscreenButton onClick={() => window.PrinterDashboard.fullscreen(printer.id)} />
         <CameraOverlay printer={printer} />
       </div>
@@ -173,7 +177,13 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
             </div>
           </div>
         ) : (
-          <p className="nojob">{online ? i18n.t('No active job') : i18n.t('Waiting for printer…')}</p>
+          <p className="nojob">
+            {phase === 'off'
+              ? i18n.t('The printer is turned off')
+              : online
+                ? i18n.t('No active job')
+                : i18n.t('Waiting for printer…')}
+          </p>
         )}
         <div className="card-footer">
           {online && !!Object.keys(printer.temps || {}).length && (
@@ -194,7 +204,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
               ))}
             </div>
           )}
-          {(printer.error || error) && <p className="err">{printer.error || error}</p>}
+          {(problem || error) && <p className="err">{problem ? i18n.t(problem) : error}</p>}
           <PowerControls
             printer={printer}
             user={user}
