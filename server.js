@@ -919,7 +919,7 @@ async function planFilament(job, phase) {
   }
   if (!colors && multi) {
     try {
-      colors = withLibraryGrams(job.file, (await p.printOptions(job.file)).colors);
+      colors = withLibraryGrams(job.file, (await p.printOptions(job.file, { printing: true })).colors);
     } catch {
       /* file details unavailable */
     }

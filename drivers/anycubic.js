@@ -118,6 +118,7 @@ class AnycubicDriver extends PrinterDriver {
     this.state.capabilities = { pause: true, resume: true, cancel: true, light: true, files: true };
     this.info = {};
     this.project = null;
+    this.printingPath = null; // the printing file with its folder, when it's in one
     this.light = null;
     this.slots = null;
     this.activeSlot = null;
@@ -233,14 +234,14 @@ class AnycubicDriver extends PrinterDriver {
     } else if (type === 'info') {
       this.info = d;
       if ('project' in d) {
-        this.project = d.project || null;
+        this.project = this.named(d.project) || null;
         if (!this.project) this.usageSample = null;
         else if (typeof this.project.supplies_usage === 'number' && Number.isFinite(this.project.supplies_usage) && this.project.supplies_usage >= 0)
           this.usageSample = { lengthMm: this.project.supplies_usage, observedAt: Date.now() };
         else this.usageSample = null;
       }
     } else if (type === 'print' && d && (d.filename || d.progress != null)) {
-      this.project = { ...(this.project || {}), ...d, state: d.state || msg.state || this.project?.state };
+      this.project = { ...(this.project || {}), ...this.named(d), state: d.state || msg.state || this.project?.state };
       if (typeof d.supplies_usage === 'number' && Number.isFinite(d.supplies_usage) && d.supplies_usage >= 0)
         this.usageSample = { lengthMm: d.supplies_usage, observedAt: Date.now() };
     } else if (type === 'tempature') {
@@ -256,6 +257,19 @@ class AnycubicDriver extends PrinterDriver {
       return;
     }
     this.render();
+  }
+
+  // For a file in a folder, started on its screen, the printer reports the name
+  // with the folder in some messages and without it in others. Everything else
+  // tells prints apart by name, so it's always the bare one; the path is kept
+  // for asking about the file.
+  named(project) {
+    if (!project?.filename) return project;
+    const path = String(project.filename);
+    const filename = path.slice(path.lastIndexOf('/') + 1);
+    if (path.lastIndexOf('/') > 0) this.printingPath = path;
+    else if (!this.printingPath?.endsWith(`/${filename}`)) this.printingPath = null;
+    return { ...project, filename };
   }
 
   render() {
@@ -438,7 +452,9 @@ class AnycubicDriver extends PrinterDriver {
 
   // Colors used by a file and the filament slots available to feed them,
   // with a suggested slot for each color (same material, closest color).
-  async printOptions(filename) {
+  // `printing`: it's the file being printed, which can be in a folder.
+  async printOptions(filename, { printing = false } = {}) {
+    if (printing && this.printingPath?.endsWith(`/${filename}`)) filename = this.printingPath;
     const [details, box] = await Promise.all([
       this.request('file', 'fileDetails', { root: 'local', filename }),
       this.request('multiColorBox', 'getInfo', null),
