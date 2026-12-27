@@ -1,7 +1,10 @@
-# Unit and API tests (drivers against fake printers, printer setup) on every push.
+# Unit and API tests (drivers against fake printers, printer setup), once per commit:
+# on pull requests, and on main after a merge. A plain "push" would also run for the
+# branch behind a pull request and for version tags, which release.yml tests itself.
 name: tests
 on:
   push:
+    branches: [main]
   pull_request:
 jobs:
   test:
