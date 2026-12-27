@@ -17,6 +17,7 @@ jobs:
         with: { node-version: 22 }
       - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       - run: npm ci
+      - run: npm run build:frontend # the browser tests open the built app
       - run: npm test
 
   images:
