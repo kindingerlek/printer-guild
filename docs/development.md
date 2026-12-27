@@ -116,10 +116,13 @@ API (needs a session cookie from `POST /api/auth/login`): `GET /api/printers`, `
 ## Releases
 
 1. Bump `version` and `released` in `package.json` (the version shows in
-   the app's top bar), and add the changes to [CHANGELOG.md](../CHANGELOG.md).
-2. Push a tag such as `v0.11.0`.
+   the app's top bar), and move the changes in [CHANGELOG.md](../CHANGELOG.md) from
+   **Unreleased** to a heading such as `## 0.11.0 — 2026-10-31`. Without it the release stops.
+2. Push a tag such as `v0.11.0`, or `v0.11.0-1`, which uses the notes of 0.11.0 unless
+   it has its own.
 
 The [release](../.github/workflows/release.yml) workflow runs the tests,
 publishes `ghcr.io/kindingerlek/printer-guild` (amd64 + arm64) and
 `printer-guild-slicer` (amd64), then runs `install.sh` on a clean machine
-against the new images.
+against the new images. If all that works, it creates the GitHub release with that part of
+the changelog. To see the text first, run `node scripts/release-notes.js v0.11.0`.
