@@ -143,7 +143,10 @@ const filamentTelemetry = new FilamentTelemetry(expenses.db);
 const spoolDebits = new SpoolDebits(expenses.db, spoolman);
 const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.username, {
   dispatching: (id) => !!dispatch.activeForRequest(id),
+  room: (owner, bytes) =>
+    library.assertRoom(owner, bytes, 'This file doesn’t fit in the space you have left. Files of print requests count while the request is open, and for 30 days after they’re sent.'),
 });
+library.alsoUsed = (owner) => printRequests.usage(owner);
 // Whether another account could do what `claim` allows in someone's place.
 const othersCan = (userId, ...claims) => auth.users.some((u) => u.id !== userId && claims.every((claim) => can(u, claim)));
 const ownCharge = (consumer, actor) => consumer === actor && othersCan(actor, 'costs:assets');
@@ -335,7 +338,11 @@ const libraryFor = (user, list = libraryView()) =>
 // Folders are each person's own.
 const foldersFor = (user) => library.folders(user.id);
 // What a user's library takes up, against their limit if they have one.
-const spaceOf = (id) => ({ used: library.usage(id), older: library.olderUsage(id), quota: library.quota(id) });
+// `requests` is the part of `used` that files of print requests take.
+const spaceOf = (id) => {
+  const requests = printRequests.usage(id);
+  return { used: library.usage(id) + requests, older: library.olderUsage(id), requests, quota: library.quota(id) };
+};
 // Which of them are shared and with whom, and the folders others share with this user.
 function libraryInfo(user) {
   const mine = (library.folderShares[user.id] || []).map(({ folder, everyone, users }) => ({ folder, everyone, users }));
@@ -2583,6 +2590,8 @@ async function handle(req, res) {
         queueNews();
         return json(res, 200, withdrawn);
       }
+      if (parts.length === 4 && parts[3] === 'reopen' && req.method === 'POST')
+        return json(res, 200, noted(printRequests.reopen(item.id, actor, (await readBody(req)).version), actor.id));
       if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
         return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version), actor.id));

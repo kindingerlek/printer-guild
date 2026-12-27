@@ -187,7 +187,7 @@ test('the hub refuses what does not fit on every route, and shows the space', as
     assert.equal((await slice(ana)).status, 413);
     assert.equal((await slice(bia)).status, 200, 'counts for who slices it');
 
-    const space = { used: 2 * MB, older: MB, quota: 2 * MB };
+    const space = { used: 2 * MB, older: MB, requests: 0, quota: 2 * MB };
     assert.deepEqual((await hub.call('/api/library/info', ana)).data.space, space);
     const storage = (await hub.call('/api/storage', admin)).data;
     const row = storage.users.find((u) => u.id === ana.id);
@@ -197,7 +197,7 @@ test('the hub refuses what does not fit on every route, and shows the space', as
     // Others learn nothing about her space.
     const theirs = JSON.stringify([(await hub.call('/api/library/info', bia)).data, (await hub.call('/api/library/people', bia)).data]);
     assert.doesNotMatch(theirs, /quotaMb/);
-    assert.deepEqual((await hub.call('/api/library/info', bia)).data.space, { used: MB / 2, older: 0, quota: null });
+    assert.deepEqual((await hub.call('/api/library/info', bia)).data.space, { used: MB / 2, older: 0, requests: 0, quota: null });
 
     // Handing her library to someone it doesn't fit changes nothing.
     await limit(bia, 2);

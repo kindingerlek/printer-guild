@@ -1318,8 +1318,6 @@
   "Library limit": "Library limit",
   "Library limit (MB)": "Library limit (MB)",
   "No limit": "No limit",
-  "Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.": "Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.",
-  "Your library, with older versions:": "Your library, with older versions:",
   "{{used}} used, no limit": "{{used}} used, no limit",
   "{{used}} of {{quota}} used, {{available}} available": "{{used}} of {{quota}} used, {{available}} available",
   "{{used}} of {{quota}} used, {{over}} over the limit": "{{used}} of {{quota}} used, {{over}} over the limit",
@@ -2318,5 +2316,14 @@
   "{{name}} set the outcome of their own print. Check it before closing.": "{{name}} set the outcome of their own print. Check it before closing.",
   "{{name}} set the weight of their own print. Check it before closing.": "{{name}} set the weight of their own print. Check it before closing.",
   "This is your own print. Someone else has to assign it to another person or to nobody.": "This is your own print. Someone else has to assign it to another person or to nobody.",
-  "Invalid JSON": "Invalid JSON"
+  "Invalid JSON": "Invalid JSON",
+  "This file doesn’t fit in the space you have left. Files of print requests count while the request is open, and for 30 days after they’re sent.": "This file doesn’t fit in the space you have left. Files of print requests count while the request is open, and for 30 days after they’re sent.",
+  "Your files, with older versions and print requests:": "Your files, with older versions and print requests:",
+  "Counts all their library files, with older versions and sliced G-code, and the files of their print requests while they’re open or for 30 days. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.": "Counts all their library files, with older versions and sliced G-code, and the files of their print requests while they’re open or for 30 days. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.",
+  "Reopen": "Reopen",
+  "Reopen request": "Reopen request",
+  "Reopened by {{name}}": "Reopened by {{name}}",
+  "It was approved. Reopen it to print the same file without a new review.": "It was approved. Reopen it to print the same file without a new review.",
+  "Only the person who made a request can reopen it": "Only the person who made a request can reopen it",
+  "Only a cancelled request that was approved can be reopened": "Only a cancelled request that was approved can be reopened"
 }

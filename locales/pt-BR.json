@@ -1480,8 +1480,6 @@
   "Library limit": "Limite da biblioteca",
   "Library limit (MB)": "Limite da biblioteca (MB)",
   "No limit": "Sem limite",
-  "Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.": "Conta todos os arquivos da biblioteca da pessoa, com versões antigas e G-codes fatiados. Deixe em branco para não limitar. Um limite abaixo do uso atual não apaga nada, só impede novos arquivos.",
-  "Your library, with older versions:": "Sua biblioteca, com versões antigas:",
   "{{used}} used, no limit": "{{used}} em uso, sem limite",
   "{{used}} of {{quota}} used, {{available}} available": "{{used}} de {{quota}} em uso, {{available}} disponíveis",
   "{{used}} of {{quota}} used, {{over}} over the limit": "{{used}} de {{quota}} em uso, {{over}} acima do limite",
@@ -2577,5 +2575,14 @@
   "{{name}} set the outcome of their own print. Check it before closing.": "{{name}} definiu o resultado da própria impressão. Confira antes de fechar.",
   "{{name}} set the weight of their own print. Check it before closing.": "{{name}} definiu o peso da própria impressão. Confira antes de fechar.",
   "This is your own print. Someone else has to assign it to another person or to nobody.": "Esta impressão é sua. Só outra pessoa pode atribuí-la a mais alguém ou a ninguém.",
-  "Invalid JSON": "JSON inválido"
+  "Invalid JSON": "JSON inválido",
+  "This file doesn’t fit in the space you have left. Files of print requests count while the request is open, and for 30 days after they’re sent.": "Este arquivo não cabe no espaço que resta a você. Os arquivos de pedidos contam enquanto o pedido está aberto e por 30 dias depois do envio.",
+  "Your files, with older versions and print requests:": "Seus arquivos, com versões antigas e pedidos de impressão:",
+  "Counts all their library files, with older versions and sliced G-code, and the files of their print requests while they’re open or for 30 days. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.": "Conta todos os arquivos da biblioteca, com versões antigas e G-code fatiado, e os arquivos dos pedidos de impressão enquanto estão abertos ou por 30 dias. Deixe em branco para não limitar. Um limite abaixo do que já é usado não exclui nada, só impede novos arquivos.",
+  "Reopen": "Reabrir",
+  "Reopen request": "Reabrir pedido",
+  "Reopened by {{name}}": "Reaberto por {{name}}",
+  "It was approved. Reopen it to print the same file without a new review.": "Ele já foi aprovado. Reabra para imprimir o mesmo arquivo sem nova avaliação.",
+  "Only the person who made a request can reopen it": "Só quem fez o pedido pode reabri-lo",
+  "Only a cancelled request that was approved can be reopened": "Só um pedido cancelado que já foi aprovado pode ser reaberto"
 }

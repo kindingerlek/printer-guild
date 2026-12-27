@@ -3,8 +3,8 @@ import { Icon } from './LibrarySidebar';
 import { bytes } from './types';
 
 // `quota` is null without a limit. Older versions count, preview pictures don't.
-// `older` is the part of `used` they take.
-export type Space = { used: number; older?: number; quota: number | null };
+// `older` and `requests` are the parts of `used` that they and print requests take.
+export type Space = { used: number; older?: number; requests?: number; quota: number | null };
 const size = (value: number) => (value ? bytes(value) : '0 KB');
 
 export function spaceText({ used, quota }: Space) {
@@ -27,7 +27,7 @@ export function SpaceLine({ space }: { space: Space }) {
   return (
     <div className="lib-space">
       <p className="storage-line">
-        {i18n.t('Your library, with older versions:')} {spaceText(space)}
+        {i18n.t('Your files, with older versions and print requests:')} {spaceText(space)}
       </p>
       {quota !== null && (
         <div className="disk-meter" aria-hidden="true">
@@ -49,14 +49,15 @@ export function SpaceLine({ space }: { space: Space }) {
 // The user's space, below the places: files, their older versions and what is
 // left, of their limit or else of the disk.
 export function StorageMeter({ space, disk }: { space: Space; disk: number | null }) {
-  const { used, older = 0, quota } = space;
+  const { used, older = 0, requests = 0, quota } = space;
   // A full disk stops uploads before the limit does.
   const left = quota === null ? disk : Math.min(Math.max(0, quota - used), disk ?? Infinity),
     whole = Math.max(quota ?? 0, used + (left ?? 0)),
     over = quota !== null && used > quota;
   const parts = [
-    { key: 'files', label: i18n.t('Files'), value: used - older },
+    { key: 'files', label: i18n.t('Files'), value: used - older - requests },
     { key: 'older', label: i18n.t('Older versions'), value: older },
+    ...(requests ? [{ key: 'requests', label: i18n.t('Print requests'), value: requests }] : []),
     ...(left === null ? [] : [{ key: 'free', label: i18n.t('Free'), value: left }]),
   ];
   return (

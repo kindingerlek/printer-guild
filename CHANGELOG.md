@@ -17,6 +17,7 @@ If you use a reverse proxy with `TRUST_PROXY=true`, check that it adds the clien
 address to `X-Forwarded-For`. With more than one proxy, set how many there are instead.
 
 ### Added
+- **Reopen** a request you cancelled after it was approved. The same file needs no new review.
 - **Files of print requests** have their own line under **Settings → Storage**.
 
 ### Changed
@@ -30,7 +31,9 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 - Changing the address of a printer asks for its password or key again.
 - The OrcaSlicer container uses at most 8 GB of memory. Change it with `SLICER_MEMORY`.
 - **A print request's file is kept once,** in `data/request-files/`, also when the same file is
-  sent again. It was in the database twice. They still don't count towards the library limit.
+  sent again. It was in the database twice.
+- **Files of print requests count towards the library limit** while the request is open, and
+  for 30 days after they're sent.
 - **The hub's container uses at most 2 GB of memory** with the compose files. Change it with
   `HUB_MEMORY`.
 - The API takes a request's file as a form (`multipart/form-data`) instead of base64 in JSON.

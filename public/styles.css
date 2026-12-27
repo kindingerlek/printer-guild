@@ -1502,6 +1502,7 @@ button.lib-twist { cursor: pointer; }
 .lib-storage-bar > span { flex: 0 1 auto; min-width: 4px; }
 .lib-space-files { background: var(--accent); }
 .lib-space-older { background: var(--older); }
+.lib-space-requests { background: var(--info); }
 .lib-space-free { background: var(--surface-2); outline: 1px solid var(--muted); outline-offset: -1px; }
 .lib-storage li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .lib-storage li > span { flex: none; width: 10px; height: 10px; border-radius: 3px; }

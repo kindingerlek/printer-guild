@@ -371,6 +371,14 @@ export function RequestCard({
                   name: i18n.t('Request again'),
                   run: () => setRepeating(true),
                 },
+              canSubmit &&
+                !!item.canReopen && {
+                  label: i18n.t('Reopen'),
+                  name: i18n.t('Reopen request'),
+                  primary: true,
+                  disabled: busy,
+                  run: () => void action('/reopen', { version: item.version }),
+                },
               (canReview || canOwnerQueue) &&
                 canQueue && {
                   label: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
@@ -414,6 +422,11 @@ export function RequestCard({
         >
           {reviews && !canReview && (
             <p className="request-notes">{i18n.t('Someone else has to review your own request.')}</p>
+          )}
+          {canSubmit && item.canReopen && (
+            <p className="request-notes">
+              {i18n.t('It was approved. Reopen it to print the same file without a new review.')}
+            </p>
           )}
           {waiting && !canOwnerQueue && (
             <p className="request-notes">
