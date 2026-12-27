@@ -2532,6 +2532,7 @@ button.gcode-line:hover { background: var(--surface-2); }
 .device-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .device-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2) 88%, var(--text)); }
 .device-btn:disabled { opacity: 0.5; cursor: default; }
+.device-btn[aria-busy="true"] { opacity: 0.5; transition: opacity 0s .4s; } /* only when the answer takes long, so a quick one doesn't blink */
 .device-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Automations take the room the other buttons leave, and shrink to one square. */
 .device-actions:has(.automation-buttons) { flex: 1 0 auto; }

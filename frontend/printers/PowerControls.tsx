@@ -99,6 +99,7 @@ export function PowerControls({
   children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false),
+    [running, setRunning] = useState<string[]>([]),
     [asking, setAsking] = useState(false),
     [error, setError] = useState('');
   const waiting = useSyncExternalStore(
@@ -109,13 +110,13 @@ export function PowerControls({
   const { power, automations = [] } = printer,
     mayOff = !!power && can(user, 'printers:power-off'),
     shownAutomations = can(user, 'printers:automations') ? automations : [];
-  const run = async (path: 'power' | 'automation', body: object) => {
+  const run = async (body: { action: string; confirm?: boolean }) => {
     setBusy(true);
     setError('');
-    const action = path === 'power' ? (body as { action?: string }).action : undefined;
+    const { action } = body;
     const immediate = action === 'on' || action === 'off';
     try {
-      await api(`/api/printers/${encodeURIComponent(printer.id)}/${path}`, 'POST', body);
+      await api(`/api/printers/${encodeURIComponent(printer.id)}/power`, 'POST', body);
       setAsking(false);
       if (immediate) beginPowerWait(printer.id, printer.name, action === 'on', printer.online);
     } catch (err) {
@@ -123,6 +124,19 @@ export function PowerControls({
     } finally {
       setBusy(false);
     }
+  };
+  // Apart from the power button, so that nothing else on the card changes for a moment.
+  const runAutomation = async (id: string) => {
+    if (running.includes(id)) return;
+    setRunning((old) => [...old, id]);
+    let problem = '';
+    try {
+      await api(`/api/printers/${encodeURIComponent(printer.id)}/automation`, 'POST', { id });
+    } catch (err) {
+      problem = (err as Error).message;
+    }
+    setError(problem);
+    setRunning((old) => old.filter((other) => other !== id));
   };
   const on = !!power?.on,
     mayOn = !!power && can(user, 'printers:power-on'),
@@ -150,7 +164,7 @@ export function PowerControls({
                 aria-label={i18n.t('Printer power')}
                 disabled={busy || waiting || !(on ? mayOff : mayOn)}
                 onClick={() => {
-                  if (!on) return void run('power', { action: 'on' });
+                  if (!on) return void run({ action: 'on' });
                   setError('');
                   setAsking(true);
                 }}
@@ -164,8 +178,8 @@ export function PowerControls({
             <AutomationButtons
               printer={printer.name}
               buttons={shownAutomations}
-              disabled={busy}
-              run={(id) => void run('automation', { id })}
+              running={running}
+              run={(id) => void runAutomation(id)}
             />
           )}
         </div>
@@ -177,7 +191,7 @@ export function PowerControls({
             ? i18n.t('Turns off after the print, once the nozzle cools.')
             : i18n.t('Turns off once the nozzle cools.')}{' '}
           {mayOff && (
-            <Button size="small" disabled={busy} onClick={() => void run('power', { action: 'keep-on' })}>
+            <Button size="small" disabled={busy} onClick={() => void run({ action: 'keep-on' })}>
               {i18n.t('Keep on')}
             </Button>
           )}
@@ -196,7 +210,7 @@ export function PowerControls({
           busy={busy}
           error={error}
           onClose={() => setAsking(false)}
-          onPick={(body) => void run('power', body)}
+          onPick={(body) => void run(body)}
         />
       )}
     </>

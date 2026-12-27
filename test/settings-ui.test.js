@@ -162,6 +162,7 @@ const page = `
   window.fetch = async (url, options = {}) => {
     const body = options.body && JSON.parse(options.body);
     if (options.method && options.method !== 'GET') sent.push([url, body]);
+    if (url.endsWith('/automation') && window.hold) await window.hold;
     const answer = url === '/api/home-assistant/actions' && !body ? info : url === '/api/home-assistant/actions'
       ? { power: body.power, automations: body.automations.map((entry, i) => ({ ...entry, id: String(i) })) }
       : answers[url.split('?')[0]];
@@ -404,6 +405,15 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
 
     await t.test('automation buttons stay on the line of the others at any width', async () => {
       await go('#buttons', "document.querySelector('.automation-buttons button svg path')");
+      await until("[...document.querySelectorAll('.automation-buttons button svg')].every((icon) => icon.childElementCount)");
+      // Running one leaves the rest of the card as it was, before and after the answer.
+      await run("window.hold = new Promise((done) => { window.release = done; }); window.changes = []; window.watcher = new MutationObserver((list) => { for (const { target, attributeName, type } of list) if (type === 'childList' || attributeName !== 'aria-busy') window.changes.push([type, attributeName, target.outerHTML.slice(0, 160)].join(' ')); }); watcher.observe(document.getElementById('card'), { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'class', 'aria-busy', 'aria-checked'] })");
+      await run("document.querySelector('.automation-buttons button').click()");
+      await until("document.querySelector('.automation-buttons button[aria-busy=true]')");
+      assert.equal(await run("return document.querySelectorAll('#card :disabled, #card .power-spinner').length"), 0);
+      await run('window.release(); window.hold = null; sent.length = 0');
+      await until("!document.querySelector('#card [aria-busy]')");
+      assert.deepEqual(await run('watcher.disconnect(); return window.changes'), []);
       const seen = async (width) => {
         await run(`document.querySelector('#card').style.width = '${width}px'; await new Promise((r) => setTimeout(r, 120))`);
         await shot(`buttons-${width}`);

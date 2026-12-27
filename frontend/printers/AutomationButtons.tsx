@@ -11,12 +11,12 @@ export type AutomationButton = { id: string; name: string; icon?: string | null 
 export function AutomationButtons({
   printer,
   buttons,
-  disabled,
+  running,
   run,
 }: {
   printer: string;
   buttons: AutomationButton[];
-  disabled: boolean;
+  running: string[]; // those Home Assistant hasn't answered yet
   run: (id: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null),
@@ -45,7 +45,7 @@ export function AutomationButtons({
           className={`device-btn${names ? ' named' : ''}`}
           hint={names ? undefined : name}
           aria-label={name}
-          disabled={disabled}
+          aria-busy={running.includes(id) || undefined}
           onClick={() => run(id)}
         >
           <Icon name={icon} />
@@ -55,10 +55,7 @@ export function AutomationButtons({
       {!!rest.length && (
         <Popover label={i18n.t('More actions for {{name}}', { name: printer })} content="⋯" className="device-btn">
           {(close) => (
-            <MenuItems
-              close={close}
-              actions={rest.map(({ id, name }) => ({ label: name, disabled, run: () => run(id) }))}
-            />
+            <MenuItems close={close} actions={rest.map(({ id, name }) => ({ label: name, run: () => run(id) }))} />
           )}
         </Popover>
       )}
