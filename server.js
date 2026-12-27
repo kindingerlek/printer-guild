@@ -1887,6 +1887,7 @@ const STATIC = {
   '/build/fork.js': ['public/build/fork.js', 'text/javascript; charset=utf-8'],
   '/build/gcode-worker.js': ['public/build/gcode-worker.js', 'text/javascript; charset=utf-8'],
   '/build/editor.js': ['public/build/editor.js', 'text/javascript; charset=utf-8'],
+  '/build/icons.js': ['public/build/icons.js', 'text/javascript; charset=utf-8'],
   '/build/licenses.txt': ['public/build/licenses.txt', 'text/plain; charset=utf-8'],
   '/sw.js': ['public/sw.js', 'text/javascript; charset=utf-8'],
   '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json; charset=utf-8'],

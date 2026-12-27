@@ -6,7 +6,10 @@ data-*
 .env
 .git
 *.log
-test
+test/*
+# The demo runs these as its Home Assistant.
+!test/fake-home-assistant.js
+!test/fake-broker.js
 docs
 deploy
 .github

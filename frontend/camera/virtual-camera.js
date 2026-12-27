@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   camera as cameraAt,
   LIGHTS,
+  lighting,
   glow,
   linear,
   parked,
@@ -59,7 +60,7 @@ function stage(kind) {
   const parts = {};
   const add = (name, shape, options) => {
     const mesh = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ vertexColors: true, ...options }));
-    mesh.castShadow = name !== 'lamp';
+    mesh.castShadow = name !== 'lamp' && name !== 'window';
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     scene.add(mesh);
@@ -77,19 +78,31 @@ function stage(kind) {
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -210, right: 210, top: 210, bottom: -210, near: 1, far: 900 });
   sun.shadow.normalBias = 1.2;
-  scene.add(sky, sun);
+  const { from, to, angle, soft, color } = LIGHTS[kind].lamp;
+  const lamp = new THREE.SpotLight(new THREE.Color().setRGB(...color), 0, 0, angle, soft, 1);
+  lamp.position.set(...from);
+  lamp.target.position.set(...to);
+  lamp.castShadow = true;
+  lamp.shadow.mapSize.set(1024, 1024);
+  Object.assign(lamp.shadow.camera, { near: 5, far: 900 });
+  lamp.shadow.normalBias = 1.2;
+  scene.add(sky, sun, lamp, lamp.target);
   const camera = new THREE.PerspectiveCamera(cameraAt(kind, 0).fov, 16 / 9, 5, 4000);
-  const made = { scene, camera, parts, sky, sun, plane, cut: '' };
+  const made = { scene, camera, parts, sky, sun, lamp, plane, cut: '' };
   stages.set(kind, made);
   return made;
 }
 
-function light({ sky, sun }, kind, on) {
-  const lamp = { ...LIGHTS[kind], ...(on ? {} : LIGHTS.off) };
-  sky.color.setRGB(...lamp.sky);
-  sky.groundColor.setRGB(...lamp.ground);
-  sky.intensity = lamp.skyPower;
-  sun.intensity = lamp.sunPower;
+function light({ sky, sun, lamp, parts }, kind, on, room) {
+  const lit = lighting(kind, on, room);
+  sky.color.setRGB(...lit.sky);
+  sky.groundColor.setRGB(...lit.ground);
+  sky.intensity = lit.skyPower;
+  sun.intensity = lit.sunPower;
+  // Its power is what reaches the point it is aimed at.
+  lamp.intensity = lit.lampPower * lamp.position.distanceTo(lamp.target.position);
+  parts.lamp.material.emissive.setScalar(on ? 0.9 : 0);
+  parts.window.material.emissive.setScalar(lit.window);
 }
 
 // The model is whole; the GPU leaves out what isn't printed yet.
@@ -193,6 +206,7 @@ function draw(view, dt) {
     cut,
     scene.color,
     on,
+    JSON.stringify(scene.room),
     heat,
     x.toFixed(2),
     z.toFixed(2),
@@ -204,14 +218,13 @@ function draw(view, dt) {
   const eye = cameraAt(scene.kind, view.spot.h);
   made.camera.position.set(...eye.from);
   made.camera.lookAt(...eye.at);
-  light(made, scene.kind, on);
+  light(made, scene.kind, on, scene.room);
   setPart(made, model, cut, scene.color, at.bed[1]);
   for (const key of ['bed', 'plate', 'part', 'top']) made.parts[key].position.set(...at.bed);
   made.parts.gantry.position.set(...at.gantry);
   for (const key of ['head', 'tip']) made.parts[key].position.set(...at.head);
   made.parts.tip.material.emissive.setRGB(...warm.tip);
   made.parts.plate.material.emissive.setRGB(...warm.plate);
-  made.parts.lamp.material.emissive.setScalar(on ? 0.9 : 0);
   const size = renderer.getSize(new THREE.Vector2());
   if (size.x !== width || size.y !== height) renderer.setSize(width, height, false);
   renderer.render(made.scene, made.camera);

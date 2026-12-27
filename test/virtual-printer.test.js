@@ -1,7 +1,7 @@
 // The simulator's virtual printer (lib/virtual-printer.js) and its timelapse frames.
 const test = require('node:test');
 const assert = require('node:assert');
-const { camera, part, partFor, pose, parked, printer, stl } = require('../lib/virtual-printer');
+const { camera, lighting, part, partFor, pose, parked, printer, stl } = require('../lib/virtual-printer');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -90,7 +90,25 @@ test('the simulator says what its camera shows, and draws it for timelapses', as
   assert.ok(before.data.equals(again.data), 'the head is parked, so nothing moves between frames');
   enclosed.sim.progress = 80;
   assert.ok(!enclosed.captureFrame().data.equals(before.data), 'the part grew');
+  // The room's lights change the picture, each in its own way.
+  for (const sim of [enclosed, open]) {
+    const pictures = [undefined, { workshop: true, desk: false }, { workshop: false, desk: false }, { workshop: false, desk: true }, { workshop: true, desk: true }].map((room) => {
+      sim.room = room;
+      return sim.captureFrame().data.toString('base64');
+    });
+    assert.equal(pictures[0], pictures[1], 'as without a Home Assistant');
+    assert.equal(new Set(pictures).size, 4);
+  }
+  // The printer's own light is a cone over the plate, apart from the room's.
+  for (const kind of ['open', 'enclosed']) {
+    const dark = { workshop: false, desk: false }, on = lighting(kind, true, dark), off = lighting(kind, false, dark);
+    assert.deepEqual({ ...on, lampPower: 0 }, off);
+    assert.ok(on.lampPower > 0);
+    assert.equal(lighting(kind, true).lampPower, on.lampPower, 'whatever the room is like');
+  }
+  const lit = enclosed.captureFrame().data;
   await enclosed.setLight(false);
+  assert.ok(!enclosed.captureFrame().data.equals(lit));
   assert.ok(open.captureFrame().data.length > 1000);
 });
 

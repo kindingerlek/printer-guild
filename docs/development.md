@@ -15,14 +15,14 @@ npm test                      # driver and API tests
 
 To try the power button, `node test/fake-home-assistant.js ad5m kobrax` runs a
 pretend Home Assistant (port 8123) and MQTT broker (port 1883) with a smart plug
-for each printer. Its shared webhook `/api/webhook/test` also accepts the Hub’s
+for each printer. Its shared webhook `/api/webhook/shared-test-webhook` also accepts the Hub’s
 `printer` and `action` fields, so one webhook can control each simulated plug.
 Set `SUCCESS_RATE` between `0` and `1` to simulate webhook failures (HTTP 503);
 the default is `1`, so automated tests remain deterministic:
 
 1. In **Settings → Home Assistant**, connect to `mqtt://127.0.0.1:1883`.
 2. Under **Power and automations**, use the webhook
-   `http://127.0.0.1:8123/api/webhook/ad5m-power` or the topic `plugs/ad5m/set`,
+   `http://127.0.0.1:8123/api/webhook/ad5m-power-simulated` or the topic `plugs/ad5m/set`,
    and `plugs/ad5m/state` as the power state.
 3. For the simulator to go offline with its plug, add
    `"plugUrl": "http://127.0.0.1:8123/plugs/ad5m"` to it in `data/printers.json`
@@ -31,6 +31,14 @@ the default is `1`, so automated tests remain deterministic:
 `npm start` runs with your own `config.json` (created from
 `config.example.json`). Slicing needs the `slicer` container:
 `docker compose up -d --build` builds and runs both from source.
+
+The Docker demo (`compose.demo.yaml`) has this simulator built in, as
+`simulated-home-assistant`. The sample data below connects the Adventurer 5M to it:
+turning the printer off there takes it offline, and it takes 10 seconds to start again.
+Its **Workshop lights** and **Desk** buttons switch lights that both simulated cameras show.
+Other names with "light" or "desk" do the same, and the rest are only logged.
+`docker compose -f compose.demo.yaml logs simulated-home-assistant` shows what the
+buttons did.
 
 ### Fill the Docker demo with sample data
 

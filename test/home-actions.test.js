@@ -25,7 +25,7 @@ async function fakeHome() {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  home.url = `http://127.0.0.1:${server.address().port}/api/webhook/secret-id`;
+  home.url = `http://127.0.0.1:${server.address().port}/api/webhook/secret-id-0123456789`;
   home.close = () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); });
   return home;
 }
@@ -316,9 +316,10 @@ test('the power button switches a printer off and on through a fake Home Assista
       assert.fail(`the printer didn't turn ${online ? 'on' : 'off'}: ${JSON.stringify((await sim()).power)}`);
     };
     await until(() => ha.broker.sessions.size > 0);
-    for (const target of [{ via: 'webhook', target: `${ha.url}/api/webhook/sim-power` }, { via: 'mqtt', target: 'plugs/sim/set' }]) {
+    for (const target of [{ via: 'webhook', target: `${ha.url}/api/webhook/sim-power-simulated` }, { via: 'mqtt', target: 'plugs/sim/set' }]) {
       const power = { sim: { ...target, state: { via: 'mqtt', topic: 'plugs/sim/state' } } };
-      assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power, automations: [] } })).status, 200);
+      const automations = [{ name: 'Fan', printer: 'sim', via: 'webhook', target: `${ha.url}/api/webhook/fan-demo-webhook` }];
+      assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power, automations } })).status, 200);
       await settles(true);
       for (const action of ['off', 'on']) {
         const res = await hub.call('/api/printers/sim/power', { cookie: hub.admin, body: { action } });
@@ -327,6 +328,25 @@ test('the power button switches a printer off and on through a fake Home Assista
       }
     }
     assert.deepEqual(ha.calls.map((c) => c.action), ['power_off', 'power_on']);
+    const [{ id }] = (await sim()).automations;
+    assert.equal((await hub.call('/api/printers/sim/automation', { cookie: hub.admin, body: { id } })).status, 200);
+    assert.deepEqual(ha.automations, ['Fan']);
+    // Its lights show on the simulated camera, by webhook or MQTT.
+    const seen = async (room) => {
+      for (let i = 0; i < 60; i++) {
+        if (JSON.stringify((await sim()).scene.room) === JSON.stringify(room)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.fail(`the camera never showed ${JSON.stringify(room)}`);
+    };
+    await seen({ workshop: true, desk: false });
+    const lights = [{ name: 'Workshop lights', printer: 'sim', via: 'webhook', target: `${ha.url}/api/webhook/lights-demo-webhook` }, { name: 'Desk', printer: 'sim', via: 'mqtt', target: 'room/desk' }];
+    assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power: {}, automations: lights } })).status, 200);
+    const buttons = (await sim()).automations;
+    for (const [i, room] of [[0, { workshop: false, desk: false }], [1, { workshop: false, desk: true }], [0, { workshop: true, desk: true }]]) {
+      await hub.call('/api/printers/sim/automation', { cookie: hub.admin, body: { id: buttons[i].id } });
+      await seen(room);
+    }
   } finally {
     await hub.stop();
     await ha.close();
@@ -336,7 +356,7 @@ test('the power button switches a printer off and on through a fake Home Assista
 test('the shared test webhook switches the printer named in the request', async () => {
   const ha = await fakeHomeAssistant({ plugs: ['sim', 'other'] });
   try {
-    const send = (body) => fetch(`${ha.url}/api/webhook/test`, {
+    const send = (body) => fetch(`${ha.url}/api/webhook/shared-test-webhook`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     assert.equal((await send({ action: 'power_off', printer: 'sim' })).status, 200);
@@ -354,7 +374,7 @@ test('the simulator can fail webhook calls without changing power', async () => 
   const values = [0.7, 0.69];
   const ha = await fakeHomeAssistant({ plugs: ['sim'], successRate: 0.7, random: () => values.shift() });
   try {
-    const send = () => fetch(`${ha.url}/api/webhook/test`, {
+    const send = () => fetch(`${ha.url}/api/webhook/shared-test-webhook`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'power_off', printer: 'sim' }),
     });
@@ -364,4 +384,34 @@ test('the simulator can fail webhook calls without changing power', async () => 
     assert.equal(ha.states.get('sim'), 'off');
   } finally { await ha.close(); }
   await assert.rejects(fakeHomeAssistant({ successRate: 1.1 }), /between 0 and 1/);
+});
+
+test('automation buttons keep their order and icon', () => {
+  const s = setup();
+  try {
+    const button = (name, icon) => ({ name, icon, printer: 'p', via: 'mqtt', target: 'x/run' });
+    const save = (automations) => s.actions.configure({ power: {}, automations }).automations;
+    const saved = save([button('Fan', 'fan'), button('Light')]);
+    assert.deepEqual(saved.map(({ name, icon }) => [name, icon]), [['Fan', 'fan'], ['Light', null]]);
+    save([...saved].reverse());
+    assert.deepEqual(s.make().decorate(s.state).automations, [{ id: saved[1].id, name: 'Light', icon: null }, { id: saved[0].id, name: 'Fan', icon: 'fan' }]);
+    for (const icon of ['../x', 'Fan', '<svg>', 'a'.repeat(51), {}]) assert.throws(() => save([button('Fan', icon)]), /Invalid settings/);
+  } finally { s.done(); }
+});
+
+test('a saved webhook is only shown by its start', () => {
+  const s = setup();
+  try {
+    const shown = (target) => s.actions.configure({ power: { p: { via: 'webhook', target } }, automations: [] }).power.p;
+    const long = shown('http://homeassistant.local:8123/api/webhook/f48s0123456789abcdef');
+    assert.equal(long.saved, 'http://homeassistant.local:8123/api/webhook/f48s...');
+    assert.equal(long.target, '');
+    assert.equal(shown('https://ha/hidden/abcdefgh01234567/').saved, 'https://ha/abcd...');
+    for (const short of ['http://ha/api/webhook/abcdefgh0123456', 'http://ha/api/webhook/abc?key=0123456789abcdef'])
+      assert.throws(() => shown(short), /at least 16 characters/);
+    // One saved before that was asked for stays while the field is blank.
+    s.actions.data.power.p.target = 'http://ha/api/webhook/ad5m-power';
+    assert.equal(shown('').saved, 'http://ha/api/webhook/ad5m...');
+    assert.equal(s.actions.data.power.p.target, 'http://ha/api/webhook/ad5m-power');
+  } finally { s.done(); }
 });
