@@ -578,10 +578,10 @@ export function renderSegmented(value: string) {
 }
 
 import { ControlTabs } from './control/ControlTabs';
-export function renderControlTabs(current: 'move' | 'files') {
+export function renderControlTabs(current: 'move' | 'filament') {
   const sections = [
     { id: 'move' as const, label: 'Move' },
-    { id: 'files' as const, label: 'Files' },
+    { id: 'filament' as const, label: 'Filament' },
   ];
   return renderToStaticMarkup(<ControlTabs sections={sections} current={current} onSelect={() => {}} />);
 }

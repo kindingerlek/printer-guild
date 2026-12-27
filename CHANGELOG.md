@@ -1,10 +1,34 @@
 # Changelog
 
-What changed in each version. The running version is shown under the name in
-the app's top bar.
+What changed in each version. The running version is shown in the
+status bar, with a link to its release.
 
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
+
+## 0.31.1 — 2026-12-27
+
+### Added
+- **The version in the status bar opens its release** on GitHub, with what changed.
+
+### Changed
+- **Compact and comfortable differ more.** Compact is tighter, comfortable is roomier, and
+  both now apply to nearly every space in the app instead of a few. Compact also has
+  smaller text.
+- **The control page has the movement controls beside the camera**, where the upload panel
+  was. The printer picker and **Browse printer files…** are with the status, and files are
+  uploaded from there. On a phone, the **Files** tab is gone.
+- **Notes of spools and maintenance are edited by clicking them**, like the other fields.
+  Links in them still open.
+- The version and its date are no longer under the name in the top bar.
+
+### Fixed
+- A printer whose plug is reported off is offline at once, instead of staying ready to print
+  with its last temperatures. Without a plug, an Anycubic that loses power is noticed in about
+  20 seconds instead of 90.
+- A printer on its own has a card the size it would have beside others, in the middle.
+- The settlement balance is as tall as the card beside it, and there is room above **Add
+  expense** and below **Ownership share / Amount** in a spool's contributions.
 
 ## 0.31.0 — 2026-12-27
 

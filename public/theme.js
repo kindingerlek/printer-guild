@@ -30,7 +30,7 @@
   apply(get());
   window.Theme = { list: LIST, get, set };
 
-  // Spacing works the same way: comfortable unless compact was chosen.
+  // Density works the same way: comfortable unless compact was chosen.
   const applyDensity = (id) => {
     if (id === 'compact') document.documentElement.dataset.density = id;
     else delete document.documentElement.dataset.density;

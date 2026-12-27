@@ -27,6 +27,7 @@ const measure = `(async () => {
   return {
     ready: !!shown(),
     width: document.documentElement.scrollWidth,
+    alone: document.querySelector('#fork-printers > .card:only-child')?.offsetWidth,
     wide: [...document.querySelectorAll('body *')]
       .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > width + 1)
       .slice(0, 4).map((e) => e.tagName.toLowerCase() + '.' + e.getAttribute('class')),
@@ -72,6 +73,9 @@ test('no page is wider than a phone or a tablet', { skip: process.env.CI ? false
           if (exceptionDetails) problems.push(`${hash} at ${width}px: ${exceptionDetails.exception?.description || exceptionDetails.text}`);
           else if (!result.value.ready) problems.push(`${hash} at ${width}px: nothing shown`);
           else if (result.value.width > width) problems.push(`${hash} at ${width}px: ${result.value.width}px wide (${result.value.wide.join(', ')})`);
+          // One printer alone is as wide as a column beside another.
+          if (hash === 'printers' && !(width < 768 ? result.value?.alone > width / 2 : result.value?.alone < width / 2))
+            problems.push(`${hash} at ${width}px: the only card is ${result.value?.alone}px wide`);
           await browser.send('Target.closeTarget', { targetId });
         }
       })
