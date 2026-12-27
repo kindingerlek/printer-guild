@@ -51,10 +51,21 @@ type Proposal = {
   buyer: string;
   buyerName: string;
 };
+// Recorded by someone for themself, and waiting for everyone whose reserve gets smaller.
+type Contribution = {
+  id: string;
+  created: number;
+  asset: string;
+  actor: string;
+  actorName: string;
+  missing: string[];
+  balances: { id: string; name: string; before: number; after: number; cents: number }[];
+};
 type Answer = 'accept' | 'refuse' | 'withdraw';
 type Report = {
   today: string;
   proposals: Proposal[];
+  contributions: Contribution[];
   events: Movement[];
   history: { printer: string; revision: number; actor?: string; actorName: string; created: number; owners: Party[] }[];
 };
@@ -148,7 +159,9 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
     };
   }, [admin, revision]);
   const names = useNames({
-    spools: [...(report?.events || []), ...(report?.proposals || []), ...assets].some((item) => item.kind === 'spool'),
+    spools:
+      !!report?.contributions.length ||
+      [...(report?.events || []), ...(report?.proposals || []), ...assets].some((item) => item.kind === 'spool'),
   });
   async function save(data: object) {
     await api('/api/asset-transfers', 'POST', data);
@@ -159,14 +172,18 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
     );
     reload();
   }
-  async function answer(id: string, action: Answer) {
+  async function answer(id: string, action: Answer, contribution = false) {
     if (busy) return;
     if (
       action === 'accept' &&
       !(await askConfirm({
-        title: i18n.t('Accept this transfer?'),
-        message: i18n.t('The ownership changes at once. To undo it, record another transfer.'),
-        action: i18n.t('Accept transfer'),
+        title: i18n.t(contribution ? 'Accept this contribution?' : 'Accept this transfer?'),
+        message: i18n.t(
+          contribution
+            ? 'Your reserve gets smaller once every affected owner accepts. To undo it later, record a transfer.'
+            : 'The ownership changes at once. To undo it, record another transfer.'
+        ),
+        action: i18n.t(contribution ? 'Accept contribution' : 'Accept transfer'),
       }))
     )
       return;
@@ -175,7 +192,11 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
     try {
       await api('/api/asset-transfers', 'POST', { action, id });
       setMessage(
-        i18n.t({ accept: 'Transfer accepted', refuse: 'Transfer refused', withdraw: 'Transfer withdrawn' }[action])
+        i18n.t(
+          (contribution
+            ? { accept: 'Contribution accepted', refuse: 'Contribution refused', withdraw: 'Contribution withdrawn' }
+            : { accept: 'Transfer accepted', refuse: 'Transfer refused', withdraw: 'Transfer withdrawn' })[action]
+        )
       );
       reload();
     } catch (e) {
@@ -222,7 +243,22 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
           ))}
         </section>
       )}
-      {report && !report.events.length && !report.proposals.length && (
+      {!!report?.contributions.length && (
+        <section aria-label={i18n.t('Contributions waiting for the owners')}>
+          <h4>{i18n.t('Contributions waiting for the owners')}</h4>
+          {report.contributions.map((c) => (
+            <ContributionRow
+              key={c.id}
+              contribution={c}
+              me={me}
+              names={names}
+              busy={busy}
+              answer={(id, action) => answer(id, action, true)}
+            />
+          ))}
+        </section>
+      )}
+      {report && !report.events.length && !report.proposals.length && !report.contributions.length && (
         <p className="finance-empty">{i18n.t('No transfers recorded.')}</p>
       )}
       {!!report?.events.length && (
@@ -251,19 +287,7 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
   );
 }
 
-export function ProposalRow({
-  proposal: p,
-  me,
-  names = noNames,
-  busy,
-  answer,
-}: {
-  proposal: Proposal;
-  me: string;
-  names?: Names;
-  busy: boolean;
-  answer: (id: string, action: Answer) => void;
-}) {
+export function ProposalRow({ proposal: p, me, names = noNames, busy, answer }: RowProps & { proposal: Proposal }) {
   const asset = p.kind === 'printer' ? `${i18n.t('Printer')} ${p.label}` : names.spool(p.asset);
   return (
     <div className="finance-review-row">
@@ -279,24 +303,64 @@ export function ProposalRow({
           · <DateTime value={p.effective} />
         </p>
       </div>
-      {p.seller === me ? (
-        <div className="finance-review-actions">
-          <Button size="small" disabled={busy} onClick={() => answer(p.id, 'refuse')}>
-            {i18n.t('Refuse')}
-          </Button>
-          <Button size="small" variant="primary" disabled={busy} onClick={() => answer(p.id, 'accept')}>
-            {i18n.t('Accept')}
-          </Button>
-        </div>
-      ) : p.buyer === me ? (
-        <Button size="small" disabled={busy} onClick={() => answer(p.id, 'withdraw')}>
-          {i18n.t('Withdraw')}
-        </Button>
-      ) : (
-        <Badge tone="warn">{i18n.t('Pending')}</Badge>
-      )}
+      <Answers id={p.id} asked={p.seller === me} mine={p.buyer === me} busy={busy} answer={answer} />
     </div>
   );
+}
+
+type RowProps = { me: string; names?: Names; busy: boolean; answer: (id: string, action: Answer) => void };
+
+export function ContributionRow({
+  contribution: c,
+  me,
+  names = noNames,
+  busy,
+  answer,
+}: RowProps & { contribution: Contribution }) {
+  const cents = c.balances.reduce((sum, b) => sum + b.cents, 0);
+  return (
+    <div className="finance-review-row">
+      <div>
+        <strong>{names.spool(c.asset)}</strong> · {i18n.t('Contribution')} · {money(cents)}
+        <p>
+          <Person name={c.actorName} id={c.actor} /> · <DateTime value={c.created} />
+        </p>
+        {c.balances.map((b) => (
+          <p key={b.id}>
+            {b.name}: {formatNumber(b.before / 1000)} g → {formatNumber(b.after / 1000)} g
+          </p>
+        ))}
+      </div>
+      <Answers id={c.id} asked={c.missing.includes(me)} mine={c.actor === me} busy={busy} answer={answer} />
+    </div>
+  );
+}
+
+function Answers({
+  id,
+  asked,
+  mine,
+  busy,
+  answer,
+}: Pick<RowProps, 'busy' | 'answer'> & { id: string; asked: boolean; mine: boolean }) {
+  if (asked)
+    return (
+      <div className="finance-review-actions">
+        <Button size="small" disabled={busy} onClick={() => answer(id, 'refuse')}>
+          {i18n.t('Refuse')}
+        </Button>
+        <Button size="small" variant="primary" disabled={busy} onClick={() => answer(id, 'accept')}>
+          {i18n.t('Accept')}
+        </Button>
+      </div>
+    );
+  if (mine)
+    return (
+      <Button size="small" disabled={busy} onClick={() => answer(id, 'withdraw')}>
+        {i18n.t('Withdraw')}
+      </Button>
+    );
+  return <Badge tone="warn">{i18n.t('Pending')}</Badge>;
 }
 
 export function TransferDetails({

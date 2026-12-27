@@ -47,6 +47,7 @@ type ContributionProps = { spool: InventorySpool; report: Figures; users: User[]
 function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
   const id = spool.id;
   const [adding, setAdding] = useState(false);
+  const [sent, setSent] = useState(false);
   const [sort, setSort] = useState<Sort<CostColumn>>({ by: 'name', desc: false });
   const summary = report.contributions?.find((r) => r.spool === id);
   const members = new Map<string, { name: string; paid: number; mg: number; material: number; expenses: number }>();
@@ -70,11 +71,19 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
       <div className="filament-costs-heading">
         <strong>{i18n.t('Contributions and spending by partner')}</strong>
         {!adding && (
-          <Button size="small" disabled={!users.length} onClick={() => setAdding(true)}>
+          <Button
+            size="small"
+            disabled={!users.length}
+            onClick={() => {
+              setSent(false);
+              setAdding(true);
+            }}
+          >
             {i18n.t('Add contributions')}
           </Button>
         )}
       </div>
+      {sent && <p role="status">{i18n.t('Sent to the owners. Follow it under Statement → Ownership transfers.')}</p>}
       {adding && (
         <SpoolDialog
           users={users}
@@ -82,8 +91,9 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
           existing={summary}
           current={report.reserves.filter((r) => r.spool === id)}
           close={() => setAdding(false)}
-          registered={() => {
+          registered={(_id, waiting) => {
             setAdding(false);
+            setSent(!!waiting);
             reload();
           }}
         />

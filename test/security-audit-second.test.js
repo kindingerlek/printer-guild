@@ -251,3 +251,56 @@ test('a sign-in name stays on its line of the log', async (t) => {
   await seen(/Failed sign-in/);
   assert.match(log, /Failed sign-in for "x\?\*\*\* forged\?line"/);
 });
+
+test('a contribution of one’s own that takes others’ filament needs the yes of each', async (t) => {
+  const hub = await hubWith(t);
+  const tess = await hub.add('tess', operator('costs:assets')), ana = await hub.add('ana', { role: 'member', partner: true });
+  const bia = await hub.add('bia', { role: 'member', partner: true }), leo = await hub.add('leo', { role: 'member', partner: true });
+  await hub.as('/api/spool-accounts', { action: 'register', spool: 7, grams: 1000, owners: [{ id: ana.id, paid: 5000 }, { id: bia.id, paid: 5000 }] });
+  const reserves = async () => Object.fromEntries((await hub.as('/api/spool-accounts')).data.reserves.map((r) => [r.owner, r.remaining]));
+  const revision = async () => (await hub.as('/api/spool-accounts')).data.contributions.find((c) => c.spool === 7).revision;
+  const contribute = async (user, owners, more) => {
+    const body = { action: 'contribute', spool: 7, revision: await revision(), owners, ...more };
+    const { data } = await user('/api/spool-accounts', { ...body, preview: true });
+    return { waits: data.waits, ...(await user('/api/spool-accounts', { ...body, expected: data.preview, agreed: true })) };
+  };
+  const answer = (user, action, id) => user.call('/api/asset-transfers', { action, id });
+  const waiting = async (user) => (await user.call('/api/asset-transfers')).data.contributions;
+  const news = async (user) => (await user.call('/api/notifications')).data.items.filter((n) => n.type === 'asset.proposed').length;
+  const before = { [ana.id]: 500000, [bia.id]: 500000 };
+
+  // An invented number of shares, which would have taken nearly everything.
+  const greedy = [{ id: tess.id, weight: '999' }], shares = { mode: 'shares', existingShares: 1 };
+  const first = await contribute(tess.call, greedy, shares);
+  assert.deepEqual([first.status, first.waits, await reserves()], [200, true, before]);
+  assert.equal((await contribute(tess.call, greedy, shares)).status, 409); // one at a time
+  assert.deepEqual([await news(ana), await news(bia), await news(leo), (await waiting(leo)).length], [1, 1, 0, 0]);
+  assert.deepEqual((await waiting(ana))[0].balances.map((b) => b.id).sort(), [ana.id, tess.id].sort()); // not Bia's
+  for (const user of [tess, leo]) assert.equal((await answer(user, 'accept', first.data.proposed)).status, 404);
+  assert.equal((await answer(ana, 'accept', first.data.proposed)).status, 200);
+  assert.equal((await answer(ana, 'accept', first.data.proposed)).status, 409);
+  assert.deepEqual([await reserves(), await news(ana), await news(bia)], [before, 0, 1]); // one yes isn't enough
+  assert.equal((await answer(bia, 'refuse', first.data.proposed)).status, 200);
+  assert.deepEqual([await reserves(), await waiting(ana), await news(bia), await news(tess)], [before, [], 0, 1]);
+
+  const fair = await contribute(tess.call, [{ id: tess.id, paid: 10000 }]);
+  await answer(bia, 'accept', fair.data.proposed);
+  assert.equal((await answer(ana, 'accept', fair.data.proposed)).status, 200);
+  assert.deepEqual(await reserves(), { [ana.id]: 250000, [bia.id]: 250000, [tess.id]: 500000 });
+  assert.equal((await answer(bia, 'accept', fair.data.proposed)).status, 409);
+
+  // Someone else's word for it is recorded at once, and makes what waited out of date.
+  const late = await contribute(tess.call, [{ id: tess.id, paid: 10000 }]);
+  assert.equal((await contribute(hub.as, [{ id: leo.id, paid: 20000 }])).waits, false);
+  const now = await reserves();
+  assert.equal(now[leo.id], 500000);
+  assert.match((await answer(ana, 'accept', late.data.proposed)).data.error, /changed since/);
+  assert.equal((await answer(tess, 'withdraw', late.data.proposed)).status, 200);
+  assert.deepEqual([await reserves(), await news(ana), await waiting(tess)], [now, 0, []]);
+
+  // It goes with the permission of whoever recorded it.
+  const last = await contribute(tess.call, [{ id: tess.id, paid: 10000 }]);
+  await hub.as(`/api/users/${tess.id}`, { role: 'member', permissions: null }, 'PATCH');
+  assert.equal((await answer(ana, 'accept', last.data.proposed)).status, 409);
+  assert.deepEqual(await reserves(), now);
+});

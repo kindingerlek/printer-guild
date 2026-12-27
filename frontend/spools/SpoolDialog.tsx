@@ -78,7 +78,7 @@ export function SpoolDialog({
   users: User[];
   buyers?: User[];
   close: () => void;
-  registered: (id?: number) => void;
+  registered: (id?: number, waiting?: boolean) => void;
   preset?: Filament;
   link?: InventorySpool;
   existing?: NonNullable<Report['contributions']>[number];
@@ -117,6 +117,7 @@ export function SpoolDialog({
   const [existingValue, setExistingValue] = useState('');
   type Allocation = { id: string; remaining: number; paid: number; basis: number }[];
   const [preview, setPreview] = useState<Allocation>();
+  const [waits, setWaits] = useState(false); // for the owners it takes filament from
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [byShares, setByShares] = useState(existing?.shares != null);
   const [quotas, setQuotas] = useState<Record<string, string>>({});
@@ -234,28 +235,34 @@ export function SpoolDialog({
         setCreated(spool);
       }
       if (spool && owners.length) {
-        const result = await api<{ preview?: Allocation }>('/api/spool-accounts', 'POST', {
-          action: existing ? 'contribute' : 'register',
-          ...(existing
-            ? {
-                revision: existing.revision,
-                preview: !preview,
-                expected: preview,
-                existingShares: Number(existingShares),
-                existingCents: Math.round(Number(existingValue) * 100),
-              }
-            : {}),
-          spool,
-          grams,
-          ...(byShares
-            ? { mode: 'shares', totalCents: total, owners }
-            : { mode: 'nominal', owners: costs.map(({ id, cents }) => ({ id, paid: cents })) }),
-        });
+        const result = await api<{ preview?: Allocation; waits?: boolean; proposed?: string }>(
+          '/api/spool-accounts',
+          'POST',
+          {
+            action: existing ? 'contribute' : 'register',
+            ...(existing
+              ? {
+                  revision: existing.revision,
+                  preview: !preview,
+                  expected: preview,
+                  existingShares: Number(existingShares),
+                  existingCents: Math.round(Number(existingValue) * 100),
+                }
+              : {}),
+            spool,
+            grams,
+            ...(byShares
+              ? { mode: 'shares', totalCents: total, owners }
+              : { mode: 'nominal', owners: costs.map(({ id, cents }) => ({ id, paid: cents })) }),
+          }
+        );
         if (result.preview) {
           setPreview(result.preview);
+          setWaits(!!result.waits);
           setBusy(false);
           return;
         }
+        if (result.proposed) return registered(undefined, true);
       }
       registered(link ? undefined : spool);
     } catch (e) {
@@ -568,7 +575,15 @@ export function SpoolDialog({
       setError={setError}
       onChange={() => setPreview(undefined)}
       finish={save}
-      submitLabel={t(existing && !preview ? 'Preview allocation' : link || created ? 'Save' : 'Register spool')}
+      submitLabel={t(
+        existing && !preview
+          ? 'Preview allocation'
+          : preview && waits
+            ? 'Send to the owners'
+            : link || created
+              ? 'Save'
+              : 'Register spool'
+      )}
       cancel={async () => {
         // In a dialog, that was already asked.
         if (link && dirty && !(await askDiscard())) return;
@@ -580,6 +595,7 @@ export function SpoolDialog({
       {preview && (
         <div className="contribution-preview" role="status">
           <strong>{t('Balances after contribution')}</strong>
+          {waits && <p>{t('Nothing changes until everyone whose reserve gets smaller accepts it.')}</p>}
           {preview.map((r) => (
             <div key={r.id} className="finance-debt-row">
               <span>

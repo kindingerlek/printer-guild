@@ -1480,6 +1480,7 @@ async function authRoutes(req, res, url, parts, ctx) {
         broadcast('status', {});
       }
       for (const id of expenses.transfers.forget(target.id)) notifications.resolve(`proposal:${id}`);
+      for (const id of expenses.spools.proposals.forget(target.id)) notifications.resolve(`contribution:${id}`);
       return (json(res, 200, { ok: true }), true);
     }
   }
@@ -2755,7 +2756,7 @@ async function handle(req, res) {
   }
 
   if (parts[1] === 'asset-transfers' && parts.length === 2) {
-    if (req.method === 'GET') return json(res, 200, expenses.transfers.report(costViewer, memberName));
+    if (req.method === 'GET') return json(res, 200, { ...expenses.transfers.report(costViewer, memberName), contributions: expenses.spools.proposals.list(costViewer, memberName) });
     if (req.method === 'POST') {
       try {
         const body = await readBody(req);
@@ -2765,6 +2766,11 @@ async function handle(req, res) {
         const answering = ['accept', 'refuse', 'withdraw'].includes(body.action);
         const needed = answering ? [] : body.action === 'pay' ? ['costs:payments'] : transferring(body.mode);
         if (!needed.every((claim) => can(user, claim))) return json(res, 403, { error: 'Permission denied' });
+        if (answering && expenses.spools.proposals.get(body.id)) {
+          expenses.spools.proposals.answer(body.action, body.id, user.id, isPartner, (id) => can(auth.getUser(id), 'costs:assets'));
+          tell(() => notifier.contributionProposed(body.id));
+          return json(res, 200, { ok: true });
+        }
         expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name, (id, { mode }) =>
           transferring(mode).every((claim) => can(auth.getUser(id), claim)));
         if (answering) notifications.resolve(`proposal:${body.id}`);
@@ -2863,12 +2869,13 @@ async function handle(req, res) {
       try {
         const body = await readBody(req);
         const result = expenses.spools.save(body, ctx.user.id, isPartner);
+        if (result?.proposed) tell(() => notifier.contributionProposed(result.proposed));
         if (body.action === 'close')
           attemptLinked(jobs.jobs.find((j) => j.id === body.job), ctx.user, () => ({ left: attempts.assigned(body.job, ctx.user.id) }));
         broadcast('jobs', jobs.list()); // an assigned print enters that person's own history
         return json(res, 200, result ?? { ok: true });
       } catch (err) {
-        return json(res, 400, { error: err.message });
+        return json(res, err.status || 400, { error: err.message });
       }
     }
   }
