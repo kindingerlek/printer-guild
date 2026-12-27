@@ -793,6 +793,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .asset-history-row { display: grid; gap: 2px; }
 .asset-history-row p { margin: 0; color: var(--muted); font-size: 12px; }
 .finance-review-row > div { min-width: 0; overflow-wrap: anywhere; }
+.finance-review-actions { display: flex; gap: var(--space-inline); }
 .finance-review-row strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Two lines: when and how much, then whether it was paid. */
 @media (max-width: 600px) {

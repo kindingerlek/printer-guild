@@ -21,6 +21,7 @@ const fields = ['asset', 'seller', 'buyer', 'quantity', 'effective', 'mode', 'pr
 type Errors = Partial<Record<(typeof fields)[number], string>>;
 
 export function OwnershipTransferDialog({
+  me,
   assets,
   users,
   today,
@@ -28,6 +29,7 @@ export function OwnershipTransferDialog({
   close,
   save,
 }: {
+  me: string;
   assets: Asset[];
   users: User[];
   today: string;
@@ -50,6 +52,7 @@ export function OwnershipTransferDialog({
   const chosen = assets.find((a) => keyOf(a) === selection);
   const source = chosen?.owners.find((o) => o.id === seller);
   const spool = chosen?.kind === 'spool';
+  const waits = buyer === me;
   const free = mode === 'gift' || mode === 'transfer';
   const total = chosen?.owners.reduce((sum, o) => sum + Number(o.weight), 0) || 0;
   const moved = (Number(quantity) * Number(source?.weight)) / total;
@@ -254,7 +257,11 @@ export function OwnershipTransferDialog({
                   </>
                 )}
                 <p className="finance-caption">
-                  {i18n.t('Ownership changes when saved. Prior entries stay unchanged.')}
+                  {i18n.t(
+                    waits
+                      ? 'As this is a transfer to yourself, nothing changes until the current owner accepts it.'
+                      : 'Ownership changes when saved. Prior entries stay unchanged.'
+                  )}
                 </p>
               </>
             )}
@@ -266,7 +273,7 @@ export function OwnershipTransferDialog({
             <Modal.Actions>
               <Modal.Cancel />
               <Button variant="primary" type="submit" disabled={busy}>
-                {i18n.t('Confirm ownership transfer')}
+                {i18n.t(waits ? 'Send to the current owner' : 'Confirm ownership transfer')}
               </Button>
             </Modal.Actions>
           </form>

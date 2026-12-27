@@ -608,7 +608,15 @@ After the filament is reconciled, people with **Manage ownership** see **Cost cl
 
 **Your own print** is closed by someone else, who sees whether you changed its outcome or weight. Someone else also has to assign it to another person, or delete its record. If nobody else has the permission, you can do it.
 
+If you say that a finished print of your own request wasn't completed, the request goes back to review with the same file, and can be printed again once someone else approves it.
+
 Each print closes once. To correct the amount for energy and other material, reverse it in the statement.
+
+### Transferring ownership
+
+Under **Statement → Ownership transfers**, people with **Manage ownership** record who a printer share or part of a spool passes to. A transfer to yourself only takes effect when the current owner accepts it, on the same page. You can't raise your own share of a printer at someone else's expense in the ownership table either.
+
+The same goes for adding your own contribution to a spool that others already own a part of: it waits under **Ownership transfers** until everyone whose reserve gets smaller accepts it. If the spool is used or changes hands before that, record the contribution again.
 
 ### Stopping your own print
 

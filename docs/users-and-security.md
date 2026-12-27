@@ -29,10 +29,12 @@ user. Only the sign-in page and `/api/health` are open.
   for a session that ends when the browser closes, or after 12 hours.
 - Changing or resetting a password signs that user out everywhere else. That, and
   *Sign out other devices*, also ends their keys for desktop slicers: create new ones.
-- A user with open debts can't be deleted or stop being a partner until they're settled.
+- A user with open debts, or with prints whose cost wasn't closed, can't be deleted or
+  stop being a partner until that's settled. Deleting a user cancels their open requests.
   Deleting a user ends their sessions and live view at once.
 - Eight wrong passwords lock that address out for 15 minutes. The username isn't
-  locked, so nobody can keep someone else from signing in.
+  locked, so nobody can keep someone else from signing in. Signing in to one account doesn't
+  clear the mistakes made with another, and an IPv6 network (/64) counts as one address.
 - **Forgot the admin password:** set the environment variable
   `HUB_RESET_PASSWORD=<username>` on the hub container and restart it. The log shows a new random password. Sign in, change
   it, then remove the variable.

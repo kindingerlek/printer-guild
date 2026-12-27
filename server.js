@@ -49,7 +49,7 @@ const { Push } = require('./lib/push');
 const { describeNotification } = require('./lib/notification-text');
 const { byType, defaultsFor } = require('./lib/notification-catalog');
 const { Notifier, lowDisk } = require('./lib/notifier');
-const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
+const { can, canAny, allPrinters, canPrinter, covers, same, CONTROL_ACTIONS } = require('./lib/permissions');
 const { HomeAssistant } = require('./lib/homeassistant-settings');
 const { HomeActions } = require('./lib/home-actions');
 const { MjpegRelay, cameraTokenFromEnv, tokenMatches, redactToken, needsTranscode } = require('./lib/camera');
@@ -163,6 +163,7 @@ const attempts = new Attempts(expenses.db, {
   name: (id) => auth.getUser(id)?.username,
   reviewed: (id) => othersCan(id, 'history:manage'),
 });
+expenses.spools.assertNotOwn = (job, actor) => attempts.assertNotOwn(job, actor);
 const closings = new Closings(expenses, {
   attempts, costs: requestCosts, debits: spoolDebits, name: (id) => auth.getUser(id)?.username, ownCharge,
 });
@@ -565,6 +566,18 @@ const noted = (item, actor) => {
   return item;
 };
 // Someone said who a print was for: its request may leave the queue.
+// Someone may say that a finished print of their own request wasn't one, but then
+// the request can only be printed again after someone else reviews it again.
+function reviewAgain(jobId, user, change) {
+  const before = attempts.ofJob(jobId);
+  const result = change();
+  if (before?.requestId && before.certainty === 'confirmed' && ['printing', 'completed'].includes(before.outcome)) {
+    const message = translator(user.locale)('Same file. Its author changed the record of the print, so it has to be approved again.');
+    const item = printRequests.askAgain(before.requestId, before.version, user.id, message);
+    if (item) noted(item, user.id);
+  }
+  return result;
+}
 function attemptLinked(job, user, link) {
   const { left, previous } = link();
   if (left) tell(() => notifier.queueChanged(user.id));
@@ -1328,7 +1341,9 @@ async function authRoutes(req, res, url, parts, ctx) {
         true
       );
     } catch (err) {
-      console.warn(`Failed sign-in for "${String(body.username || '').slice(0, 40)}" from ${ip}`);
+      // On one line: a name with line breaks could pass for other messages.
+      const name = String(body.username || '').slice(0, 40).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?');
+      console.warn(`Failed sign-in for "${name}" from ${ip}`);
       return (json(res, err.status || 400, { error: err.message }), true);
     }
   }
@@ -1417,7 +1432,8 @@ async function authRoutes(req, res, url, parts, ctx) {
     }
     const target = parts[2] && auth.getUser(parts[2]);
     if (target && ['PATCH', 'DELETE'].includes(req.method)) {
-      const patch = req.method === 'PATCH' ? await readBody(req) : null;
+      const body = await readBody(req); // before any check, so that nothing changes in between
+      const patch = req.method === 'PATCH' ? body : null;
       if (patch && !grants && (patch.role !== undefined || patch.permissions !== undefined)) return deny();
       const account = ['username', 'name', 'locale', 'password', 'partner', 'quotaMb'];
       if (!manages && (!patch || account.some((key) => patch[key] !== undefined))) return deny();
@@ -1432,6 +1448,11 @@ async function authRoutes(req, res, url, parts, ctx) {
       // Afterwards nobody could record the payment that settles them.
       if ((!patch || ((patch.partner === false || patch.role === 'viewer') && isPartner(target.id))) && hasDebts(target.id))
         return (json(res, 409, { error: 'Settle what this person owes and is owed first' }), true);
+      // Only partners can be charged, so it has to be done while they are one.
+      if ((!patch || patch.partner === false || patch.role === 'viewer') && isPartner(target.id) && attempts.hasOpenCosts(target.id))
+        return (json(res, 409, { error: 'Close the cost of this person’s prints in the job log first' }), true);
+      if (!patch && printRequests.openOf(target.id).some(({ id }) => dispatch.activeForRequest(id)))
+        return (json(res, 409, { error: 'A request of this person is being sent to a printer. Try again in a moment.' }), true);
       if (patch) {
         const before = auth.publicUser(target);
         const updated = await auth.updateUser(target.id, patch, ctx);
@@ -1440,7 +1461,7 @@ async function authRoutes(req, res, url, parts, ctx) {
         return (json(res, 200, updated), true);
       }
       // Their library is handed on or deleted, as chosen: never silently.
-      const { library: choice, to } = await readBody(req);
+      const { library: choice, to } = body;
       const heir = choice === 'transfer' ? auth.getUser(to) : null;
       if (library.owned(target.id).length) {
         if (choice !== 'delete' && choice !== 'transfer')
@@ -1453,6 +1474,13 @@ async function authRoutes(req, res, url, parts, ctx) {
       library.leave(target.id, heir?.id);
       if (!heir) libraryRecords.forget(target.id);
       notifications.forget(target.id);
+      if (printRequests.cancelAll(target.id, ctx.user.id).length) {
+        tell(() => notifier.queueChanged(ctx.user.id));
+        queueNews();
+        broadcast('status', {});
+      }
+      for (const id of expenses.transfers.forget(target.id)) notifications.resolve(`proposal:${id}`);
+      for (const id of expenses.spools.proposals.forget(target.id)) notifications.resolve(`contribution:${id}`);
       return (json(res, 200, { ok: true }), true);
     }
   }
@@ -1522,7 +1550,14 @@ function saveUpload(req, file, limit) {
       reject(err);
     });
     out.on('error', reject);
-    out.on('finish', resolve);
+    out.on('finish', () => {
+      try {
+        req.stillAllowed?.();
+        resolve();
+      } catch (err) {
+        reject(err);
+      }
+    });
     req.pipe(out);
   });
 }
@@ -1557,7 +1592,14 @@ function readUpTo(req, limit, message) {
       chunks = [];
       reject(tooLarge(message));
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => {
+      try {
+        req.stillAllowed?.();
+        resolve(Buffer.concat(chunks));
+      } catch (err) {
+        reject(err);
+      }
+    });
     req.on('error', reject);
   });
 }
@@ -1574,6 +1616,7 @@ async function withRequestFile(req, user, save) {
     if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
       if (Number(req.headers['content-length']) > MAX_REQUEST_BYTES + 1024 * 1024) throw requestTooLarge();
       const form = await readUploadForm(req, async (fileName, stream) => ({ fileName, file: await take(stream) }));
+      req.stillAllowed?.();
       const { version, photos, ...fields } = form.fields;
       return save({
         ...fields,
@@ -2082,9 +2125,6 @@ const seesSpool = (user, id) =>
   can(user, 'costs:view') &&
   (can(user, 'inventory:manage') ||
     expenses.spools.spoolIds(seesAllCosts(user) || can(user, 'costs:expenses') ? null : user.id).has(Number(id)));
-// Who removes other people's comments. Not by role: it follows the closest
-// profile, so it can change without anyone choosing it.
-const moderates = (user) => can(user, 'permissions:manage');
 // Private comments are for their author and the file's owner, admins included.
 const seesComment = (user, comment, item) => {
   if (comment.kind === 'filament') return can(user, 'costs:view');
@@ -2096,7 +2136,7 @@ const commentFor = (user) => ({ kind, target, author, ...comment }) => ({
   authorId: author,
   author: userName(author),
   editable: comments.mayEdit({ author, ...comment }, user.id),
-  removable: moderates(user) || comments.mayEdit({ author, ...comment }, user.id),
+  removable: can(user, 'comments:remove') || comments.mayEdit({ author, ...comment }, user.id),
 });
 const commentList = (user, kind, target, item) =>
   comments.list(kind, target).filter((c) => seesComment(user, c, item)).map(commentFor(user));
@@ -2132,7 +2172,7 @@ async function commentRoutes(req, res, parts, user) {
     const item = comment?.kind === 'file' ? library.items.find((i) => i.id === comment.target) : null;
     if (!comment || !seesComment(user, comment, item)) return json(res, 404, { error: 'Not found' });
     if (method === 'DELETE') {
-      comments.remove(comment.id, user.id, { any: moderates(user) });
+      comments.remove(comment.id, user.id, { any: can(user, 'comments:remove') });
       return json(res, 200, { ok: true });
     }
     const body = await readBody(req);
@@ -2508,6 +2548,15 @@ async function handle(req, res) {
   const ctx = auth.resolve(cookies(req)[cookieName(req)]);
   if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req))
     return json(res, 403, { error: 'Cross-site request refused' });
+  // A body can take minutes to arrive, on purpose too. Whatever was allowed when it
+  // started has to be so still once it's here: everything that reads one asks this.
+  if (ctx)
+    req.stillAllowed = () => {
+      const now = auth.resolve(cookies(req)[cookieName(req)]);
+      if (!now) throw Object.assign(new Error('Sign in required'), { status: 401 });
+      if (now.user.role !== ctx.user.role || !same(now.user.permissions, ctx.user.permissions))
+        throw Object.assign(new Error('Your permissions changed. Refresh the page and try again.'), { status: 403 });
+    };
   try {
     if (await authRoutes(req, res, url, parts, ctx)) return;
   } catch (err) {
@@ -2707,20 +2756,29 @@ async function handle(req, res) {
   }
 
   if (parts[1] === 'asset-transfers' && parts.length === 2) {
-    if (req.method === 'GET') return json(res, 200, expenses.transfers.report(costViewer, memberName));
+    if (req.method === 'GET') return json(res, 200, { ...expenses.transfers.report(costViewer, memberName), contributions: expenses.spools.proposals.list(costViewer, memberName) });
     if (req.method === 'POST') {
       try {
         const body = await readBody(req);
         // A paid sale moves the asset and records its payment.
-        const needed =
-          body.action === 'pay'
-            ? ['costs:payments']
-            : ['costs:assets', ...(body.mode === 'paid' ? ['costs:payments'] : [])];
+        const transferring = (mode) => ['costs:assets', ...(mode === 'paid' ? ['costs:payments'] : [])];
+        // Answering a proposal is up to those it's between, whatever else they may do.
+        const answering = ['accept', 'refuse', 'withdraw'].includes(body.action);
+        const needed = answering ? [] : body.action === 'pay' ? ['costs:payments'] : transferring(body.mode);
         if (!needed.every((claim) => can(user, claim))) return json(res, 403, { error: 'Permission denied' });
-        expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name);
+        if (answering && expenses.spools.proposals.get(body.id)) {
+          expenses.spools.proposals.answer(body.action, body.id, user.id, isPartner, (id) => can(auth.getUser(id), 'costs:assets'));
+          tell(() => notifier.contributionProposed(body.id));
+          return json(res, 200, { ok: true });
+        }
+        expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name, (id, { mode }) =>
+          transferring(mode).every((claim) => can(auth.getUser(id), claim)));
+        if (answering) notifications.resolve(`proposal:${body.id}`);
         tell(() => {
-          if (body.action === 'transfer') notifier.ownershipMoved(body.id, user.id);
-          else notifier.entryRecorded(expenses.transfers.payment(body.id, body.number), user.id);
+          if (body.action === 'transfer') notifier.transferProposed(body.id);
+          if (body.action === 'refuse') notifier.transferProposed(body.id, { refused: true });
+          if (['transfer', 'accept'].includes(body.action)) notifier.ownershipMoved(body.id, user.id);
+          else if (body.action === 'pay') notifier.entryRecorded(expenses.transfers.payment(body.id, body.number), user.id);
           notifier.checkInstallments();
         });
         return json(res, 200, { ok: true });
@@ -2754,7 +2812,7 @@ async function handle(req, res) {
         if (!expensePrinters(user).some((p) => p.id === body.printer)) return json(res, 404, { error: 'Unknown printer' });
         const exists = isPartner;
         if (body.action === 'ownership') {
-          expenses.assets.setOwners(body, ctx.user.id, exists);
+          expenses.assets.editOwners(body, ctx.user.id, exists);
           return json(res, 200, { ok: true });
         }
         if (body.action === 'cost') {
@@ -2811,12 +2869,13 @@ async function handle(req, res) {
       try {
         const body = await readBody(req);
         const result = expenses.spools.save(body, ctx.user.id, isPartner);
+        if (result?.proposed) tell(() => notifier.contributionProposed(result.proposed));
         if (body.action === 'close')
           attemptLinked(jobs.jobs.find((j) => j.id === body.job), ctx.user, () => ({ left: attempts.assigned(body.job, ctx.user.id) }));
         broadcast('jobs', jobs.list()); // an assigned print enters that person's own history
         return json(res, 200, result ?? { ok: true });
       } catch (err) {
-        return json(res, 400, { error: err.message });
+        return json(res, err.status || 400, { error: err.message });
       }
     }
   }
@@ -3089,7 +3148,7 @@ async function handle(req, res) {
         if (parts[4] === 'reconcile') attempts.reconcile(job, body, user.id);
         else {
           if (body.to === 'request' && !can(user, 'requests:view', 'all')) return json(res, 403, { error: 'Permission denied' });
-          attemptLinked(job, user, () => attempts.link(job, body, user.id, (id) => !!auth.getUser(id)));
+          reviewAgain(job.id, user, () => attemptLinked(job, user, () => attempts.link(job, body, user.id, (id) => !!auth.getUser(id))));
         }
         broadcast('jobs', jobs.list()); // it may enter or leave someone's own history
         return answer();
@@ -3112,7 +3171,7 @@ async function handle(req, res) {
         if (body.outcome != null && spoolDebits.list(parts[2]).length)
           throw new Error('Cannot change the outcome after preparing a spool debit');
         if (body.outcome != null && closings.get(parts[2])) throw new Error('This print is already closed');
-        return json(res, 200, attempts.by(user.id, () => jobs.edit(parts[2], body)));
+        return json(res, 200, reviewAgain(parts[2], user, () => attempts.by(user.id, () => jobs.edit(parts[2], body))));
       }
       if (parts[2] && req.method === 'DELETE') {
         if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
@@ -3120,7 +3179,7 @@ async function handle(req, res) {
         attempts.assertNotOwn(parts[2], user.id);
         const gone = jobs.jobs.find((j) => j.id === parts[2]);
         if (gone) maintenance.keepHours(gone, user.id);
-        attempts.by(user.id, () => jobs.remove(parts[2]));
+        reviewAgain(parts[2], user, () => attempts.by(user.id, () => jobs.remove(parts[2])));
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'Not found' });

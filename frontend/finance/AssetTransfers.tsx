@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Person } from '../components/Avatar';
+import { askConfirm } from '../components/askConfirm';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { DateTime } from '../components/DateTime';
@@ -33,13 +34,44 @@ export type Movement = Omit<Asset, 'owners'> & {
   snapshot: Party[];
   installments: { number: number; due: string; cents: number; paidAt: number | null; entry: string | null }[];
 };
+// Recorded by the new owner, and waiting for the current one.
+type Proposal = {
+  id: string;
+  created: number;
+  label: string;
+  kind: 'printer' | 'spool';
+  asset: string;
+  quantity: number;
+  effective: string;
+  mode: Mode;
+  cents: number;
+  count: number;
+  seller: string;
+  sellerName: string;
+  buyer: string;
+  buyerName: string;
+};
+// Recorded by someone for themself, and waiting for everyone whose reserve gets smaller.
+type Contribution = {
+  id: string;
+  created: number;
+  asset: string;
+  actor: string;
+  actorName: string;
+  missing: string[];
+  balances: { id: string; name: string; before: number; after: number; cents: number }[];
+};
+type Answer = 'accept' | 'refuse' | 'withdraw';
 type Report = {
   today: string;
+  proposals: Proposal[];
+  contributions: Contribution[];
   events: Movement[];
   history: { printer: string; revision: number; actor?: string; actorName: string; created: number; owners: Party[] }[];
 };
 type Printer = { id: string; name: string; owners: Party[]; revision: number };
 type Props = {
+  me: string;
   admin: boolean;
   canPay: boolean;
   users: User[];
@@ -67,7 +99,7 @@ export function shares(owners: Party[]) {
     </span>
   ));
 }
-export function AssetTransfers({ admin, canPay, users, revision, reload, creating, close }: Props) {
+export function AssetTransfers({ me, admin, canPay, users, revision, reload, creating, close }: Props) {
   const [report, setReport] = useState<Report>();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [printerNames, setPrinterNames] = useState<Record<string, string>>({});
@@ -127,12 +159,50 @@ export function AssetTransfers({ admin, canPay, users, revision, reload, creatin
     };
   }, [admin, revision]);
   const names = useNames({
-    spools: [...(report?.events || []), ...assets].some((item) => item.kind === 'spool'),
+    spools:
+      !!report?.contributions.length ||
+      [...(report?.events || []), ...(report?.proposals || []), ...assets].some((item) => item.kind === 'spool'),
   });
   async function save(data: object) {
     await api('/api/asset-transfers', 'POST', data);
-    setMessage(i18n.t('Entry recorded'));
+    setMessage(
+      i18n.t(
+        'buyer' in data && data.buyer === me ? 'Sent to the current owner, who has to accept it' : 'Entry recorded'
+      )
+    );
     reload();
+  }
+  async function answer(id: string, action: Answer, contribution = false) {
+    if (busy) return;
+    if (
+      action === 'accept' &&
+      !(await askConfirm({
+        title: i18n.t(contribution ? 'Accept this contribution?' : 'Accept this transfer?'),
+        message: i18n.t(
+          contribution
+            ? 'Your reserve gets smaller once every affected owner accepts. To undo it later, record a transfer.'
+            : 'The ownership changes at once. To undo it, record another transfer.'
+        ),
+        action: i18n.t(contribution ? 'Accept contribution' : 'Accept transfer'),
+      }))
+    )
+      return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await api('/api/asset-transfers', 'POST', { action, id });
+      setMessage(
+        i18n.t(
+          (contribution
+            ? { accept: 'Contribution accepted', refuse: 'Contribution refused', withdraw: 'Contribution withdrawn' }
+            : { accept: 'Transfer accepted', refuse: 'Transfer refused', withdraw: 'Transfer withdrawn' })[action]
+        )
+      );
+      reload();
+    } catch (e) {
+      setBusy(false);
+      setMessage((e as Error).message);
+    }
   }
   async function pay(id: string, number: number) {
     if (busy) return;
@@ -156,6 +226,7 @@ export function AssetTransfers({ admin, canPay, users, revision, reload, creatin
       {message && <p role="status">{message}</p>}
       {report && creating && (
         <OwnershipTransferDialog
+          me={me}
           assets={assets.map((a) => (a.kind === 'spool' ? { ...a, label: names.spool(a.asset) } : a))}
           canPay={canPay}
           users={users}
@@ -164,7 +235,32 @@ export function AssetTransfers({ admin, canPay, users, revision, reload, creatin
           save={save}
         />
       )}
-      {report && !report.events.length && <p className="finance-empty">{i18n.t('No transfers recorded.')}</p>}
+      {!!report?.proposals.length && (
+        <section aria-label={i18n.t('Waiting for the current owner')}>
+          <h4>{i18n.t('Waiting for the current owner')}</h4>
+          {report.proposals.map((p) => (
+            <ProposalRow key={p.id} proposal={p} me={me} names={names} busy={busy} answer={answer} />
+          ))}
+        </section>
+      )}
+      {!!report?.contributions.length && (
+        <section aria-label={i18n.t('Contributions waiting for the owners')}>
+          <h4>{i18n.t('Contributions waiting for the owners')}</h4>
+          {report.contributions.map((c) => (
+            <ContributionRow
+              key={c.id}
+              contribution={c}
+              me={me}
+              names={names}
+              busy={busy}
+              answer={(id, action) => answer(id, action, true)}
+            />
+          ))}
+        </section>
+      )}
+      {report && !report.events.length && !report.proposals.length && !report.contributions.length && (
+        <p className="finance-empty">{i18n.t('No transfers recorded.')}</p>
+      )}
       {!!report?.events.length && (
         <div className="asset-movements">
           {report.events.map((e) => (
@@ -189,6 +285,82 @@ export function AssetTransfers({ admin, canPay, users, revision, reload, creatin
       )}
     </Panel>
   );
+}
+
+export function ProposalRow({ proposal: p, me, names = noNames, busy, answer }: RowProps & { proposal: Proposal }) {
+  const asset = p.kind === 'printer' ? `${i18n.t('Printer')} ${p.label}` : names.spool(p.asset);
+  return (
+    <div className="finance-review-row">
+      <div>
+        <strong>{asset}</strong> · {i18n.t(modeNames[p.mode])}
+        {p.cents > 0 && ` · ${money(p.cents)}`}
+        {p.count > 1 && ` · ${p.count}×`}
+        <p>
+          <Person name={p.sellerName} id={p.seller} /> → <Person name={p.buyerName} id={p.buyer} /> ·{' '}
+          {p.kind === 'printer'
+            ? percent(p.quantity / 100) + ' ' + i18n.t('of the previous owner’s stake')
+            : formatNumber(p.quantity / 1000) + ' g'}{' '}
+          · <DateTime value={p.effective} />
+        </p>
+      </div>
+      <Answers id={p.id} asked={p.seller === me} mine={p.buyer === me} busy={busy} answer={answer} />
+    </div>
+  );
+}
+
+type RowProps = { me: string; names?: Names; busy: boolean; answer: (id: string, action: Answer) => void };
+
+export function ContributionRow({
+  contribution: c,
+  me,
+  names = noNames,
+  busy,
+  answer,
+}: RowProps & { contribution: Contribution }) {
+  const cents = c.balances.reduce((sum, b) => sum + b.cents, 0);
+  return (
+    <div className="finance-review-row">
+      <div>
+        <strong>{names.spool(c.asset)}</strong> · {i18n.t('Contribution')} · {money(cents)}
+        <p>
+          <Person name={c.actorName} id={c.actor} /> · <DateTime value={c.created} />
+        </p>
+        {c.balances.map((b) => (
+          <p key={b.id}>
+            {b.name}: {formatNumber(b.before / 1000)} g → {formatNumber(b.after / 1000)} g
+          </p>
+        ))}
+      </div>
+      <Answers id={c.id} asked={c.missing.includes(me)} mine={c.actor === me} busy={busy} answer={answer} />
+    </div>
+  );
+}
+
+function Answers({
+  id,
+  asked,
+  mine,
+  busy,
+  answer,
+}: Pick<RowProps, 'busy' | 'answer'> & { id: string; asked: boolean; mine: boolean }) {
+  if (asked)
+    return (
+      <div className="finance-review-actions">
+        <Button size="small" disabled={busy} onClick={() => answer(id, 'refuse')}>
+          {i18n.t('Refuse')}
+        </Button>
+        <Button size="small" variant="primary" disabled={busy} onClick={() => answer(id, 'accept')}>
+          {i18n.t('Accept')}
+        </Button>
+      </div>
+    );
+  if (mine)
+    return (
+      <Button size="small" disabled={busy} onClick={() => answer(id, 'withdraw')}>
+        {i18n.t('Withdraw')}
+      </Button>
+    );
+  return <Badge tone="warn">{i18n.t('Pending')}</Badge>;
 }
 
 export function TransferDetails({

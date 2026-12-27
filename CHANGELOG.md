@@ -30,15 +30,20 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
   you give it to them under **Settings → Users**.
 - **Saving customized permissions moves the account to the closest profile,** the one with
   the fewest differences. What the person can do stays as you set it.
-- Removing other people's comments takes the permission to manage permissions, instead of
-  the Admin profile.
+- **Deleting other people's comments is a permission of its own,** which only
+  administrators have at first. Accounts with customized permissions need to be given it.
+- **Taking a share or filament for yourself needs the owner's yes.** That goes for transfers
+  to yourself, and for contributions of your own that make others' reserves of a spool
+  smaller. They wait under **Statement → Ownership transfers**.
+- **Saying that your own finished print wasn't completed** sends its request back to review.
 - **Someone else reviews your own requests,** whatever your permissions.
 - **Someone else closes the cost of your own print,** gives it to another person or
   deletes its record, if anyone else has the permission. Whoever closes it sees whether
   the person who pays changed the outcome or the weight.
 - **Choosing the slicer the hub uses is a permission of its own,** which only
   administrators have at first. **Change hub settings** no longer includes it.
-- A person with open debts can't be deleted or stop being a partner.
+- A person with open debts, or prints whose cost wasn't closed, can't be deleted or stop
+  being a partner. Deleting someone cancels their open requests.
 - Changing the address of a printer asks for its password or key again.
 - The OrcaSlicer container uses at most 8 GB of memory. Change it with `SLICER_MEMORY`.
 - **A print request's file is kept once,** in `data/request-files/`, also when the same file is
@@ -58,7 +63,9 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 ### Security
 - The hub only takes the G-code a slicer made. Its answer could name any file of the hub.
 - Sign-in attempts sent at the same time, or with made-up addresses, count towards the
-  limit. So do wrong passwords when changing your own.
+  limit. So do wrong passwords when changing your own. Signing in to one account no longer
+  clears the mistakes made with another, and an IPv6 network counts as one address.
+- A request left open while someone's access was removed no longer goes through.
 - Changing or resetting a password, and **Sign out other devices**, end the keys of
   desktop slicers too.
 - With two files of the same name, the hub checks which one is on the printer before
