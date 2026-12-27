@@ -3689,6 +3689,9 @@ async function handle(req, res) {
         const needed = Object.hasOwn(CONTROL_ACTIONS, String(body.action)) && CONTROL_ACTIONS[body.action];
         if (!needed || !can(user, needed)) return json(res, 403, { error: 'Permission denied' });
       }
+      // Without a request there's no approval to check. Those may still print the queue.
+      if (resource === 'print' && !body.request && !can(user, 'print:direct'))
+        return json(res, 403, { error: 'You can only print approved requests from the queue. Make a request for this file first.' });
       // Checked after the last wait, against what is on the printer right now.
       if (resource === 'cancel' && !can(user, 'print:cancel', 'all')) {
         const own = ownJob(user, printer.state.id);

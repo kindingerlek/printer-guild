@@ -12,7 +12,9 @@ user. Only the sign-in page and `/api/health` are open.
 - **Settings → Users** (admins only) adds accounts with one of four roles, and
   each account's permissions can then be adjusted one by one:
   - **Admin**: everything, including printers and users.
-  - **Operator**: print, control printers, manage files, rolls and the job log.
+  - **Operator**: approve requests and print them from the queue, control printers, manage
+    files, rolls and the job log. Printing a file without an approved request, or reprinting,
+    needs **Print without a request**, which only admins have by default.
   - **Member**: ask for prints, follow them and see the printers. Doesn't start or control prints.
   - **Viewer**: watch status, cameras and logs. Every change is refused.
 - **Account** (your name, top right): change your password, see the devices

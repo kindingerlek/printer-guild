@@ -82,7 +82,7 @@ const page = `
   import { JobLogPage } from './frontend/jobs/JobLogPage';
   import i18n from './frontend/i18n';
   i18n.changeLanguage(new URLSearchParams(location.search).get('lang') || 'en');
-  const claims = { 'history:view': 'all', 'history:manage': 'all', 'inventory:reconcile': 'all', 'print:start': 'all', 'costs:assets': 'all' };
+  const claims = { 'history:view': 'all', 'history:manage': 'all', 'inventory:reconcile': 'all', 'print:start': 'all', 'print:direct': 'all', 'costs:assets': 'all' };
   window.HubChrome = { snapshot: () => ({ user: { id: 'u', username: 'ana', role: 'member', permissions: { claims, printers: 'all' } } }) };
   window.PrinterDashboard = { list: () => [{ id: 'sim', name: 'Simulator', online: true, status: 'idle' }] };
   window.sent = []; window.broken = []; addEventListener('error', (e) => broken.push(e.message));

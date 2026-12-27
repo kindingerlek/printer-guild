@@ -6,6 +6,14 @@ the app's top bar.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## Unreleased
+
+### Changed
+- **Printing without a request needs its own permission.** **Print without a request**
+  covers printing any file and reprinting. Only admins have it by default: operators, and
+  accounts with customized permissions, now print approved requests from the queue unless
+  you give it to them under **Settings → Users**.
+
 ## 0.30.0 — 2026-12-26
 
 **Printer Hub is now Printer Guild.** The containers, images and data volume have new
