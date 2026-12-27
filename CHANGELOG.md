@@ -6,7 +6,7 @@ the app's top bar.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
-## Unreleased
+## 0.31.0 — 2026-12-27
 
 Files of print requests move out of the database the first time this version starts, which
 can take a few minutes and needs free disk space for them. Back up first: earlier versions
@@ -36,6 +36,7 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
   The sample data's **Workshop lights** and **Desk** switch lights in the simulated cameras.
 - **New Home Assistant webhooks need an ID of at least 16 characters.** Those already saved
   keep working. The field shows the start of the saved address.
+- **Webhook** under **Power state** is now called **printer-guild webhook**.
 - **Printing without a request needs its own permission.** **Print without a request**
   covers printing any file and reprinting. Only admins have it by default: operators, and
   accounts with customized permissions, now print approved requests from the queue unless
@@ -70,6 +71,8 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 - The API takes a request's file as a form (`multipart/form-data`) instead of base64 in JSON.
 
 ### Fixed
+- **The one-line installer shows the setup code on systems with a newer `dash`.** It could
+  end early without it. A download cut short no longer runs in part.
 - **Sending a file for a print request no longer fills the memory.** It goes straight to the
   disk, up to 100 MB, and so does downloading it. The browser refuses a larger one before
   sending it. Until now there was no limit for files from the computer.
@@ -79,12 +82,14 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 - Anything else that is too large gets an answer that says so, instead of a closed connection.
 - **A print started on an Anycubic's screen is one entry in the job log.** For files in a folder
   the printer reports the name with and without it, and each change started another entry.
+- The simulated printers' cameras no longer keep the hub so busy.
 
 ### Security
 - The hub only takes the G-code a slicer made. Its answer could name any file of the hub.
 - Sign-in attempts sent at the same time, or with made-up addresses, count towards the
   limit. So do wrong passwords when changing your own. Signing in to one account no longer
   clears the mistakes made with another, and an IPv6 network counts as one address.
+- A made-up sign-in name can't add lines to the hub's log.
 - A request left open while someone's access was removed no longer goes through.
 - Changing or resetting a password, and **Sign out other devices**, end the keys of
   desktop slicers too.
@@ -109,6 +114,49 @@ next to Printer Hub. Home Assistant devices, MQTT topics and who bought each spo
 as they are.
 
 ### Added
+- **Print requests.** People send a file and say what they need. Someone reviews it and
+  approves or rejects it, and a new version of the file goes back to review.
+- **Print queue.** Approved requests wait in one shared queue, reordered by dragging.
+- **Permissions for each person.** Start from a profile and adjust any of 47 permissions,
+  some of them limited to the person's own records, and choose which printers they cover.
+  **Member** is a new profile, for those who ask for prints but don't start them. See
+  [Users and security](docs/users-and-security.md).
+- **Partners and shared costs.** Mark who is a partner and what share of each printer
+  they own. Parts, maintenance and other expenses are split by those shares, with
+  categories of your own.
+- **Statement.** Who owes whom and why, with suggested payments after offsetting balances.
+  Record payments, and reverse an entry that was wrong.
+- **Ownership transfers.** Pass on a share of a printer or filament from a spool, for free
+  or as a sale, also in monthly installments.
+- **Spools from Spoolman.** Set `SPOOLMAN_URL` to see what is left on each spool, grouped
+  by filament, and to register and edit filaments and spools from the hub. See
+  [Spoolman](docs/installation.md#spoolman).
+- **Spools with several owners.** Record what each partner paid. Each has a reserve in the
+  spool, and whoever prints with someone else's filament is charged for it.
+- **Print usage goes to Spoolman.** Completed prints are subtracted from their spools by
+  themselves when the hub knows which ones they used, and the others with one click in
+  the job log. Set `SPOOLMAN_AUTO_RECORD=false` if something else already does it.
+- **Filament used by stopped prints.** For a failed or cancelled print, the hub works out
+  from the G-code what each color used up to the layer it reached, for you to confirm.
+- **Maintenance.** Plans for each printer by date, by printing hours or both, with
+  reminders, an hour meter and a record of what was done, with parts, costs, photos and
+  receipts. See [Using the hub](docs/using.md#maintenance).
+- **Notifications.** A bell shows what happened with prints, printers, requests, filament,
+  costs, files and your account, and what needs you stays on top. Snooze or archive them,
+  choose each event under **Account**, and get them as push in the browser, which needs
+  HTTPS. See [Using the hub](docs/using.md#notifications).
+- **A library for each person.** Your files are private until you share them, with one
+  person or everyone, to **View and use** or **Collaborate**.
+- **File versions in the library.** Upload a new version of a file, see its history, and
+  restore or pin an older one. Replaced versions are kept for 30 days, pinned ones for good.
+- **Several library files at once.** Select files to move, tag, share or delete them together.
+- **English and Brazilian Portuguese.** The hub follows the browser's language, and each
+  person can choose another.
+- **Names and photos.** Accounts can have a full name and a photo, or colored initials,
+  shown on rows and cards about that person.
+- **Lock on the control page.** During a print, pause, cancel and the other sensitive
+  controls work only after you turn on **Enable sensitive controls**. They lock again after
+  a minute without use.
 - **Comments and photos.** On a library file, for whoever printed it; on a filament or
   a spool; and
   from your own printed request, which saves the file to your library if it isn't there.
@@ -307,6 +355,11 @@ as they are.
   published compose file. See [Spoolman](docs/installation.md#spoolman).
 
 ### Changed
+- **Files already in the library belong to nobody.** After moving from Printer Hub, only
+  people who can view everyone's files see them: admins, unless you change it.
+- **New interface, rewritten in React.** Pages are grouped into menus in the header.
+- **Questions before deleting or stopping something** come in the hub's own dialog
+  instead of the browser's.
 - **A request's timeline is grouped by version** and always open, with who approved or
   rejected each one and why. Queue and printing steps are folded.
 - **Filament and spool details come in parts**: general information, prints or consumption
