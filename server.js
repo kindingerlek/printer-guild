@@ -1,5 +1,4 @@
 const fs = require('node:fs');
-const { Readable } = require('node:stream');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -15,6 +14,7 @@ const { PrusaLinkDriver } = require('./drivers/prusalink');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
 const { storageReport } = require('./lib/storage');
+const { readUploadForm } = require('./lib/upload-form');
 const { JobLog, planFilamentUse } = require('./lib/jobs');
 const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
@@ -122,6 +122,7 @@ library.quota = (id) => {
   return mb == null ? null : mb * 1024 * 1024;
 };
 const isPartner = (id) => auth.getUser(id)?.partner === true && auth.getUser(id).role !== 'viewer';
+const hasDebts = (id) => expenses.debts().transfers.some((t) => t.from === id || t.to === id);
 const partners = () =>
   auth
     .listUsers()
@@ -142,7 +143,14 @@ const filamentTelemetry = new FilamentTelemetry(expenses.db);
 const spoolDebits = new SpoolDebits(expenses.db, spoolman);
 const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.username, {
   dispatching: (id) => !!dispatch.activeForRequest(id),
+  room: (owner, bytes) =>
+    library.assertRoom(owner, bytes, 'This file doesn’t fit in the space you have left. Files of print requests count while the request is open, and for 30 days after they’re sent.'),
 });
+library.alsoUsed = (owner) => printRequests.usage(owner);
+// Whether another account could do what `claim` allows in someone's place.
+const othersCan = (userId, ...claims) => auth.users.some((u) => u.id !== userId && claims.every((claim) => can(u, claim)));
+const ownCharge = (consumer, actor) => consumer === actor && othersCan(actor, 'costs:assets');
+expenses.spools.ownCharge = ownCharge;
 const requestCosts = new RequestCosts(expenses.db, printRequests, spoolman);
 const dispatch = new Dispatch(expenses.db, printRequests, {
   dequeued: (row) => {
@@ -153,9 +161,10 @@ const dispatch = new Dispatch(expenses.db, printRequests, {
 const attempts = new Attempts(expenses.db, {
   requests: printRequests, assessment: filamentAssessment, telemetry: filamentTelemetry, debits: spoolDebits,
   name: (id) => auth.getUser(id)?.username,
+  reviewed: (id) => othersCan(id, 'history:manage'),
 });
 const closings = new Closings(expenses, {
-  attempts, costs: requestCosts, debits: spoolDebits, name: (id) => auth.getUser(id)?.username,
+  attempts, costs: requestCosts, debits: spoolDebits, name: (id) => auth.getUser(id)?.username, ownCharge,
 });
 const followJobs = (work) => {
   try {
@@ -329,7 +338,11 @@ const libraryFor = (user, list = libraryView()) =>
 // Folders are each person's own.
 const foldersFor = (user) => library.folders(user.id);
 // What a user's library takes up, against their limit if they have one.
-const spaceOf = (id) => ({ used: library.usage(id), older: library.olderUsage(id), quota: library.quota(id) });
+// `requests` is the part of `used` that files of print requests take.
+const spaceOf = (id) => {
+  const requests = printRequests.usage(id);
+  return { used: library.usage(id) + requests, older: library.olderUsage(id), requests, quota: library.quota(id) };
+};
 // Which of them are shared and with whom, and the folders others share with this user.
 function libraryInfo(user) {
   const mine = (library.folderShares[user.id] || []).map(({ folder, everyone, users }) => ({ folder, everyone, users }));
@@ -469,6 +482,8 @@ auth.on('revoked', (ids) => {
 });
 // After a change of access the browser reconnects and gets only what's allowed now.
 auth.on('change', (userId) => endStreams((client) => client.userId === userId));
+// Keys for desktop slicers end along with the other sessions.
+auth.on('signed-out', (userId) => slicerBridge.forgetUser(userId));
 
 // ---- Notifications --------------------------------------------------------------
 
@@ -579,7 +594,7 @@ async function hubStatus(user) {
     const { items } = printRequests.queue(user);
     status.queue = { count: items.length, next: items[0]?.title || null };
   }
-  if (can(user, 'print:review')) status.reviews = printRequests.pendingCount();
+  if (can(user, 'print:review')) status.reviews = printRequests.pendingCount(user.id);
   if (can(user, 'maintenance:view'))
     status.overdue = maintenance
       .active()
@@ -959,6 +974,33 @@ function printerFolder(printer, value) {
 // New jobs default their item count to the number of copies the hub sliced.
 jobs.quantityHint = (file) => library.findByName(file)?.copies ?? null;
 
+// The slicer's container runs as another user of the same group, so it can't read
+// the hub's private files: only these two folders are writable for it.
+for (const name of ['slices', 'slicer-profiles']) shareWithGroup(path.join(dataDir, name));
+function shareWithGroup(dir) {
+  const open = (file, mode) => {
+    // Never through a link, which could lead to one of the private files.
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    try {
+      // What the slicer made is its own, and already open to the group.
+      if (fs.fstatSync(fd).uid === process.getuid?.()) fs.fchmodSync(fd, mode);
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    open(dir, 0o775);
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) shareWithGroup(file);
+      else if (entry.isFile()) open(file, 0o664);
+    }
+  } catch (err) {
+    if (process.platform !== 'win32') console.warn(`Slicer: can't share ${dir}: ${err.message}`);
+  }
+}
+
 // ---- Slicer: OrcaSlicer in its own container, or PancakeSlicer -----------------
 
 const slicer = new SlicerSettings(dataDir, { defaultUrl: config.slicerUrl });
@@ -1009,6 +1051,23 @@ function plateName(plate) {
 }
 const plateKey = (plate) => JSON.stringify((plate || []).map((p) => [p.modelId, p.modelVersion, p.copies]));
 
+// The slicer says where it left the G-code. It's another service, maybe not the
+// hub's own, so only a file in that slice's own folder is taken.
+function slicedFile({ id, output }) {
+  const refuse = () => {
+    throw new Error('The slicer’s answer has no valid file');
+  };
+  if (!/^[0-9a-f-]{36}$/.test(String(id)) || typeof output !== 'string') refuse();
+  try {
+    const folder = path.join(fs.realpathSync(path.join(dataDir, 'slices')), id);
+    const file = fs.realpathSync(output);
+    if (fs.realpathSync(folder) === folder && path.dirname(file) === folder && /\.gcode$/i.test(file) && fs.statSync(file).isFile()) return file;
+  } catch {
+    /* missing: refused below */
+  }
+  return refuse();
+}
+
 async function sliceModel(item, printer, body, user) {
   const { version: modelVersion } = item; // it may get a new version while this runs
   const profile = slicerProfileFor(printer);
@@ -1033,6 +1092,7 @@ async function sliceModel(item, printer, body, user) {
       paintInfo: printer.cfg.type === 'anycubic',
   });
   try {
+    const output = slicedFile(result);
     // Stock presets start with their layer height; imported ones may not.
     const layer =
       (/^(\d+\.\d+mm)/.exec(body.process || '') || [])[1] ||
@@ -1042,7 +1102,7 @@ async function sliceModel(item, printer, body, user) {
     const name = `${base}_${tag(printer.state.id)}_${layer}_${material}${copies > 1 ? `_x${copies}` : ''}.gcode`;
     return await library.addFromStream(
       name,
-      fs.createReadStream(result.output),
+      fs.createReadStream(output),
       {
         modelId: item.id,
         modelVersion,
@@ -1067,7 +1127,7 @@ async function sliceModel(item, printer, body, user) {
       },
       {
         newVersion: true,
-        expected: fs.statSync(result.output).size,
+        expected: fs.statSync(output).size,
         reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion && plateKey(i.plate) === plateKey(shared),
       }
     );
@@ -1082,7 +1142,15 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
+  // Only the hub's own scripts run, so text or a file that slips through as HTML can't.
+  'Content-Security-Policy': [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:",
+    "worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; '),
 };
+// What a printer or camera sends is never a page of the hub.
+const DEVICE_HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': "default-src 'none'; sandbox" };
+const DEVICE_TYPES = /^(image\/(?!svg)[\w.+-]+|video\/[\w.+-]+|multipart\/x-mixed-replace|application\/octet-stream)\s*(;|$)/i;
 
 function json(res, status, body, headers = {}) {
   res.writeHead(status, {
@@ -1130,14 +1198,17 @@ function sessionCookie(req, token, maxAge) {
 }
 const clearCookie = (req) => sessionCookie(req, '', 0);
 // Behind a reverse proxy, count failed sign-ins per real client (X-Forwarded-For).
-const TRUST_PROXY = process.env.TRUST_PROXY ? process.env.TRUST_PROXY === 'true' : !!config.trustProxy;
-const clientIp = (req) =>
-  (TRUST_PROXY &&
-    String(req.headers['x-forwarded-for'] || '')
-      .split(',')[0]
-      .trim()) ||
-  req.socket.remoteAddress ||
-  '';
+// Each proxy adds the address it saw at the end; anything before that was sent by
+// the client itself. A number says how many proxies there are.
+const PROXIES = proxyCount(process.env.TRUST_PROXY || config.trustProxy);
+function proxyCount(value) {
+  if (value === true || value === 'true') return 1;
+  return /^[1-9]$/.test(String(value)) ? Number(value) : 0;
+}
+const clientIp = (req) => {
+  const seen = PROXIES ? String(req.headers['x-forwarded-for'] || '').split(',') : [];
+  return seen[Math.max(0, seen.length - PROXIES)]?.trim() || req.socket.remoteAddress || '';
+};
 
 // Changes must come from the hub's own pages: browsers send Origin on
 // cross-site POSTs, so a page elsewhere can't drive the printers with your cookie.
@@ -1288,12 +1359,12 @@ async function authRoutes(req, res, url, parts, ctx) {
     const photo = auth.getUser(parts[3])?.avatar;
     // Some records carry only the account ID. Leave their initials visible when no photo exists.
     if (!photo && url.searchParams.has('optional')) {
-      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'private, no-cache' });
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'private, no-cache', ...SECURITY_HEADERS });
       res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
       return true;
     }
     if (!photo) return (json(res, 404, { error: 'Not found' }), true);
-    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', ...SECURITY_HEADERS, 'Cache-Control': 'private, no-store' });
     res.end(Buffer.from(photo, 'base64'));
     return true;
   }
@@ -1358,6 +1429,9 @@ async function authRoutes(req, res, url, parts, ctx) {
         expenses.shared.hasAssets(target.id)
       )
         return (json(res, 409, { error: 'Transfer ownership before removing partner status' }), true);
+      // Afterwards nobody could record the payment that settles them.
+      if ((!patch || ((patch.partner === false || patch.role === 'viewer') && isPartner(target.id))) && hasDebts(target.id))
+        return (json(res, 409, { error: 'Settle what this person owes and is owed first' }), true);
       if (patch) {
         const before = auth.publicUser(target);
         const updated = await auth.updateUser(target.id, patch, ctx);
@@ -1437,11 +1511,11 @@ function saveUpload(req, file, limit) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) {
-        req.destroy();
-        out.destroy();
-        reject(new Error('That file is too big to be a preset'));
-      }
+      if (size <= limit) return;
+      req.unpipe(out);
+      req.resume();
+      out.destroy();
+      reject(tooLarge('That file is too big to be a preset'));
     });
     req.on('error', (err) => {
       out.destroy();
@@ -1453,63 +1527,84 @@ function saveUpload(req, file, limit) {
   });
 }
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    let data = '';
-    req.on('data', (c) => {
-      data += c;
-      if (data.length > 1e5) req.destroy();
+const MAX_JSON_BYTES = 256 * 1024;
+async function readBody(req) {
+  const text = (await readUpTo(req, MAX_JSON_BYTES, 'That’s too much to send at once')).toString('utf8');
+  // An empty body means no options. A broken one isn't the same: it would clear settings.
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    /* refused below */
+  }
+  if (!body || typeof body !== 'object') throw Object.assign(new Error('Invalid JSON'), { status: 400 });
+  return body;
+}
+
+const tooLarge = (message) => Object.assign(new Error(message), { status: 413 });
+
+// Holds at most `limit` bytes of the body. The rest of a larger one is discarded as
+// it arrives: closing the connection instead could lose the answer on its way.
+function readUpTo(req, limit, message) {
+  return new Promise((resolve, reject) => {
+    // Without a data listener here, Node discards the body once the answer is sent.
+    if (Number(req.headers['content-length']) > limit) return reject(tooLarge(message));
+    let chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size <= limit) return chunks.push(chunk);
+      chunks = [];
+      reject(tooLarge(message));
     });
-    req.on('end', () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch {
-        resolve({});
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
   });
 }
 
-async function readRequestBody(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    throw new Error('Invalid JSON');
-  }
-}
-
-function decodeRequestFile(value) {
-  if (typeof value !== 'string' || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value))
-    throw new Error('Invalid file encoding');
-  const file = Buffer.from(value, 'base64');
-  if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
-  return file;
-}
-
-// A request's file: sent along, taken from one of the person's own requests, or
-// from a library version they can open. The request keeps its own copy, so later versions don't change it.
+// What a request is made or changed with: a form with its file, or JSON that names one
+// of the person's own requests or a library version they can open. The request keeps
+// its own copy, so later versions don't change it. `save` gets the fields and the file.
 const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
-async function requestFile(user, body) {
-  if (body.requestId !== undefined) return printRequests.copy(String(body.requestId), user, body.requestVersion);
-  if (body.libraryId === undefined) return { file: decodeRequestFile(body.fileBase64) };
-  const item = library.items.find((i) => i.id === body.libraryId);
-  if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
-  const version = body.libraryVersion ?? item.version;
-  if (version !== item.version && !seesVersions(user, item))
-    throw Object.assign(new Error('Unknown version'), { status: 404 });
-  const chosen = library.at(item, version);
-  if (chosen.removedAt || chosen.fileRemovedAt)
-    throw Object.assign(new Error('This file was removed'), { status: 410 });
-  if (chosen.size > MAX_REQUEST_BYTES) throw new Error('Files over 100 MB can’t be sent for review');
-  const file = await fs.promises.readFile(library.filePath(chosen));
-  return { fileName: chosen.name, file, source: { id: item.id, version } };
+const requestTooLarge = () => tooLarge('Files over 100 MB can’t be sent for review');
+async function withRequestFile(req, user, save) {
+  let file = null;
+  const take = async (stream) => (file = await printRequests.files.add(stream, MAX_REQUEST_BYTES, requestTooLarge));
+  try {
+    if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
+      if (Number(req.headers['content-length']) > MAX_REQUEST_BYTES + 1024 * 1024) throw requestTooLarge();
+      const form = await readUploadForm(req, async (fileName, stream) => ({ fileName, file: await take(stream) }));
+      const { version, photos, ...fields } = form.fields;
+      return save({
+        ...fields,
+        ...(version === undefined ? {} : { version: Number(version) }),
+        ...(photos === undefined ? {} : { photos: JSON.parse(photos) }),
+        ...form.file,
+      });
+    }
+    const body = await readBody(req);
+    if (body.requestId !== undefined)
+      return save({ ...body, ...printRequests.copy(String(body.requestId), user, body.requestVersion) });
+    if (body.libraryId === undefined) throw new Error('Choose a file');
+    const item = library.items.find((i) => i.id === body.libraryId);
+    if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
+    const version = body.libraryVersion ?? item.version;
+    if (version !== item.version && !seesVersions(user, item))
+      throw Object.assign(new Error('Unknown version'), { status: 404 });
+    const chosen = library.at(item, version);
+    if (chosen.removedAt || chosen.fileRemovedAt)
+      throw Object.assign(new Error('This file was removed'), { status: 410 });
+    if (chosen.size > MAX_REQUEST_BYTES) throw requestTooLarge();
+    await take(fs.createReadStream(library.filePath(chosen)));
+    return save({ ...body, fileName: chosen.name, file, source: { id: item.id, version } });
+  } finally {
+    if (file) printRequests.releaseFile(file.sha256);
+  }
 }
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments, printRequests);
   const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
   // Also who has a limit but no files yet.
@@ -1683,7 +1778,7 @@ function proxy(req, res, source, { timeoutMs = 8000, idleMs = 0 } = {}) {
     source.url,
     { headers: { ...(source.headers || {}), ...range }, rejectUnauthorized: false },
     (up) => {
-      const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
+      const headers = { 'Cache-Control': 'no-store', ...DEVICE_HEADERS };
       for (const [from, to] of [
         ['content-type', 'Content-Type'],
         ['content-length', 'Content-Length'],
@@ -1692,7 +1787,13 @@ function proxy(req, res, source, { timeoutMs = 8000, idleMs = 0 } = {}) {
       ]) {
         if (up.headers[from]) headers[to] = up.headers[from];
       }
-      res.writeHead(up.statusCode || 502, headers);
+      if (!DEVICE_TYPES.test(headers['Content-Type'] || '')) headers['Content-Type'] = 'application/octet-stream';
+      try {
+        res.writeHead(up.statusCode || 502, headers);
+      } catch (err) {
+        // Out of reach of the handler's own catch by now.
+        return upstream.destroy(err);
+      }
       // A connection that breaks halfway has to break here too, or the browser waits forever.
       up.on('error', () => res.destroy());
       up.on('close', () => {
@@ -1756,7 +1857,7 @@ const STATIC = {
 };
 
 // Combine the file's slicer metadata with the current printer and Hub slots.
-async function printOptionsWithRolls(printer, filename, known = library.findByName(filename)) {
+async function printOptionsWithRolls(printer, filename, known = library.findByName(filename, printer.state.id)) {
   const result = await printer.printOptions(filename);
   let colors = result.colors || [];
   if (!colors.length && known?.colors?.length) {
@@ -1782,7 +1883,7 @@ async function printOptionsWithRolls(printer, filename, known = library.findByNa
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rolls.find((roll) => roll.slot === slot.index) || null }));
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
-  return { ...result, colors, slots, unknownPrinter };
+  return { ...result, colors, slots, unknownPrinter, content: library.sentHash(known, printer.state.id, filename) };
 }
 
 // A queued request's approved file, for someone who may see the request.
@@ -1875,16 +1976,26 @@ async function startPrint(p, body, user) {
   if (!asked && !body.file) throw new Error('file is required');
   const file = asked ? asked.name : String(body.file);
   const { id } = p.state;
-  const known = asked ? asked.known : library.findByName(file);
+  const known = asked ? asked.known : library.findByName(file, id);
+  const content = asked ? null : library.sentHash(known, id, file);
+  // Two people can have files with the same name, and the printer only keeps the last one sent.
+  if (!asked && body.content === undefined && content && library.items.some((i) => i.name === known.name && i.lastSentAt && !i.fileRemovedAt && i.sha256 !== content))
+    throw Object.assign(new Error('More than one file has this name. Open the print dialog to check which one is on the printer.'), { status: 409 });
+  const assertSame = () => {
+    if (!asked && body.content !== undefined && body.content !== library.sentHash(library.findByName(file, id), id, file))
+      throw Object.assign(new Error('Another file with this name was sent to the printer. Send yours again before printing.'), { status: 409 });
+  };
+  assertSame();
   await dispatch.start(
     {
       printerId: id, actorId: user.id, fileName: file, request: body.request,
       // Only when the copy on the printer is the library's.
-      sha256: asked ? asked.sha256 : library.sentHash(known, id, file),
+      sha256: asked ? asked.sha256 : content,
     },
     {
       prepare: async () => {
         assertReadyToStart(p);
+        assertSame();
         // Sent again even if the dialog did: another file may have taken its name.
         if (asked) await sendRequestFile(asked, p);
         const { opts, plan } = await checkStart(p, file, body, known);
@@ -1932,16 +2043,7 @@ const ACTIONS = {
 // ---- Maintenance and notification routes --------------------------------------
 
 // Reads a small file sent as the request body.
-async function readUpload(req, limit) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) throw Object.assign(new Error('Attachments can be up to 10 MB'), { status: 413 });
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
+const readUpload = (req, limit) => readUpTo(req, limit, 'Attachments can be up to 10 MB');
 
 // ---- Comments and photos ----
 
@@ -1980,6 +2082,9 @@ const seesSpool = (user, id) =>
   can(user, 'costs:view') &&
   (can(user, 'inventory:manage') ||
     expenses.spools.spoolIds(seesAllCosts(user) || can(user, 'costs:expenses') ? null : user.id).has(Number(id)));
+// Who removes other people's comments. Not by role: it follows the closest
+// profile, so it can change without anyone choosing it.
+const moderates = (user) => can(user, 'permissions:manage');
 // Private comments are for their author and the file's owner, admins included.
 const seesComment = (user, comment, item) => {
   if (comment.kind === 'filament') return can(user, 'costs:view');
@@ -1991,7 +2096,7 @@ const commentFor = (user) => ({ kind, target, author, ...comment }) => ({
   authorId: author,
   author: userName(author),
   editable: comments.mayEdit({ author, ...comment }, user.id),
-  removable: user.role === 'admin' || comments.mayEdit({ author, ...comment }, user.id),
+  removable: moderates(user) || comments.mayEdit({ author, ...comment }, user.id),
 });
 const commentList = (user, kind, target, item) =>
   comments.list(kind, target).filter((c) => seesComment(user, c, item)).map(commentFor(user));
@@ -2027,7 +2132,7 @@ async function commentRoutes(req, res, parts, user) {
     const item = comment?.kind === 'file' ? library.items.find((i) => i.id === comment.target) : null;
     if (!comment || !seesComment(user, comment, item)) return json(res, 404, { error: 'Not found' });
     if (method === 'DELETE') {
-      comments.remove(comment.id, user.id, { any: user.role === 'admin' });
+      comments.remove(comment.id, user.id, { any: moderates(user) });
       return json(res, 200, { ok: true });
     }
     const body = await readBody(req);
@@ -2062,9 +2167,10 @@ async function commentRoutes(req, res, parts, user) {
   if (!place.target) {
     // Sent from a computer: kept in their own library from now on, within their limit.
     const { request } = place;
-    const data = Buffer.from(printRequests.file(request.id));
-    const added = await library.addFromStream(request.fileName, Readable.from([data]), { ownerId: user.id }, {
-      reuse: (existing) => ownsItem(user, existing), expected: data.length,
+    const { files } = printRequests;
+    if (!files.has(request.fileSha256)) throw Object.assign(new Error('This file was removed'), { status: 410 });
+    const added = await library.addFromStream(request.fileName, fs.createReadStream(files.path(request.fileSha256)), { ownerId: user.id }, {
+      reuse: (existing) => ownsItem(user, existing), expected: files.size(request.fileSha256),
     });
     comments.setRequestFile(request.id, added.id);
     Object.assign(place, { target: added.id, item: added });
@@ -2454,8 +2560,8 @@ async function handle(req, res) {
         return json(res, 200, queue);
       }
       if (parts.length === 2 && req.method === 'POST') {
-        const body = await readRequestBody(req);
-        return json(res, 201, noted(printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) }), actor.id));
+        const created = await withRequestFile(req, actor, (body) => printRequests.create(actor, body));
+        return json(res, 201, noted(created, actor.id));
       }
       const item = parts[2] && printRequests.get(parts[2]);
       const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
@@ -2487,6 +2593,8 @@ async function handle(req, res) {
         queueNews();
         return json(res, 200, withdrawn);
       }
+      if (parts.length === 4 && parts[3] === 'reopen' && req.method === 'POST')
+        return json(res, 200, noted(printRequests.reopen(item.id, actor, (await readBody(req)).version), actor.id));
       if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
         return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version), actor.id));
@@ -2497,11 +2605,13 @@ async function handle(req, res) {
         return json(res, 200, printRequests.history(item.id));
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can replace the file' });
-        const body = await readRequestBody(req);
-        assertPhotos(actor, body.photos);
-        const file = await requestFile(actor, body);
-        const save = (version) => comments.attach(body.photos, 'version', `${item.id}:${version}`, actor.id);
-        return json(res, 200, noted(printRequests.replace(item.id, actor, { ...body, ...file }, save), actor.id));
+        const replaced = await withRequestFile(req, actor, (body) => {
+          assertPhotos(actor, body.photos);
+          return printRequests.replace(item.id, actor, body, (version) =>
+            comments.attach(body.photos, 'version', `${item.id}:${version}`, actor.id)
+          );
+        });
+        return json(res, 200, noted(replaced, actor.id));
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
         if (url.searchParams.get('version') !== String(item.version))
@@ -2520,15 +2630,10 @@ async function handle(req, res) {
         const requestedVersion = url.searchParams.get('version');
         if (requestedVersion !== null && requestedVersion !== String(item.version))
           return json(res, 409, { error: 'Request version changed' });
-        const file = Buffer.from(printRequests.file(item.id));
-        res.writeHead(200, {
-          'Content-Type': 'application/octet-stream',
+        return sendFile(req, res, printRequests.files.path(item.fileSha256), 'application/octet-stream', {
           'Content-Disposition': `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(item.fileName)}`,
-          'Content-Length': file.length,
           'Cache-Control': 'no-store',
-          ...SECURITY_HEADERS,
         });
-        return res.end(file);
       }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
@@ -2851,7 +2956,8 @@ async function handle(req, res) {
       const result = expenses.record(
         entry,
         ctx.user.id,
-        entry.kind === 'reversal' ? (id) => !!auth.getUser(id) : isPartner
+        // Debts of people who left before this was checked can still be settled.
+        entry.kind === 'reversal' ? (id) => !!auth.getUser(id) || !!expenses.statement(id, 0, 1).length : (id) => isPartner(id) || hasDebts(id)
       );
       tell(() => {
         if (result.created) notifier.entryRecorded(result.id, user.id);
@@ -2890,6 +2996,7 @@ async function handle(req, res) {
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="print-jobs.csv"',
+      ...SECURITY_HEADERS,
     });
     return res.end(jobs.csv(jobsFor(user)));
   }
@@ -2929,7 +3036,7 @@ async function handle(req, res) {
         const { created } = closings.close(job.id, await readBody(req), user.id, isPartner);
         if (created) broadcast('jobs', jobs.list());
       } else if (req.method !== 'GET') return json(res, 404, { error: 'Not found' });
-      return json(res, 200, { ...closings.preview(job.id), people: partners() });
+      return json(res, 200, { ...closings.preview(job.id, user.id), people: partners() });
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
     }
@@ -3010,6 +3117,7 @@ async function handle(req, res) {
       if (parts[2] && req.method === 'DELETE') {
         if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
         if (closings.get(parts[2])) throw new Error('This print is already closed');
+        attempts.assertNotOwn(parts[2], user.id);
         const gone = jobs.jobs.find((j) => j.id === parts[2]);
         if (gone) maintenance.keepHours(gone, user.id);
         attempts.by(user.id, () => jobs.remove(parts[2]));
@@ -3478,17 +3586,11 @@ async function handle(req, res) {
         return json(res, 200, /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : []);
       }
       if (parts[3] === 'thumb' && req.method === 'POST') {
-        const chunks = [];
-        let size = 0;
-        for await (const c of req) {
-          size += c.length;
-          if (size > 4 * 1024 * 1024) throw new Error('Preview is too large');
-          chunks.push(c);
-        }
+        const picture = await readUpTo(req, 4 * 1024 * 1024, 'Preview is too large');
         // Drawn from a version that has been replaced since.
         if (Number(url.searchParams.get('version') || item.version) !== item.version)
           return json(res, 409, { error: 'This file has a newer version. Refresh and try again.' });
-        library.setThumb(item.id, Buffer.concat(chunks));
+        library.setThumb(item.id, picture);
         return json(res, 200, { ok: true });
       }
       if (parts[3] === 'thumb' && req.method === 'GET') {
@@ -3540,7 +3642,7 @@ async function handle(req, res) {
         const p = canPrinter(user, body.printerId) && printers.get(body.printerId);
         if (!p) throw new Error('Unknown printer');
         await sendToPrinter(item, p, user);
-        return json(res, 200, { ok: true, file: item.name });
+        return json(res, 200, { ok: true, file: item.name, content: item.sha256 });
       }
       if (!parts[3] && req.method === 'PATCH') {
         const oldName = item.name;
@@ -3651,7 +3753,7 @@ async function handle(req, res) {
       } catch (err) {
         throw new Error(`Saved to the library, but the printer didn't take it: ${err.message}`);
       }
-      return json(res, 200, { ok: true, file, libraryId: item.id });
+      return json(res, 200, { ok: true, file, libraryId: item.id, content: item.sha256 });
     }
     // Puts a queued request's file on the printer, for the print dialog to read.
     if (req.method === 'POST' && resource === 'request-file') {
@@ -3711,6 +3813,8 @@ async function handle(req, res) {
 // A request that throws gets an error reply; it must never stop the hub.
 const server = http.createServer((req, res) => {
   handle(req, res).catch((err) => {
+    if (err.status && !res.headersSent) return json(res, err.status, { error: err.message });
+    if (req.destroyed && !req.complete) return; // whoever sent it left halfway
     console.error(`${req.method} ${redactToken(req.url)} failed: ${err.stack || err}`);
     if (!res.headersSent) json(res, 500, { error: 'Something went wrong in the hub' });
     else res.destroy();
@@ -3751,6 +3855,7 @@ function purgeLibrary() {
 adoptLibrary();
 libraryRecords.start();
 purgeLibrary();
+printRequests.tidyFiles();
 setInterval(purgeLibrary, 6 * 3600 * 1000).unref();
 
 // Requests from before the bell, or for reviewers added since.

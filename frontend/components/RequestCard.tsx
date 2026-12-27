@@ -3,7 +3,7 @@ import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api';
-import { requestFile } from '../library/RequestFromLibrary';
+import { requestBody } from '../library/RequestFromLibrary';
 import { LibraryFileSelect } from '../requests/LibraryFileSelect';
 import type { RequestItem, RequestVersion, User } from '../types';
 import { FileDrop } from './FileDrop';
@@ -307,7 +307,8 @@ export function RequestCard({
   useEffect(() => {
     if (detailsOpen && rejecting) reasonInput.current?.focus();
   }, [detailsOpen, rejecting]);
-  const canReview = item.status === 'pending' && can(user, 'print:review');
+  const reviews = item.status === 'pending' && can(user, 'print:review');
+  const canReview = reviews && item.ownerId !== user.id; // someone else decides on their own
   const canQueue = /\.(gcode|gx)$/i.test(item.fileName);
   const canSubmit = item.ownerId === user.id && can(user, 'print:submit');
   const stageId = stage(item);
@@ -370,6 +371,14 @@ export function RequestCard({
                   name: i18n.t('Request again'),
                   run: () => setRepeating(true),
                 },
+              canSubmit &&
+                !!item.canReopen && {
+                  label: i18n.t('Reopen'),
+                  name: i18n.t('Reopen request'),
+                  primary: true,
+                  disabled: busy,
+                  run: () => void action('/reopen', { version: item.version }),
+                },
               (canReview || canOwnerQueue) &&
                 canQueue && {
                   label: i18n.t(canReview ? 'Approve and queue' : 'Add to print queue'),
@@ -411,6 +420,14 @@ export function RequestCard({
           grams={item.grams}
           notes={item.notes}
         >
+          {reviews && !canReview && (
+            <p className="request-notes">{i18n.t('Someone else has to review your own request.')}</p>
+          )}
+          {canSubmit && item.canReopen && (
+            <p className="request-notes">
+              {i18n.t('It was approved. Reopen it to print the same file without a new review.')}
+            </p>
+          )}
           {waiting && !canOwnerQueue && (
             <p className="request-notes">
               {i18n.t(
@@ -542,12 +559,11 @@ export function RequestCard({
                 try {
                   await action(
                     '/file',
-                    {
-                      version: item.version,
-                      ...(await requestFile(file, libraryId)),
-                      message: revisionMessage,
-                      photos: versionPhotos,
-                    },
+                    requestBody(
+                      { version: item.version, message: revisionMessage, photos: versionPhotos },
+                      file,
+                      libraryId
+                    ),
                     'PUT'
                   );
                 } catch (err) {

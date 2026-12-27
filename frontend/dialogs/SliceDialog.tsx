@@ -660,9 +660,16 @@ export function SliceDialog({
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    await api(`/api/library/${encodeURIComponent(result.id)}/send`, 'POST', { printerId });
+                    const { content } = await api<{ content?: string }>(
+                      `/api/library/${encodeURIComponent(result.id)}/send`,
+                      'POST',
+                      { printerId }
+                    );
                     close();
-                    setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, result.name), 0);
+                    setTimeout(
+                      () => window.PrinterFilesBridge.openPrint(printerId, result.name, { id: result.id, content }),
+                      0
+                    );
                   } catch (err) {
                     setError((err as Error).message);
                     setBusy(false);

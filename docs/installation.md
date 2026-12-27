@@ -254,8 +254,8 @@ lists what changed.
 ## Backups
 
 Everything is in the `printer-guild-data` volume (`/data` in the containers):
-`printers.json`, `auth.json`, `jobs.json`, `spools.json` and `library/`. To
-back it up:
+`printers.json`, `auth.json`, `jobs.json`, `spools.json`, the database `kobra-x.sqlite`,
+`library/` and `request-files/`. To back it up:
 
 ```bash
 docker run --rm --volumes-from printer-guild -v "$PWD":/backup alpine tar czf /backup/printer-guild-backup.tgz -C /data .
@@ -296,6 +296,36 @@ Behind a reverse proxy (Caddy, Nginx Proxy Manager, Traefik), proxy to port
 The session cookie is marked Secure automatically when the proxy sends
 `X-Forwarded-Proto: https`.
 
+The hub limits what it accepts. Set the same limits on the proxy, so larger uploads
+stop there: 512 MB for library files, and 100 MB for the file of a print request. A lower limit blocks valid files; Nginx's default is 1 MB.
+
+Caddy:
+
+```
+hub.example.com {
+	@requests path /api/print-requests /api/print-requests/*
+	@others not path /api/print-requests /api/print-requests/*
+	request_body @requests {
+		max_size 110MiB
+	}
+	request_body @others {
+		max_size 520MiB
+	}
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Nginx, inside `server`, next to your other proxy settings:
+
+```nginx
+client_max_body_size 520m;
+location /api/print-requests {
+    client_max_body_size 110m;
+    proxy_pass http://127.0.0.1:3000;
+    # Repeat the proxy_set_header lines of "location /" here if they are set there.
+}
+```
+
 ## Settings reference
 
 Environment variables for the `printer-guild` container:
@@ -303,10 +333,12 @@ Environment variables for the `printer-guild` container:
 | Variable | Default | |
 | --- | --- | --- |
 | `HUB_VOLUME` | `printer-guild-data` | In the compose files, not in the container: the volume with the data |
+| `HUB_MEMORY` | `2g` | In the compose files, not in the container: the most memory the hub can use. With `docker run`, use `--memory 2g` |
 | `TZ` | `UTC` | Time zone for the job log |
 | `SLICER_DEFAULT_URL` | `http://slicer:8080` in the compose file | The hub's OrcaSlicer container, used until another slicer is chosen in the app |
 | `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |
-| `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For` |
+| `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For`. `true` for one reverse proxy, or how many there are, such as `2` |
+| `SLICER_MEMORY` | `8g` | In the compose files, not in the container: the most memory the OrcaSlicer container can use |
 | `HUB_RESET_PASSWORD` | | A username: sets a new random password for it at startup (shown in the log). Remove afterwards |
 | `PORT` | `3000` | Port inside the container |
 | `DATA_DIR` | `/data` | Where data is stored |

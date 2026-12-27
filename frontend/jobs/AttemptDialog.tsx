@@ -39,6 +39,7 @@ export interface Detail {
   requests?: { id: string; version: number; title: string; owner?: string | null }[];
   may: { link: boolean; requests: boolean; reconcile: boolean };
   reconciled: boolean;
+  own?: boolean; // theirs, and someone else has to give it to another person
 }
 type Save = (action: string, body: object) => Promise<void>;
 type FormProps = { data: Detail; busy: boolean; save: Save; report: (changed: boolean) => void };
@@ -189,6 +190,11 @@ function AssignmentForm({ data, busy, save, report }: FormProps) {
   return (
     <form {...form} className="form" noValidate onSubmit={submit}>
       <Facts list={[[i18n.t('Made for'), madeFor(data)]]} />
+      {data.own && (
+        <p className="dlg-hint">
+          {i18n.t('This is your own print. Someone else has to assign it to another person or to nobody.')}
+        </p>
+      )}
       <Field label={i18n.t('Assign print to')} error={errors.target}>
         <Select
           name="target"

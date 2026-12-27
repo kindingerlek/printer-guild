@@ -17,13 +17,22 @@ user. Only the sign-in page and `/api/health` are open.
     needs **Print without a request**, which only admins have by default.
   - **Member**: ask for prints, follow them and see the printers. Doesn't start or control prints.
   - **Viewer**: watch status, cameras and logs. Every change is refused.
+
+  Permissions that differ from the base profile are marked, with a count on each group.
+  When you save, the base profile becomes the one with the fewest differences; a tie
+  keeps the current one. The permissions stay as you set them, but whoever becomes a
+  Viewer can't be a partner or the buyer of a roll, and notifications the person never
+  changed follow the new profile.
 - **Account** (your name, top right): change your password, see the devices
   you're signed in on, and sign them out.
 - Sessions last 30 days and renew as you use them. Untick *Keep me signed in*
   for a session that ends when the browser closes, or after 12 hours.
-- Changing or resetting a password signs that user out everywhere else.
+- Changing or resetting a password signs that user out everywhere else. That, and
+  *Sign out other devices*, also ends their keys for desktop slicers: create new ones.
+- A user with open debts can't be deleted or stop being a partner until they're settled.
   Deleting a user ends their sessions and live view at once.
-- Eight wrong passwords lock that username and that address out for 15 minutes.
+- Eight wrong passwords lock that address out for 15 minutes. The username isn't
+  locked, so nobody can keep someone else from signing in.
 - **Forgot the admin password:** set the environment variable
   `HUB_RESET_PASSWORD=<username>` on the hub container and restart it. The log shows a new random password. Sign in, change
   it, then remove the variable.
@@ -33,7 +42,8 @@ tokens, in `data/auth.json`. The session cookie is HttpOnly and SameSite=Lax,
 and changes from other sites are refused (Origin check). If you put the hub
 behind an HTTPS reverse proxy, the cookie gets the Secure flag from
 `X-Forwarded-Proto`. Set `TRUST_PROXY=true` on the hub container so failed
-sign-ins are counted per real client address (see [Installation](installation.md#https-and-remote-access)).
+sign-ins are counted per real client address, or the number of proxies if there is
+more than one (see [Installation](installation.md#https-and-remote-access)).
 
 ## Keep it on your network
 

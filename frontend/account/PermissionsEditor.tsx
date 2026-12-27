@@ -10,7 +10,17 @@ import { DateTime } from '../components/DateTime';
 import { Field } from '../components/Field';
 import { Panel } from '../components/Panel';
 import { Select } from '../components/Select';
-import { CLAIMS, GROUPS, PRESETS, effective, grant, revoke, same } from '../../lib/permissions';
+import {
+  CLAIMS,
+  GROUPS,
+  PRESETS,
+  closestRole,
+  differences,
+  effective,
+  grant,
+  revoke,
+  same,
+} from '../../lib/permissions';
 import type { Claim, ClaimGroup, Claims, Permissions, Scope } from '../../lib/permissions';
 import type { Role, User } from '../types';
 
@@ -70,15 +80,19 @@ export function describeChange({ before, after }: Pick<Change, 'before' | 'after
 function ClaimRow({
   claim,
   value,
+  base,
   change,
 }: {
   claim: Claim;
   value?: Scope;
+  base?: Scope;
   change: (claim: string, scope: Scope | null) => void;
 }) {
   const hint = `perm-hint-${claim.id}`;
+  // Compared with the base profile. An added one is in bold, without a badge.
+  const added = !!value && !base;
   return (
-    <li className="perm-row">
+    <li className="perm-row" data-changed={value !== base || undefined}>
       <Checkbox
         className="perm-claim"
         checked={!!value}
@@ -87,7 +101,9 @@ function ClaimRow({
         label={
           <>
             <span className="perm-name">
-              {i18n.t(claim.label)}
+              {added ? <strong>{i18n.t(claim.label)}</strong> : i18n.t(claim.label)}
+              {added && <span className="visually-hidden">{i18n.t('Added')}</span>}
+              {base && value !== base && <Badge tone="info">{i18n.t(value ? 'Reach changed' : 'Removed')}</Badge>}
               {claim.physical && <Badge tone="warn">{i18n.t('Acts on the printer')}</Badge>}
               {claim.sensitive && <Badge tone="danger">{i18n.t('Sensitive')}</Badge>}
             </span>
@@ -115,7 +131,17 @@ function ClaimRow({
 }
 
 // Closed until opened. Its title stays in view while its content scrolls.
-function Section({ title, count, children }: { title: string; count: string; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  changed,
+  children,
+}: {
+  title: string;
+  count: string;
+  changed?: string | false;
+  children: ReactNode;
+}) {
   return (
     <details
       className="perm-group"
@@ -126,6 +152,7 @@ function Section({ title, count, children }: { title: string; count: string; chi
     >
       <summary>
         <span className="perm-title">{title}</span>
+        {changed && <Badge tone="info">{changed}</Badge>}
         <span className="perm-count">{count}</span>
       </summary>
       <div className="perm-group-body">{children}</div>
@@ -136,18 +163,25 @@ function Section({ title, count, children }: { title: string; count: string; chi
 export function PermissionGroup({
   group,
   claims,
+  base,
   change,
   toggleAll,
 }: {
   group: ClaimGroup;
   claims: Claims;
+  base: Claims;
   change: (claim: string, scope: Scope | null) => void;
   toggleAll: (group: ClaimGroup, on: boolean) => void;
 }) {
   const count = group.claims.filter((claim) => claims[claim.id]).length,
-    full = group.claims.every((claim) => claims[claim.id] === 'all');
+    full = group.claims.every((claim) => claims[claim.id] === 'all'),
+    changed = group.claims.filter((claim) => claims[claim.id] !== base[claim.id]).length;
   return (
-    <Section title={i18n.t(group.label)} count={`${count}/${group.claims.length}`}>
+    <Section
+      title={i18n.t(group.label)}
+      count={`${count}/${group.claims.length}`}
+      changed={changed > 0 && i18n.t('{{count}} changed', { count: changed })}
+    >
       <div className="perm-group-head">
         <span className="perm-hint">{group.description && i18n.t(group.description)}</span>
         <Checkbox
@@ -160,7 +194,7 @@ export function PermissionGroup({
       </div>
       <ul aria-label={i18n.t(group.label)}>
         {group.claims.map((claim) => (
-          <ClaimRow key={claim.id} claim={claim} value={claims[claim.id]} change={change} />
+          <ClaimRow key={claim.id} claim={claim} value={claims[claim.id]} base={base[claim.id]} change={change} />
         ))}
       </ul>
     </Section>
@@ -216,6 +250,8 @@ export function PermissionsEditor({
     [busy, setBusy] = useState(false);
   const permissions: Permissions = { claims, printers: allPrinters ? 'all' : [...selected].sort() };
   const custom = !same(permissions, PRESETS[role]);
+  const base = PRESETS[role].claims;
+  const closest = closestRole(claims, role, { partner: !!user.partner }) as Role;
   const unchanged = role === user.role && same(permissions, effective(user));
   useEffect(() => dirty(!unchanged), [unchanged]);
 
@@ -301,9 +337,23 @@ export function PermissionsEditor({
           </Field>
           <Badge>{i18n.t(custom ? 'Custom' : 'Same as profile')}</Badge>
         </div>
+        {closest !== role && !unchanged && (
+          <p className="perm-hint" role="status">
+            {i18n.t(
+              'These permissions are closer to {{closest}} ({{fewer}} changed) than to {{role}} ({{count}} changed). Saving makes {{closest}} the base profile.',
+              {
+                closest: i18n.t(roleLabels[closest]),
+                role: i18n.t(roleLabels[role]),
+                fewer: differences(claims, PRESETS[closest].claims).length,
+                count: differences(claims, base).length,
+              }
+            )}
+          </p>
+        )}
       </Panel>
       <Section
         title={i18n.t('Printer access')}
+        changed={!allPrinters && i18n.t('Changed')}
         count={
           allPrinters
             ? i18n.t('All printers')
@@ -344,7 +394,14 @@ export function PermissionsEditor({
         </div>
       </Section>
       {GROUPS.map((group) => (
-        <PermissionGroup key={group.id} group={group} claims={claims} change={change} toggleAll={toggleAll} />
+        <PermissionGroup
+          key={group.id}
+          group={group}
+          claims={claims}
+          base={base}
+          change={change}
+          toggleAll={toggleAll}
+        />
       ))}
       <div className="perm-save">
         <div className="perm-notice" role="status">

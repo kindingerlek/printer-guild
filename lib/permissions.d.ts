@@ -32,4 +32,6 @@ export function canPrinter(user: Holder, id: string): boolean;
 export function grant(claims: Claims, id: string, scope?: Scope): Claims;
 export function revoke(claims: Claims, id: string): Claims;
 export function same(a: Permissions, b: Permissions): boolean;
+export function differences(a: Claims, b: Claims): string[];
+export function closestRole(claims: Claims, role: string, options?: { partner?: boolean }): string;
 export function covers(user: Holder, other: Holder): boolean;

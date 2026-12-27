@@ -1502,6 +1502,7 @@ button.lib-twist { cursor: pointer; }
 .lib-storage-bar > span { flex: 0 1 auto; min-width: 4px; }
 .lib-space-files { background: var(--accent); }
 .lib-space-older { background: var(--older); }
+.lib-space-requests { background: var(--info); }
 .lib-space-free { background: var(--surface-2); outline: 1px solid var(--muted); outline-offset: -1px; }
 .lib-storage li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .lib-storage li > span { flex: none; width: 10px; height: 10px; border-radius: 3px; }
@@ -2241,9 +2242,11 @@ button.gcode-line:hover { background: var(--surface-2); }
 .perm-group ul { list-style: none; margin: 0; padding: 0; }
 .perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
 .perm-row .select { flex: none; }
+.perm-row[data-changed] { box-shadow: -11px 0 0 var(--surface), -14px 0 0 var(--info); }
 .hub-check.perm-claim { align-items: flex-start; gap: 10px; min-width: 0; }
 .hub-check.perm-claim input { flex: none; margin: 3px 0 0; }
 .perm-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; }
+.perm-name strong { font-weight: 700; }
 .perm-printers { display: grid; gap: 8px; margin: 12px 0 6px; }
 .perm-printer-list { display: grid; gap: 8px; padding-left: 24px; }
 .perm-history { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; }

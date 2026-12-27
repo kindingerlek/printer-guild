@@ -236,7 +236,7 @@ test('over the API: maintenance and requests reach the right people and settle',
     assert.equal(edited.status, 200);
     assert.deepEqual([(await inbox(owner.cookie)).pending, (await inbox(cookie)).pending], [0, 1]);
 
-    const request = (await hub.call('/api/print-requests', { cookie: author.cookie, body: { title: 'Part', fileName: 'part.stl', fileBase64: Buffer.from('solid').toString('base64') } })).data;
+    const request = (await hub.call('/api/print-requests', { cookie: author.cookie, body: { title: 'Part', fileName: 'part.stl', file: Buffer.from('solid') } })).data;
     assert.equal((await inbox(author.cookie)).items.length, 0);
     const pending = (await inbox(cookie, 'pending')).items;
     assert.deepEqual(pending.map((n) => n.type).sort(), ['maintenance.due', 'request.review']);
@@ -248,7 +248,7 @@ test('over the API: maintenance and requests reach the right people and settle',
 
     await hub.call(`/api/print-requests/${request.id}/decision`, { cookie, body: { decision: 'rejected', reason: 'No', version: 1 } });
     assert.deepEqual((await inbox(cookie, 'pending')).items.map((n) => n.type), ['maintenance.due']);
-    await hub.call(`/api/print-requests/${request.id}/file`, { cookie: author.cookie, method: 'PUT', body: { version: 1, message: 'Fixed', fileName: 'part.stl', fileBase64: Buffer.from('solid 2').toString('base64') } });
+    await hub.call(`/api/print-requests/${request.id}/file`, { cookie: author.cookie, method: 'PUT', body: { version: 1, message: 'Fixed', fileName: 'part.stl', file: Buffer.from('solid 2') } });
     assert.equal((await inbox(cookie, 'pending')).items.length, 2);
     const revision = edited.data.revision;
     assert.equal((await hub.call(`/api/maintenance/plans/${plan.id}/complete`, { cookie, body: { requestId: 'complete-belts-00001', revision } })).status, 201);

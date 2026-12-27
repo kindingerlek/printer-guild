@@ -32,9 +32,13 @@ export const canPrint = (item: LibraryItem, printer?: Printer) =>
   canSend(item, printer) && ['idle', 'completed'].includes(printer!.status);
 
 // Copies the file to a printer if needed. With `print`, the print dialog follows.
+// Returns which content that dialog should find there.
 export async function sendItem(item: LibraryItem, printer: Printer, print: boolean) {
   if (!print || !(item.sentTo || []).includes(printer.id))
-    await api(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', { printerId: printer.id });
+    return api<{ content?: string }>(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', {
+      printerId: printer.id,
+    });
+  return { content: item.sha256 };
 }
 
 export function SendDialog({
@@ -46,7 +50,7 @@ export function SendDialog({
   item: LibraryItem;
   printers: Printer[];
   close: () => void;
-  sent: (printer: Printer, print: boolean) => void;
+  sent: (printer: Printer, print: boolean, content?: string) => void;
 }) {
   const [selected, setSelected] = useState(() => suggested(item, printers)?.id || ''),
     [error, setError] = useState(''),
@@ -58,9 +62,9 @@ export function SendDialog({
     setBusy(true);
     setError('');
     try {
-      await sendItem(item, printer, print);
+      const { content } = await sendItem(item, printer, print);
       close();
-      sent(printer, print);
+      sent(printer, print, content);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

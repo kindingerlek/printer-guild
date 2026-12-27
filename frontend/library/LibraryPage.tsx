@@ -888,8 +888,8 @@ export function LibraryPage() {
           item={find(sending)!}
           printers={printers}
           close={() => setSending('')}
-          sent={(printer, print) => {
-            if (print) window.PrinterFilesBridge.openPrint(printer.id, find(sending)!.name);
+          sent={(printer, print, content) => {
+            if (print) window.PrinterFilesBridge.openPrint(printer.id, find(sending)!.name, { id: sending, content });
             else report(i18n.t('Sent to {{name}}', { name: printer.name }));
           }}
         />

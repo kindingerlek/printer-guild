@@ -111,7 +111,7 @@ async function withHub(t, options) {
   const printed = (job, owner, request) => db.prepare(`INSERT INTO print_attempts (job_id, outcome, certainty, request_id, owner_id, version, started_at)
     VALUES (?, 'completed', 'confirmed', ?, ?, 1, 1)`).run(job, request, owner);
   const request = async (who) => {
-    const { data } = await as(who)('/api/print-requests', 'POST', { title: 'Part', fileName: 'part.gcode', fileBase64: Buffer.from(GCODE).toString('base64') });
+    const { data } = await as(who)('/api/print-requests', 'POST', { title: 'Part', fileName: 'part.gcode', file: Buffer.from(GCODE) });
     return data;
   };
   return { hub, people, as, send, status, printed, request, db };
@@ -182,7 +182,7 @@ test('photos go with a decision and a new version, and need their own permission
   assert.equal((await decide([why])).status, 200);
   const fix = (await send('ana', '/api/photos', PNG)).data.id;
   const replaced = await as('ana')(`/api/print-requests/${id}/file`, 'PUT', {
-    version: 1, message: 'Thicker', fileName: 'part2.gcode', fileBase64: Buffer.from(GCODE).toString('base64'), photos: [fix],
+    version: 1, message: 'Thicker', fileName: 'part2.gcode', file: Buffer.from(GCODE), photos: [fix],
   });
   assert.equal(replaced.status, 200);
   const { data } = await as('ana')(`/api/print-requests/${id}/timeline`);

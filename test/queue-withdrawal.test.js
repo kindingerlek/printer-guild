@@ -64,7 +64,7 @@ test('the requester removes their own request, keeps the approval and can queue 
 
 test('only administrators remove other people’s requests, and the permission can be granted', () =>
   local(({ requests, queued, ids, now }) => {
-    const [a, b, c] = [queued(ana, 'A'), queued(bia, 'B'), queued(admin, 'C')];
+    const [a, b, c] = [queued(ana, 'A'), queued(bia, 'B'), queued({ id: 'caio', role: 'member' }, 'C')];
     for (const actor of [bia, operator, { id: 'v', role: 'viewer' }])
       assert.throws(() => requests.withdraw(a.id, actor, now(a)), { status: 403 });
     const noSubmit = { claims: { 'requests:view': 'own', 'queue:view': 'own' }, printers: 'all' };
@@ -155,10 +155,10 @@ test('the file is read once per content, and a new version is read again', () =>
     const a = queued(ana, 'A');
     queued(bia, 'B');
     let reads = 0;
-    const prepare = requests.db.prepare.bind(requests.db);
-    requests.db.prepare = (sql) => {
-      if (sql.includes('substr(file_data')) reads++;
-      return prepare(sql);
+    const ends = requests.files.ends.bind(requests.files);
+    requests.files.ends = (hash) => {
+      reads++;
+      return ends(hash);
     };
     for (let i = 0; i < 5; i++) requests.queue(ana);
     assert.equal(reads, 0);
@@ -181,7 +181,7 @@ test('a database at version 22 keeps its queue and gets its earlier moves', () =
     store.db.close();
     store = new ExpenseStore(dir);
     requests = new PrintRequests(store.db);
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 30);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 31);
     assert.deepEqual(requests.queue(admin).items.map((item) => item.id), [b, a, c]);
     assert.equal(requests.queueRevision(), 4);
     const [move, ...rest] = requests.queueHistory(a);
@@ -218,7 +218,7 @@ test('over the API: order, privacy in answers and events, and withdrawal by each
     };
     const [a, b, op] = [await signIn('ana', 'member'), await signIn('bia', 'member'), await signIn('oto', 'operator')];
     const submit = async (user, title) => {
-      const body = { title, notes: `${title} notes`, fileName: `${title}.gcode`, fileBase64: gcode(title).toString('base64') };
+      const body = { title, notes: `${title} notes`, fileName: `${title}.gcode`, file: gcode(title) };
       const { data } = await hub.call('/api/print-requests', { cookie: user.cookie, body });
       const decided = await hub.call(`/api/print-requests/${data.id}/decision`, {
         cookie: hub.admin,

@@ -20,6 +20,7 @@ export interface RequestItem {
   title: string;
   notes: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  canReopen?: boolean; // cancelled after its file was approved
   fileName: string;
   version: number;
   libraryVersion?: number | null;

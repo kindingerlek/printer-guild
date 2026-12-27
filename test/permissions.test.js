@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { AuthStore, allowed } = require('../lib/auth');
 const { startHub } = require('./start-hub');
-const { CLAIMS, PRESETS, can, covers, grant, revoke, normalize, routeClaims } = require('../lib/permissions');
+const { CLAIMS, PRESETS, ROLES, can, closestRole, covers, grant, revoke, normalize, routeClaims } = require('../lib/permissions');
 
 const PASSWORD = 'some-password-1';
 async function addUser(hub, username, claims, printers = 'all') {
@@ -262,7 +262,7 @@ test('user B reaches only their own requests, files and costs', async () => {
     const request = (
       await hub.call('/api/print-requests', {
         ...c,
-        body: { title: 'Private', fileName: 'p.gcode', fileBase64: Buffer.from('G1 X1').toString('base64') },
+        body: { title: 'Private', fileName: 'p.gcode', file: Buffer.from('G1 X1') },
       })
     ).data;
     const timeline = await hub.call(`/api/print-requests/${request.id}/timeline`, { cookie: c.cookie });
@@ -505,6 +505,51 @@ test('editing the Spoolman stock takes both the inventory and the ownership perm
     assert.deepEqual(await statuses('assets', { 'costs:view': 'all', 'costs:assets': 'all' }), [403, 403, 403]);
     const both = await statuses('both', { 'inventory:manage': 'all', 'costs:view': 'all', 'costs:assets': 'all' });
     assert.ok(!both.includes(403), String(both));
+  } finally {
+    await hub.stop();
+  }
+});
+
+test('the closest profile is the one with the fewest differences', () => {
+  const { member, operator, viewer, admin } = PRESETS;
+  for (const from of ROLES) for (const role of ROLES) assert.equal(closestRole(PRESETS[role].claims, from), role);
+  assert.equal(closestRole(revoke(operator.claims, 'photos:upload'), 'member'), 'operator');
+  assert.equal(closestRole(revoke(admin.claims, 'storage:view'), 'viewer'), 'admin');
+  // A partner can't be a viewer.
+  assert.equal(closestRole(viewer.claims, 'operator', { partner: true }), 'member');
+  // A tie keeps the current profile, whichever it is.
+  const [a, b] = [member.claims, viewer.claims];
+  const apart = CLAIMS.map(({ id }) => id).filter((id) => a[id] !== b[id]);
+  assert.equal(apart.length % 2, 1);
+  const half = { ...a, 'storage:view': 'all' };
+  for (const id of apart.slice(0, (apart.length - 1) / 2)) {
+    if (b[id]) half[id] = b[id];
+    else delete half[id];
+  }
+  assert.equal(closestRole(half, 'member'), 'member');
+});
+
+test('saving a custom set moves the account to the closest profile and keeps its access', async () => {
+  const hub = await startHub();
+  try {
+    const user = await addUser(hub, 'someone', { 'printers:view': 'all' });
+    const save = async (body) => (await patch(hub, user.id, body)).data;
+    const claims = revoke(PRESETS.operator.claims, 'photos:upload');
+    const moved = await save({ role: 'member', permissions: { claims, printers: 'all' } });
+    assert.deepEqual([moved.role, moved.customized, moved.permissions.claims], ['operator', true, claims]);
+    const { audit } = (await hub.call(`/api/permissions?user=${user.id}`, { cookie: hub.admin })).data;
+    assert.deepEqual([audit[0].action, audit[0].after.role], ['role', 'operator']);
+    // Exactly another profile: follows it from then on.
+    const viewer = await save({ permissions: PRESETS.viewer });
+    assert.deepEqual([viewer.role, viewer.customized], ['viewer', false]);
+    // Limited printers don't count as a difference, and stay.
+    const limited = await save({ permissions: { claims: PRESETS.member.claims, printers: [] } });
+    assert.deepEqual([limited.role, limited.customized, limited.permissions.printers], ['member', true, []]);
+    // Other changes leave the profile alone.
+    assert.equal((await save({ name: 'Some One' })).role, 'member');
+    await save({ partner: true });
+    const partner = await save({ permissions: PRESETS.viewer });
+    assert.deepEqual([partner.role, partner.partner], ['member', true]);
   } finally {
     await hub.stop();
   }

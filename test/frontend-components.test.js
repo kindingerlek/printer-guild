@@ -999,6 +999,18 @@ test('permission editor groups every claim and reports changes in words', () => 
   assert.equal((html.match(/checked=""/g) || []).length, 2);
   assert.doesNotMatch(html, /<select/);
   assert.match(html, /aria-label="Reach of View requests".*?>Own only<.*?value="own"/);
+  assert.doesNotMatch(html, /data-changed|changed</);
+  const marked = renderPermissionGroups(
+    { 'requests:view': 'all', 'queue:view': 'own' },
+    { 'requests:view': 'own', 'print:submit': 'all' }
+  );
+  assert.equal((marked.match(/data-changed/g) || []).length, 3);
+  // Added: in bold, and in words only for screen readers.
+  assert.equal((marked.match(/<strong>/g) || []).length, 1);
+  assert.match(marked, /<strong>View the queue<\/strong><span class="visually-hidden">Added</);
+  for (const word of ['Removed', 'Reach changed']) assert.equal(marked.split(`>${word}<`).length, 2, word);
+  const counts = [...marked.matchAll(/>(\d+) changed</g)].map((m) => Number(m[1]));
+  assert.equal(counts.reduce((sum, n) => sum + n, 0), 3);
   const lines = describeChange(
     {
       before: { role: 'member', claims: { 'requests:view': 'own' }, printers: 'all' },

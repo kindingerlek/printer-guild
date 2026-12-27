@@ -177,7 +177,8 @@ Spoolman's own comment.
   their older versions, and what is free of your limit or, without one, of the disk. An admin can set a
   **Library limit** per user under **Settings → Users**. It counts all files the
   person owns, with older versions and sliced G-code, including versions added by
-  others. Copies kept by print requests and timelapses don't count. When the
+  others. Files of print requests count too while the request is open, and for 30 days
+  after they're sent. Timelapses don't count. When the
   library is full, new files are refused and nothing is deleted. Deleting files
   frees space, as does the cleanup of replaced versions.
 - **Tags:** click a tag to show only files that have it, and click more to narrow
@@ -243,7 +244,7 @@ isn't in your library, the hub saves it there, where it uses your space.
 
 A comment can have up to 10 photos. They are made smaller in the browser, without their
 location, and stored in the hub's data folder. You can change or delete your comment for
-2 hours. Admins can always delete the comments they see.
+2 hours. Whoever can manage permissions can always delete the comments they see.
 
 Two permissions apply: **Comment on filaments and spools**, and **Send photos**, which covers
 files, filaments, spools and requests.
@@ -458,11 +459,14 @@ The hub records a timelapse of every print on printers with a camera, and the
 
 **Management → My requests** lists everything you asked to print and where it is: in
 review, approved, in the queue, printing or printed. **New request** opens the form.
+The file can have up to 100 MB.
 The buttons above the list filter it by status, and each page shows ten requests.
 
 - **Add to print queue** is there for approved requests that weren't printed, with a
   G-code or GX file that says its material, time and weight. If the print failed or
   was cancelled, you can add the request again.
+- **Reopen** takes back cancelling a request that was already approved. The same file
+  needs no new review, and you can add it to the queue again.
 - **A printed request is closed.** **Request again** makes a new one with the same
   details and file, or another file, and it needs a new approval.
 - A print counts once it's confirmed as made for the request. One started at the
@@ -472,7 +476,8 @@ Open a request for its **Timeline**, by version: who sent it, who approved or re
 it and why, with any photos. What happened in the queue and on the printer is folded.
 
 **Request review** shows everyone's requests, to those who may see them, with
-the same filters and pages.
+the same filters and pages. Nobody can approve or reject their own request, whatever
+their permissions.
 
 ## Print queue
 
@@ -600,6 +605,8 @@ After the filament is reconciled, people with **Manage ownership** see **Cost cl
 - **Shared rolls** are charged at what their owners paid, using the confirmed debit in Spoolman. Resolve missing or uncertain debits first.
 - **Energy and other material** use the prices approved with the request. Choose who paid for them. A different amount needs a reason.
 - **Failed and cancelled prints** always need a reason. **Close without charging** still takes the filament off the owners' reserves, without debts.
+
+**Your own print** is closed by someone else, who sees whether you changed its outcome or weight. Someone else also has to assign it to another person, or delete its record. If nobody else has the permission, you can do it.
 
 Each print closes once. To correct the amount for energy and other material, reverse it in the statement.
 

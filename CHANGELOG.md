@@ -8,11 +8,69 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 
 ## Unreleased
 
+Files of print requests move out of the database the first time this version starts, which
+can take a few minutes and needs free disk space for them. Back up first: earlier versions
+can't open the data afterwards. If a reverse proxy limits uploads, see the
+[installation guide](docs/installation.md#https-and-remote-access).
+
+If you use a reverse proxy with `TRUST_PROXY=true`, check that it adds the client's
+address to `X-Forwarded-For`. With more than one proxy, set how many there are instead.
+
+### Added
+- **Reopen** a request you cancelled after it was approved. The same file needs no new review.
+- **Files of print requests** have their own line under **Settings → Storage**.
+- **What differs from the base profile is marked** in **Settings → Users → Permissions**: each
+  group shows how many permissions changed, added ones are in bold, and the
+  others say whether they were removed or have another reach.
+
 ### Changed
 - **Printing without a request needs its own permission.** **Print without a request**
   covers printing any file and reprinting. Only admins have it by default: operators, and
   accounts with customized permissions, now print approved requests from the queue unless
   you give it to them under **Settings → Users**.
+- **Saving customized permissions moves the account to the closest profile,** the one with
+  the fewest differences. What the person can do stays as you set it.
+- Removing other people's comments takes the permission to manage permissions, instead of
+  the Admin profile.
+- **Someone else reviews your own requests,** whatever your permissions.
+- **Someone else closes the cost of your own print,** gives it to another person or
+  deletes its record, if anyone else has the permission. Whoever closes it sees whether
+  the person who pays changed the outcome or the weight.
+- **Choosing the slicer the hub uses is a permission of its own,** which only
+  administrators have at first. **Change hub settings** no longer includes it.
+- A person with open debts can't be deleted or stop being a partner.
+- Changing the address of a printer asks for its password or key again.
+- The OrcaSlicer container uses at most 8 GB of memory. Change it with `SLICER_MEMORY`.
+- **A print request's file is kept once,** in `data/request-files/`, also when the same file is
+  sent again. It was in the database twice.
+- **Files of print requests count towards the library limit** while the request is open, and
+  for 30 days after they're sent.
+- **The hub's container uses at most 2 GB of memory** with the compose files. Change it with
+  `HUB_MEMORY`.
+- The API takes a request's file as a form (`multipart/form-data`) instead of base64 in JSON.
+
+### Fixed
+- **Sending a file for a print request no longer fills the memory.** It goes straight to the
+  disk, up to 100 MB, and so does downloading it. The browser refuses a larger one before
+  sending it. Until now there was no limit for files from the computer.
+- Anything else that is too large gets an answer that says so, instead of a closed connection.
+
+### Security
+- The hub only takes the G-code a slicer made. Its answer could name any file of the hub.
+- Sign-in attempts sent at the same time, or with made-up addresses, count towards the
+  limit. So do wrong passwords when changing your own.
+- Changing or resetting a password, and **Sign out other devices**, end the keys of
+  desktop slicers too.
+- With two files of the same name, the hub checks which one is on the printer before
+  starting.
+- Expenses, payments and transfers have a maximum amount. A huge one made balances fail.
+- A Spoolman debit can't be more than what the roll's owners have left.
+- Reading a specially made G-code file no longer blocks the hub.
+- Settings sent as broken JSON are refused instead of being read as empty.
+- Pages only run the hub's own scripts, and what printers and cameras send is never
+  shown as a page.
+- The containers run without special rights, and the slicer can't read the hub's
+  private files.
 
 ## 0.30.0 — 2026-12-26
 
