@@ -2552,9 +2552,11 @@ button.gcode-line:hover { background: var(--surface-2); }
 .icon-choice.icon-choice { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 38px; padding: 0; }
 .icon-choice svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-/* A text field that starts with its icon: the field's border goes around both. */
+/* A text field that starts with its icon and may end with a select: its border goes around all. */
 .icon-input { position: relative; }
 .icon-input > input { box-sizing: border-box; width: 100%; padding-left: 54px; }
+.icon-input:has(> .select) > input { padding-right: 133px; }
+.icon-input > .select { position: absolute; inset: 1px 1px 1px auto; width: 123px; min-height: 0; border: 0; border-left: 1px solid var(--border); border-radius: 0 max(0px, var(--r) - 1px) max(0px, var(--r) - 1px) 0; background: none; }
 .icon-input > .icon-choice.icon-choice { position: absolute; inset: 1px auto 1px 1px; height: auto; min-height: 0; border: 0; border-right: 1px solid var(--border); border-radius: max(0px, var(--r) - 1px) 0 0 max(0px, var(--r) - 1px); background: none; }
 .icon-dialog { display: grid; gap: var(--space-field); }
 .icon-results { min-height: 320px; }

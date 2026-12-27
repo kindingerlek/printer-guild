@@ -24,6 +24,10 @@ const vias = [
   { id: 'mqtt' as const, text: 'MQTT' },
 ];
 
+// Going back to the way that is saved brings its address back.
+const sendWith = (via: Via, stored?: Target): Target =>
+  stored?.via === via ? { via, target: stored.target, saved: stored.saved } : { via, target: '' };
+
 function TargetFields({
   name,
   value,
@@ -32,6 +36,7 @@ function TargetFields({
   topic,
   explanation,
   error,
+  joined = false,
 }: {
   name: string;
   value: Target;
@@ -40,20 +45,21 @@ function TargetFields({
   topic: string;
   explanation: string;
   error?: string;
+  joined?: boolean; // the way to send is chosen in the field above
 }) {
   const webhook = value.via === 'webhook';
   return (
     <>
-      <Field label={i18n.t('Send with')} explanation={explanation}>
-        <Select<Via>
-          value={value.via}
-          options={vias}
-          pick={(via) =>
-            onChange(stored?.via === via ? { via, target: stored.target, saved: stored.saved } : { via, target: '' })
-          }
-        />
-      </Field>
-      <Field label={webhook ? i18n.t('Webhook address') : i18n.t('MQTT topic')} error={error}>
+      {!joined && (
+        <Field label={i18n.t('Send with')} explanation={explanation}>
+          <Select<Via> value={value.via} options={vias} pick={(via) => onChange(sendWith(via, stored))} />
+        </Field>
+      )}
+      <Field
+        label={webhook ? i18n.t('Webhook address') : i18n.t('MQTT topic')}
+        explanation={joined ? explanation : undefined}
+        error={error}
+      >
         <input
           {...plain}
           name={name}
@@ -311,6 +317,7 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
             <section className="form ps-section" aria-labelledby="ha-automations">
               <h4 id="ha-automations">{i18n.t('Automation buttons')}</h4>
               {automations.map((entry, index) => {
+                const saved = stored.automations.find((other) => other.key === entry.key);
                 const name = entry.name.trim() || i18n.t('Button {{number}}', { number: index + 1 });
                 return (
                   <div key={entry.key} className="form home-automation" role="group" aria-label={name}>
@@ -354,13 +361,19 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                             autoComplete="off"
                             onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
                           />
+                          <Select<Via>
+                            label={i18n.t('Send with')}
+                            value={entry.via}
+                            options={vias}
+                            pick={(via) => setAutomation(entry.key, { saved: undefined, ...sendWith(via, saved) })}
+                          />
                         </div>
                       )}
                     </Field>
                     <TargetFields
                       name={`${entry.key}-target`}
                       value={entry}
-                      stored={stored.automations.find((other) => other.key === entry.key)}
+                      joined
                       topic={`printer-hub/${id}/automation`}
                       explanation={i18n.t(
                         'MQTT sends PRESS to the topic. A webhook is called with "action": "automation" and the name of the button.'

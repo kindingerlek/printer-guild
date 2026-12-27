@@ -382,8 +382,16 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await until("!document.querySelector('dialog[open]')");
       assert.match(await run(`return (${icon}).ariaLabel`), /lightbulb/);
       // The icon is inside the field, and a line parts the buttons from the one that adds more.
-      const inside = await run("const f = document.querySelector('.icon-input'), i = f.querySelector('input').getBoundingClientRect(), b = f.querySelector('button').getBoundingClientRect(); return b.left > i.left && b.top > i.top && b.bottom < i.bottom && b.width >= 44");
+      const inside = await run("const f = document.querySelector('.icon-input'), i = f.querySelector('input').getBoundingClientRect(), b = f.querySelector('button').getBoundingClientRect(), s = f.querySelector('.select').getBoundingClientRect(); return b.left > i.left && b.top > i.top && b.bottom < i.bottom && b.width >= 44 && s.right < i.right && s.top > i.top && s.bottom < i.bottom && s.left > b.right");
       assert.ok(inside);
+      // The select starts where the arrows above it do.
+      const starts = await run("const g = document.querySelector('.home-automation'); return ['.icon-input > .select', '[aria-label^=Move]'].map((s) => Math.round(g.querySelector(s).getBoundingClientRect().left))");
+      assert.equal(starts[0], starts[1]);
+      const send = "document.querySelector('.home-automation .icon-input [data-select]')";
+      assert.equal(await run(`return (${send}).ariaLabel`), 'Send with');
+      await pick(send, 'MQTT');
+      await until("document.querySelector('.home-automation [name$=-target]').placeholder.startsWith('printer-hub/')");
+      await pick(send, 'Webhook');
       const lines = await run("return [...document.querySelectorAll('.home-automation')].map((e) => { const s = getComputedStyle(e); return [s.borderTopWidth, s.borderBottomWidth]; })");
       assert.deepEqual(lines, [['0px', '0px'], ['1px', '1px']]);
       await shot('automations');
