@@ -1,7 +1,7 @@
 // A pretend Home Assistant with one smart plug per printer, for trying the
 // power button without a real one. Each plug takes commands by webhook or MQTT
 // and reports its state on a retained MQTT topic:
-//   POST /api/webhook/<id>-power   {"action":"power_on"} or {"action":"power_off"}
+//   POST /api/webhook/<id>-power-simulated   {"action":"power_on"} or {"action":"power_off"}
 //   plugs/<id>/set                 ON or OFF
 //   plugs/<id>/state               ON or OFF (published)
 //   GET or POST /plugs/<id>        {"state":"on"}: read it, or flip it like someone at the plug
@@ -36,8 +36,8 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
       for await (const chunk of req) text += chunk;
       const body = text ? JSON.parse(text) : {};
       const { pathname } = new URL(req.url, 'http://x');
-      const hook = pathname === '/api/webhook/test' ? body.printer : /^\/api\/webhook\/(.+)-power$/.exec(pathname)?.[1];
-      if (pathname === '/api/webhook/test' && req.method === 'POST' && (!states.has(hook) || !['power_on', 'power_off'].includes(body.action)))
+      const hook = pathname === '/api/webhook/shared-test-webhook' ? body.printer : /^\/api\/webhook\/(.+)-power-simulated$/.exec(pathname)?.[1];
+      if (pathname === '/api/webhook/shared-test-webhook' && req.method === 'POST' && (!states.has(hook) || !['power_on', 'power_off'].includes(body.action)))
         return reply(400, { error: 'Unknown printer or power action' });
       if (hook && req.method === 'POST') {
         calls.push({ id: hook, action: body.action });

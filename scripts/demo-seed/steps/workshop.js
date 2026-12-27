@@ -80,7 +80,7 @@ When('{person} switches off the light of the {printer}', (who, printer) =>
 When('Admin connects the {printer}’s smart plug and a {string} button to Home Assistant', (printer, button) =>
   event(`Admin connected the ${PRINTERS[printer]}’s smart plug and a “${button}” button to Home Assistant.`, () => {
     // A reserved name that never resolves, so the buttons can't reach a real device.
-    const webhook = (id) => ({ via: 'webhook', target: `http://homeassistant.invalid:8123/api/webhook/${id}` });
+    const webhook = (id) => ({ via: 'webhook', target: `http://homeassistant.invalid:8123/api/webhook/${id}-demo-webhook` });
     return put('admin', '/api/home-assistant/actions', {
       power: { [printer]: { ...webhook(`${printer}-power`), state: { via: 'webhook' } } },
       automations: [{ name: button, printer, ...webhook(button.toLowerCase().replaceAll(' ', '-')) }],

@@ -17,6 +17,8 @@ If you use a reverse proxy with `TRUST_PROXY=true`, check that it adds the clien
 address to `X-Forwarded-For`. With more than one proxy, set how many there are instead.
 
 ### Added
+- **Show me how** in **Settings → Home Assistant** gives the steps to set up a printer's power
+  button and power state, for a webhook or MQTT, with the automation ready to paste.
 - **Reopen** a request you cancelled after it was approved. The same file needs no new review.
 - **Files of print requests** have their own line under **Settings → Storage**.
 - **What differs from the base profile is marked** in **Settings → Users → Permissions**: each
@@ -24,6 +26,8 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
   others say whether they were removed or have another reach.
 
 ### Changed
+- **New Home Assistant webhooks need an ID of at least 16 characters.** Those already saved
+  keep working. The field shows the start of the saved address.
 - **Printing without a request needs its own permission.** **Print without a request**
   covers printing any file and reprinting. Only admins have it by default: operators, and
   accounts with customized permissions, now print approved requests from the queue unless

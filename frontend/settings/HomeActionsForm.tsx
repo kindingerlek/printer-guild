@@ -10,6 +10,8 @@ import { RowActions } from '../components/RowActions';
 import { Select } from '../components/Select';
 import { isChanged, problems, toDraft } from './homeActions';
 import type { Automation, Draft, HomeActionsInfo, Plug, Source, Target, Via } from './homeActions';
+import { PowerGuide, PowerStateGuide } from './HomeAssistantGuide';
+import { powerTopic, stateTopic } from './homeGuide';
 import { useLeaveGuard } from '../components/useLeaveGuard';
 
 export type { HomeActionsInfo } from './homeActions';
@@ -50,16 +52,12 @@ function TargetFields({
           }
         />
       </Field>
-      <Field
-        label={webhook ? i18n.t('Webhook address') : i18n.t('MQTT topic')}
-        help={webhook && value.saved && i18n.t('Saved for {{host}}. Leave blank to keep it', { host: value.saved })}
-        error={error}
-      >
+      <Field label={webhook ? i18n.t('Webhook address') : i18n.t('MQTT topic')} error={error}>
         <input
           {...plain}
           name={name}
           value={value.target}
-          placeholder={webhook ? 'http://homeassistant.local:8123/api/webhook/…' : topic}
+          placeholder={webhook ? value.saved || 'http://homeassistant.local:8123/api/webhook/…' : topic}
           onChange={(event) => onChange({ ...value, target: event.target.value })}
         />
       </Field>
@@ -68,13 +66,13 @@ function TargetFields({
 }
 
 function SourceFields({
-  id,
+  printer,
   value,
   stored,
   onChange,
   error,
 }: {
-  id: string;
+  printer: PrinterName;
   value?: Source | null;
   stored?: Source | null;
   onChange: (next: Source | null) => void;
@@ -99,7 +97,12 @@ function SourceFields({
       >
         <Select<Via | ''>
           value={value?.via || ''}
-          options={[{ id: '', text: i18n.t('Not reported') }, ...vias]}
+          options={[
+            { id: '', text: i18n.t('Not reported') },
+            // The hub's own address, unlike the webhook of the power buttons.
+            { id: 'webhook', text: i18n.t('printer-guild webhook') },
+            { id: 'mqtt', text: 'MQTT' },
+          ]}
           pick={(via) => {
             setCopied(false);
             if (stored && stored.via === via) onChange(stored);
@@ -113,7 +116,7 @@ function SourceFields({
             {...plain}
             name="state-topic"
             value={value.topic}
-            placeholder={`printer-hub/${id}/power/state`}
+            placeholder={stateTopic(printer.id)}
             onChange={(event) => onChange({ via: 'mqtt', topic: event.target.value })}
           />
         </Field>
@@ -151,6 +154,7 @@ function SourceFields({
           )}
         </Field>
       )}
+      {value && <PowerStateGuide printer={printer} value={value} address={address} />}
     </>
   );
 }
@@ -276,7 +280,7 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                   name="power-target"
                   value={plug}
                   stored={stored.power[id]}
-                  topic={`printer-hub/${id}/power`}
+                  topic={powerTopic(id)}
                   explanation={i18n.t(
                     'MQTT sends ON or OFF to the topic. A webhook is called with "action": "power_on" or "power_off".'
                   )}
@@ -284,12 +288,13 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                   onChange={(next) => setPlug(id, { ...next, state: plug.state })}
                 />
               )}
+              {plug && <PowerGuide printer={printer} value={plug} />}
             </section>
             {plug && (
               <section className="form ps-section" aria-labelledby="ha-power-state">
                 <h4 id="ha-power-state">{i18n.t('Power state')}</h4>
                 <SourceFields
-                  id={id}
+                  printer={printer}
                   value={plug.state}
                   stored={stored.power[id]?.state}
                   error={errors['state-topic']}

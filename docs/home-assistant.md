@@ -109,13 +109,16 @@ automation, such as an exhaust fan. The hub doesn't control the plug itself; an
 automation in Home Assistant does.
 
 In **Settings → Home Assistant → Power and automations**, pick a printer. You can change
-several before saving: one save covers them all. Choose for each button:
+several before saving: one save covers them all. **Show me how**, under **Power** and
+**Power state**, gives the steps for what you chose, with the automation ready to paste.
+Choose for each button:
 
 - **Webhook:** the address of a
   [webhook trigger](https://www.home-assistant.io/docs/automation/trigger/#webhook-trigger),
   such as `http://homeassistant.local:8123/api/webhook/<id>`. No MQTT broker is
-  needed. Use a long random ID: anyone who knows the address can use it. The hub
-  keeps it in `data/home-actions.json` and doesn't send it back to the browser.
+  needed. Use a long random ID, of at least 16 characters: anyone who knows the address can use it. The hub
+  keeps it in `data/home-actions.json` and only shows its start afterwards. Leave the
+  field blank to keep the saved one.
 - **MQTT:** a topic. This uses the broker connection above, which must be on.
 
 | Button | Webhook (`POST`, JSON) | MQTT payload |
@@ -155,10 +158,10 @@ check the ID if nothing happens.
 The power switch shows what Home Assistant last reported. Under **Power state**,
 choose:
 
-- **Webhook:** save, then copy the address the hub shows. Home Assistant calls it
+- **printer-guild webhook:** save, then copy the address the hub shows. Home Assistant calls it
   with `POST` and `{"state":"on"}` or `{"state":"off"}`. The address is a secret:
   whoever has it can report a wrong state, but can't do anything else. To replace
-  it, choose **Not reported**, save, and choose **Webhook** again.
+  it, choose **Not reported**, save, and choose **printer-guild webhook** again.
 - **MQTT:** a topic that carries `ON` or `OFF`, or JSON such as `{"state":"ON"}`.
 - **Not reported:** the printer counts as on while it answers the hub.
 

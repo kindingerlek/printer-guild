@@ -1370,8 +1370,8 @@ test('power buttons follow permissions and never offer to end a print without on
   assert.match(renderPowerOff(printer({ temps: { nozzle: { cur: 180 } } }), off), /once it cools/);
   assert.doesNotMatch(renderPowerOff(printer(), off), /once it cools|after the print/);
 
-  const form = renderHomeActions({ power: { sim: { via: 'webhook', target: '', saved: 'ha:8123' } }, automations: [] }, [{ id: 'sim', name: 'Sim' }]);
-  assert.match(form, /Saved for ha:8123/);
+  const form = renderHomeActions({ power: { sim: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...' } }, automations: [] }, [{ id: 'sim', name: 'Sim' }]);
+  assert.match(form, /placeholder="http:\/\/ha:8123\/api\/webhook\/f48s\.\.\."/);
 });
 
 test('Home Assistant button messages from the server are translated', () => {

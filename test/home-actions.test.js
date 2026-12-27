@@ -25,7 +25,7 @@ async function fakeHome() {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  home.url = `http://127.0.0.1:${server.address().port}/api/webhook/secret-id`;
+  home.url = `http://127.0.0.1:${server.address().port}/api/webhook/secret-id-0123456789`;
   home.close = () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); });
   return home;
 }
@@ -316,7 +316,7 @@ test('the power button switches a printer off and on through a fake Home Assista
       assert.fail(`the printer didn't turn ${online ? 'on' : 'off'}: ${JSON.stringify((await sim()).power)}`);
     };
     await until(() => ha.broker.sessions.size > 0);
-    for (const target of [{ via: 'webhook', target: `${ha.url}/api/webhook/sim-power` }, { via: 'mqtt', target: 'plugs/sim/set' }]) {
+    for (const target of [{ via: 'webhook', target: `${ha.url}/api/webhook/sim-power-simulated` }, { via: 'mqtt', target: 'plugs/sim/set' }]) {
       const power = { sim: { ...target, state: { via: 'mqtt', topic: 'plugs/sim/state' } } };
       assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power, automations: [] } })).status, 200);
       await settles(true);
@@ -336,7 +336,7 @@ test('the power button switches a printer off and on through a fake Home Assista
 test('the shared test webhook switches the printer named in the request', async () => {
   const ha = await fakeHomeAssistant({ plugs: ['sim', 'other'] });
   try {
-    const send = (body) => fetch(`${ha.url}/api/webhook/test`, {
+    const send = (body) => fetch(`${ha.url}/api/webhook/shared-test-webhook`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     assert.equal((await send({ action: 'power_off', printer: 'sim' })).status, 200);
@@ -354,7 +354,7 @@ test('the simulator can fail webhook calls without changing power', async () => 
   const values = [0.7, 0.69];
   const ha = await fakeHomeAssistant({ plugs: ['sim'], successRate: 0.7, random: () => values.shift() });
   try {
-    const send = () => fetch(`${ha.url}/api/webhook/test`, {
+    const send = () => fetch(`${ha.url}/api/webhook/shared-test-webhook`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'power_off', printer: 'sim' }),
     });
@@ -364,4 +364,21 @@ test('the simulator can fail webhook calls without changing power', async () => 
     assert.equal(ha.states.get('sim'), 'off');
   } finally { await ha.close(); }
   await assert.rejects(fakeHomeAssistant({ successRate: 1.1 }), /between 0 and 1/);
+});
+
+test('a saved webhook is only shown by its start', () => {
+  const s = setup();
+  try {
+    const shown = (target) => s.actions.configure({ power: { p: { via: 'webhook', target } }, automations: [] }).power.p;
+    const long = shown('http://homeassistant.local:8123/api/webhook/f48s0123456789abcdef');
+    assert.equal(long.saved, 'http://homeassistant.local:8123/api/webhook/f48s...');
+    assert.equal(long.target, '');
+    assert.equal(shown('https://ha/hidden/abcdefgh01234567/').saved, 'https://ha/abcd...');
+    for (const short of ['http://ha/api/webhook/abcdefgh0123456', 'http://ha/api/webhook/abc?key=0123456789abcdef'])
+      assert.throws(() => shown(short), /at least 16 characters/);
+    // One saved before that was asked for stays while the field is blank.
+    s.actions.data.power.p.target = 'http://ha/api/webhook/ad5m-power';
+    assert.equal(shown('').saved, 'http://ha/api/webhook/ad5m...');
+    assert.equal(s.actions.data.power.p.target, 'http://ha/api/webhook/ad5m-power');
+  } finally { s.done(); }
 });

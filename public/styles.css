@@ -1275,6 +1275,18 @@ fieldset.ps-form { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media (max-width: 600px) { .ps-section .form-row { grid-template-columns: minmax(0, 1fr); } }
 .ps-advanced summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
 .ps-advanced[open] > summary { margin-bottom: var(--space-field); }
+.ps-guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-section); margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+.ps-guide p { margin: 0; overflow-wrap: anywhere; }
+.ps-guide li > * + * { margin-top: calc(var(--space-inline) * 1.5); }
+.ps-code { position: relative; }
+.ps-code pre { margin: 0; padding: 8px 48px 8px 10px; border-radius: var(--r); background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ps-code > .btn { position: absolute; top: 2px; right: 2px; }
+@media (pointer: coarse) { .ps-code pre { box-sizing: border-box; min-height: 48px; padding-right: 54px; } } /* its button is 44px */
+/* Mixed with the text color, so that they can be read in every theme. */
+.yaml-key { color: color-mix(in srgb, var(--info) 70%, var(--text)); }
+.yaml-string { color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
+.yaml-value { color: color-mix(in srgb, var(--warn) 70%, var(--text)); }
+.yaml-template { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
 .ps-result { margin: 0; font-size: 14px; padding: 8px 12px; border-radius: var(--r); }
 .ps-result.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .ps-result.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }

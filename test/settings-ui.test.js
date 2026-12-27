@@ -8,9 +8,10 @@ const esbuild = require('esbuild');
 const { bundle } = require('./frontend-bundle');
 const { chrome, startBrowser } = require('./browser');
 
-const { canOpenPage, settingsViews, toDraft, isChanged, problems, renderApp } = bundle(`
+const { canOpenPage, settingsViews, toDraft, isChanged, problems, renderApp, guideWebhook, powerMqttYaml, restCommandYaml, stateWebhookYaml } = bundle(`
   export { canOpenPage, settingsViews } from './frontend/components/SettingsTabs';
   export * from './frontend/settings/homeActions';
+  export * from './frontend/settings/homeGuide';
   export { renderApp } from './frontend/test-entry';
 `);
 
@@ -68,7 +69,7 @@ test('#settings opens the printers, or the general settings for those without th
 
 test('a printer counts as changed only while it differs from what is saved', () => {
   const stored = toDraft({
-    power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: null } },
+    power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: null } },
     automations: [{ id: '1', name: 'Fan', printer: 'b', via: 'mqtt', target: 'hub/fan' }],
   });
   const typed = { ...stored, power: { a: { ...stored.power.a, target: 'http://ha/x' } } };
@@ -79,12 +80,26 @@ test('a printer counts as changed only while it differs from what is saved', () 
 
 test('problems are named by field, and a saved webhook can stay blank', () => {
   const draft = {
-    power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: { via: 'mqtt', topic: 'hub/+' } }, b: { via: 'webhook', target: 'ha' } },
+    power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: { via: 'mqtt', topic: 'hub/+' } }, b: { via: 'webhook', target: 'ha' } },
     automations: [{ key: 'n', name: ' ', printer: 'b', via: 'mqtt', target: '' }],
   };
   assert.deepEqual(Object.keys(problems(draft, 'a')), ['state-topic']);
   assert.deepEqual(Object.keys(problems(draft, 'b')), ['power-target', 'n-name', 'n-target']);
-  assert.deepEqual(problems({ power: { a: { via: 'webhook', target: 'http://ha:8123/api/webhook/x' } }, automations: [] }, 'a'), {});
+  assert.match(problems({ power: { a: { via: 'webhook', target: 'http://ha:8123/api/webhook/abcdefgh0123456' } }, automations: [] }, 'a')['power-target'], /at least 16 characters/);
+  assert.deepEqual(problems({ power: { a: { via: 'webhook', target: 'http://ha:8123/api/webhook/x-0123456789abcdef' } }, automations: [] }, 'a'), {});
+});
+
+test('the Home Assistant guides use what is in the form', () => {
+  assert.deepEqual(guideWebhook('a', { via: 'webhook', target: ' https://ha/api/webhook/mine-0123456789ab ' }), { id: 'mine-0123456789ab', address: 'https://ha/api/webhook/mine-0123456789ab' });
+  const made = guideWebhook('a', { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...' });
+  assert.match(made.id, /^[0-9a-f]{32}$/);
+  assert.equal(made.address, `http://ha:8123/api/webhook/${made.id}`);
+  assert.equal(guideWebhook('a', { via: 'webhook', target: 'http://' }).id, made.id);
+  assert.notEqual(guideWebhook('b', { via: 'webhook', target: '' }).id, made.id);
+  assert.match(powerMqttYaml('Ana\'s "X": 1', 'plug/set'), /^alias: "Ana's \\"X\\": 1: power"\n[^]*topic: "plug\/set"/);
+  // The automation calls the command that the other step adds.
+  const [, command] = /^  (\w+):$/m.exec(restCommandYaml('Kobra-X 2', 'http://hub/x'));
+  assert.ok(stateWebhookYaml('K', 'Kobra-X 2').includes(`rest_command.${command}\n`));
 });
 
 const page = `
@@ -133,7 +148,7 @@ const page = `
       : answers[url.split('?')[0]];
     return new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   };
-  const info = { power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: { via: 'webhook', token: 'secret' } } }, automations: [] };
+  const info = { power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: { via: 'webhook', token: 'secret' } } }, automations: [] };
   const views = {
     '': () => <div><HomeActionsForm info={info} printers={[{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bob' }]} /></div>,
     '#profiles': () => <ProfilesPage />,
@@ -218,15 +233,15 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await go('', "document.querySelector('[name=power-target]')");
       await shot('actions');
       assert.equal(await run("return document.querySelectorAll('fieldset').length"), 1);
-      assert.match(await run('return document.body.innerText'), /Saved for ha:8123/);
-      await type("document.querySelector('[name=power-target]')", 'http://ha:8123/api/webhook/x');
+      assert.equal(await run("return document.querySelector('[name=power-target]').placeholder"), 'http://ha:8123/api/webhook/f48s...');
+      await type("document.querySelector('[name=power-target]')", 'http://ha:8123/api/webhook/x-0123456789abcdef');
       await until("document.body.innerText.includes('Not saved yet: Ada')");
       await pick(printer, 'Bob');
       await until("!document.querySelector('[name=power-target]')");
       await click(button('Add automation button'));
       await until("document.body.innerText.includes('Not saved yet: Ada, Bob')");
       await pick(printer, 'Ada');
-      await until("document.querySelector('[name=power-target]')?.value === 'http://ha:8123/api/webhook/x'");
+      await until("document.querySelector('[name=power-target]')?.value === 'http://ha:8123/api/webhook/x-0123456789abcdef'");
       // What is missing is on the other printer.
       await click(button('Save all printers'));
       await until("document.activeElement.name?.endsWith('-name') && document.body.innerText.includes('Fill in this field')");
@@ -238,13 +253,64 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       assert.ok((await run('return document.documentElement.scrollWidth')) <= 390);
       await size(1280);
       await type('document.activeElement', 'Fan');
-      await type("document.querySelector('[name$=-target]')", 'http://ha:8123/api/webhook/fan');
+      await type("document.querySelector('[name$=-target]')", 'http://ha:8123/api/webhook/fan-0123456789abcdef');
       await click(button('Save all printers'));
       await until("sent.length === 1 && document.body.innerText.includes('Saved')");
       const [, body] = await run('return sent[0]');
-      assert.equal(body.power.a.target, 'http://ha:8123/api/webhook/x');
-      assert.deepEqual(body.automations, [{ name: 'Fan', printer: 'b', via: 'webhook', target: 'http://ha:8123/api/webhook/fan' }]);
+      assert.equal(body.power.a.target, 'http://ha:8123/api/webhook/x-0123456789abcdef');
+      assert.deepEqual(body.automations, [{ name: 'Fan', printer: 'b', via: 'webhook', target: 'http://ha:8123/api/webhook/fan-0123456789abcdef' }]);
       assert.doesNotMatch(await run('return document.body.innerText'), /Not saved yet/);
+    });
+
+    await t.test('the guides open in a dialog and follow what is chosen', async () => {
+      await go('', "document.querySelector('[name=power-target]')");
+      const select = (label) => `[...document.querySelectorAll('.hub-field')].find((f) => f.querySelector('label')?.textContent === '${label}').querySelector('[role=combobox]')`;
+      const how = (n) => `[...document.querySelectorAll('.ps-section > button')].filter((b) => b.textContent === 'Show me how')[${n}]`;
+      const guide = async (n, name) => {
+        await run(`const b = ${how(n)}; b.focus(); b.click()`);
+        await until("document.querySelector('dialog[open] .ps-guide')");
+        await shot(name);
+        const text = await run("return document.querySelector('dialog[open]').textContent");
+        await click("document.querySelector('dialog[open] [data-modal-close]')");
+        await until(`!document.querySelector('dialog[open]') && document.activeElement === ${how(n)}`);
+        return text;
+      };
+      assert.match(await run(`return (${select('Reported by')}).innerText`), /printer-guild webhook/);
+      assert.match(await guide(0, 'guide-power-webhook'), /trigger: webhook[^]*http:\/\/ha:8123\/api\/webhook\/[0-9a-f]{32}/);
+      assert.match(await guide(1, 'guide-state-webhook'), /rest_command:[^]*\/api\/hooks\/power\/secret/);
+      // The colors change nothing in what is copied, and long lines wrap.
+      await run("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.copiedText = text; } } })");
+      await click(how(0));
+      await until("document.querySelector('dialog[open] .yaml-key')");
+      const copy = "document.querySelector('dialog[open] .ps-code button')";
+      assert.equal(await run(`return (${copy}).textContent`), '');
+      await click(copy);
+      await until("document.querySelector('dialog[open] .ps-code [role=status]').textContent === 'Copied'");
+      assert.ok(await run("return copiedText.startsWith('alias: ') && copiedText === document.querySelector('dialog[open] pre').textContent"));
+      assert.ok(await run("return [...document.querySelectorAll('dialog[open] pre')].every((pre) => pre.scrollWidth <= pre.clientWidth)"));
+      await click("document.querySelector('dialog[open] [data-modal-close]')");
+      await until("!document.querySelector('dialog[open]')");
+      await size(390);
+      await guide(1, 'guide-phone');
+      assert.ok((await run('return document.documentElement.scrollWidth')) <= 390);
+      await size(1280);
+      await pick(select('Send with'), 'MQTT');
+      await pick(select('Reported by'), 'MQTT');
+      await until("document.querySelector('[name=state-topic]')");
+      await type("document.querySelector('[name=power-target]')", 'plug/set');
+      const power = await guide(0, 'guide-power-mqtt');
+      assert.match(power, /topic: "plug\/set"/);
+      assert.doesNotMatch(power, /webhook/i);
+      assert.match(await guide(1, 'guide-state-mqtt'), /mqtt\.publish[^]*printer-hub\/a\/power\/state/);
+      await pick(select('Reported by'), 'Not reported');
+      await until(`!${how(1)}`);
+      // Another printer has no address until it is saved.
+      await pick(printer, 'Bob');
+      await click("document.querySelector('.ps-section input[type=checkbox]')");
+      await until(select('Reported by'));
+      await pick(select('Reported by'), 'printer-guild webhook');
+      await until(how(1));
+      assert.match(await guide(1, 'guide-state-unsaved'), /save the settings and open it again/);
     });
 
     await t.test('leaving with something unsaved asks', async () => {
