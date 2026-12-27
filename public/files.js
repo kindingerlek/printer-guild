@@ -45,23 +45,7 @@ const Files = (() => {
     window.dispatchEvent(new CustomEvent('hub:open-printer-files', { detail: { printerId, printerName: printerName(printerId) } }));
   }
 
-  // Files dropped on a printer's control page.
-  async function uploadToPrinter(file, printerId, opts = {}) {
-    try {
-      const res = await upload(`/api/printers/${enc(printerId)}/upload?name=${enc(file.name)}`, file, opts.onProgress);
-      if (res.model) {
-        const item = library.find((i) => i.id === res.libraryId) || { id: res.libraryId, name: res.file };
-        toast(t('{{file}} is a model. Saved to the library; slice it to print.', { file: res.file }));
-        if (slicer.available) setTimeout(() => openSlice(item, printerId), 0);
-      } else {
-        toast(t('Sent {{file}} to {{printer}}', { file: res.file, printer: printerName(printerId) }));
-        if (opts.print) setTimeout(() => openPrint(printerId, res.file, { id: res.libraryId, content: res.content }), 0);
-      }
-      return true;
-    } catch (err) { toast(err.message, true); return false; }
-  }
-
-  window.PrinterFilesBridge = { uploadToPrinter, openPrint };
+  window.PrinterFilesBridge = { openPrint };
 
   // ---- Print dialog -----------------------------------------------------------
 
@@ -136,5 +120,5 @@ const Files = (() => {
   window.addEventListener('hub:slicer', refreshSlicer);
   window.addEventListener('hub:chrome', function first() { if (!window.HubChrome.snapshot().user) return; window.removeEventListener('hub:chrome', first); refreshSlicer(); });
   document.addEventListener('DOMContentLoaded', () => { refreshSlicer(); setInterval(refreshSlicer, 60000); });
-  return { openPrinterFiles, openPrint, setLibrary, setFolders, setInfo, renderLibrary, uploadToPrinter, showImage };
+  return { openPrinterFiles, openPrint, setLibrary, setFolders, setInfo, renderLibrary, showImage };
 })();

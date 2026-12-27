@@ -435,10 +435,20 @@ test('printer control locks movement during simulated printing and for read-only
   assert.match(operator, /New roll/);
 });
 
+test('the version opens its release, except in a development build', () => {
+  const { renderStatusLine, renderHeader } = componentModule.exports;
+  assert.match(
+    renderStatusLine({ hub: { version: '1.2.0' } }),
+    /href="https:\/\/github\.com\/kindingerlek\/printer-guild\/releases\/tag\/v1\.2\.0"[^>]*target="_blank"/
+  );
+  assert.doesNotMatch(renderStatusLine({ hub: { development: { branch: 'dev', worktree: '/x' } } }), /releases\/tag/);
+  assert.doesNotMatch(renderHeader('admin', 'printers'), /v1\.0/);
+});
+
 test('control page tabs name their section and keep one tab in the focus order', () => {
-  const html = componentModule.exports.renderControlTabs('files');
+  const html = componentModule.exports.renderControlTabs('filament');
   assert.match(html, /role="tablist" aria-label="Printer controls"/);
-  assert.match(html, /id="ctl-tab-files"[^>]*aria-selected="true" aria-controls="ctl-section-files" tabindex="0"/i);
+  assert.match(html, /id="ctl-tab-filament"[^>]*aria-selected="true" aria-controls="ctl-section-filament" tabindex="0"/i);
   assert.match(html, /id="ctl-tab-move"[^>]*aria-selected="false" aria-controls="ctl-section-move" tabindex="-1"/i);
 });
 
@@ -1970,7 +1980,7 @@ test('the status bar shows the checkout, running prints and the slicer', () => {
   const { renderStatusLine } = componentModule.exports;
   const plain = renderStatusLine({});
   assert.match(plain, /status-live all">Connected</);
-  assert.match(plain, /status-version">.*?v1\.0\.0</);
+  assert.match(plain, /status-version"[^>]*>.*?v1\.0\.0</);
   const reach = (...online) =>
     /status-live (\w+)">([^<]*)<strong>([^<]*)/
       .exec(renderStatusLine({ printers: online.map((on, i) => ({ id: `${i}`, name: 'P', status: 'idle', online: on })) }))

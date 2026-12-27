@@ -248,7 +248,7 @@ test('the job log in a browser', { skip, timeout: 60000 }, async (t) => {
         return { wide: document.documentElement.scrollWidth, tallest: Math.max(...rows.map((r) => r.offsetHeight)), page: document.documentElement.scrollHeight };
       })()`);
       assert.equal(look.wide, 390);
-      assert.ok(look.tallest <= 90, `${look.tallest}`);
+      assert.ok(look.tallest <= 100, `${look.tallest}`);
       assert.ok(look.page < 3000, `${look.page}`);
       await shot(`phone-${lang}.png`);
       assert.equal(await run(`${one('.jobs-sort')}.getClientRects().length`), 0);

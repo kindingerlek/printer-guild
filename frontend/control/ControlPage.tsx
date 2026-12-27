@@ -1,16 +1,11 @@
-import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
-import { SlidingThumb } from '../components/SlidingThumb';
-import { currentUser, may, mayPrintDirect, mayStop } from '../permissions';
+import { currentUser, may, mayStop } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
-import { Field } from '../components/Field';
 import { NoAccess } from '../components/NoAccess';
 import { Select } from '../components/Select';
 import { Hint } from '../components/Tooltip';
-import { UploadProgress } from '../components/UploadProgress';
-import type { UploadProgressState } from '../components/UploadProgress';
 import { MotionPanel } from './MotionPanel';
 import { ThermalPanel } from './ThermalPanel';
 import { FilamentPanel } from './FilamentPanel';
@@ -38,13 +33,9 @@ function ControlView({
   setSection: (id: ControlSection) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
-    [progress, setProgress] = useState<UploadProgressState>(null),
-    [uploadMode, setUploadMode] = useState<'upload' | 'print'>('upload'),
-    [uploading, setUploading] = useState(false),
     [lightBusy, setLightBusy] = useState(false),
     [unlocked, setUnlocked] = useState(false);
-  const canUpload = may('print:start') && may('library:upload'),
-    canControl = may('print:control'),
+  const canControl = may('print:control'),
     canStop = mayStop(currentUser(), printer),
     ctl = printer.capabilities?.control || {},
     job = printer.job,
@@ -111,18 +102,6 @@ function ControlView({
     }
   };
   const send: Send = (body, label) => run('control', body, label);
-  const upload = async (file?: File) => {
-    if (!file || !canUpload || uploading || (locked && uploadMode === 'print')) return;
-    setUploading(true);
-    try {
-      await window.PrinterFilesBridge.uploadToPrinter(file, printer.id, {
-        print: uploadMode === 'print',
-        onProgress: setProgress,
-      });
-    } finally {
-      setUploading(false);
-    }
-  };
   const phone = usePhone();
   // The same buttons and lock wherever they are drawn: with the status, or on a phone in a bar that stays in reach.
   const printBar =
@@ -132,7 +111,7 @@ function ControlView({
       (canStop && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status)));
   const printActions = (
     <>
-      {busy && printer.online && (canControl || canStop || may('printers:heat') || canUpload) && (
+      {busy && printer.online && (canControl || canStop || may('printers:heat')) && (
         <button
           className="switch"
           type="button"
@@ -170,7 +149,7 @@ function ControlView({
   const picker = (
     <Select
       className="ctl-picker"
-      label={phone ? i18n.t('Printer') : undefined}
+      label={i18n.t('Printer')}
       value={printer.id}
       pick={(id) => {
         location.hash = `#control/${encodeURIComponent(id)}`;
@@ -178,58 +157,12 @@ function ControlView({
       options={printers.map((item) => ({ id: item.id, text: item.name }))}
     />
   );
-  const files = (
-    <aside className="panel ctl-files">
-      {!phone && <Field label={i18n.t('Printer')}>{picker}</Field>}
-      {canUpload && (
-        <>
-          {mayPrintDirect() && (
-            <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
-              <SlidingThumb />
-              {(['upload', 'print'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="radio"
-                  disabled={locked && mode === 'print'}
-                  aria-checked={uploadMode === mode}
-                  onClick={() => setUploadMode(mode)}
-                >
-                  {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
-                </button>
-              ))}
-            </div>
-          )}
-          <FileDrop
-            id="ctl-drop"
-            hint={i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}
-            accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
-            disabled={uploading || (locked && uploadMode === 'print')}
-            onChange={(file) => {
-              if (file) void upload(file);
-            }}
-          />
-          <UploadProgress id="ctl-progress" value={progress} />
-        </>
-      )}
-      {may('printers:files') && (
-        <Button id="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
-          {i18n.t('Browse printer files…')}
-        </Button>
-      )}
-      {may('library:view') && (
-        <a className="btn ghost" href="#library">
-          {i18n.t('Open library')}
-        </a>
-      )}
-    </aside>
-  );
   const sections: { id: ControlSection; label: string }[] = [];
-  if (may('printers:move') && ctl.jog) sections.push({ id: 'move', label: i18n.t('Move') });
+  const canMove = may('printers:move') && !!ctl.jog;
+  if (canMove) sections.push({ id: 'move', label: i18n.t('Move') });
   if (ctl.temps?.length || ctl.fans?.length || printer.speed || printer.temps?.chamber)
     sections.push({ id: 'temperature', label: i18n.t('Temperature') });
   if (may('spools:view')) sections.push({ id: 'filament', label: i18n.t('Filament') });
-  if (canUpload || may('printers:files') || may('library:view')) sections.push({ id: 'files', label: i18n.t('Files') });
   const current = sections.some(({ id }) => id === section) ? section : sections[0]?.id;
   // Every section stays mounted, so what was typed is still there after changing tabs.
   const sectionProps = (id: ControlSection) => ({
@@ -242,14 +175,19 @@ function ControlView({
       ...(sections.length > 1 && { role: 'tabpanel', 'aria-labelledby': tabId(id) }),
     }),
   });
+  const move = canMove && (
+    <div {...sectionProps('move')}>
+      <MotionPanel printer={printer} send={send} readOnly={false} />
+    </div>
+  );
   return (
     <div ref={root} className={`ctl-react${phone ? ' phone' : ''}`} data-s={status}>
-      <div className="ctl-top">
-        {!phone && files}
+      <div className={`ctl-top${!phone && move ? ' with-move' : ''}`}>
+        {!phone && move}
         <CameraPanel printer={printer} />
         <aside className="panel ctl-status">
           <div className="head">
-            {phone && printers.length > 1 ? (
+            {printers.length > 1 ? (
               <>
                 <h2 className="visually-hidden">{printer.name}</h2>
                 {picker}
@@ -319,6 +257,11 @@ function ControlView({
               </dl>
             </>
           )}
+          {may('printers:files') && (
+            <Button className="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
+              {i18n.t('Browse printer files…')}
+            </Button>
+          )}
           <PowerControls
             printer={printer}
             user={currentUser()}
@@ -365,11 +308,7 @@ function ControlView({
       </div>
       {phone && sections.length > 1 && <ControlTabs sections={sections} current={current} onSelect={setSection} />}
       <div className="ctl-bottom">
-        {may('printers:move') && (
-          <div {...sectionProps('move')}>
-            <MotionPanel printer={printer} send={send} readOnly={false} />
-          </div>
-        )}
+        {phone && move}
         <div {...sectionProps('temperature')}>
           <ThermalPanel
             printer={printer}
@@ -389,7 +328,6 @@ function ControlView({
             />
           </div>
         )}
-        {phone && <div {...sectionProps('files')}>{files}</div>}
       </div>
       {printBar && (
         <div className="ctl-printbar" role="group" aria-label={i18n.t('Print controls')}>

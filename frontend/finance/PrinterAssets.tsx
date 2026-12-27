@@ -303,16 +303,18 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
           )}
           {admin && !users.length && <p role="status">{i18n.t('Mark partners in Settings → Users first.')}</p>}
           {canExpense && asset && (
-            <AddExpense
-              problem={
-                !asset.owners.length
-                  ? i18n.t('Set the owners of this printer first')
-                  : blocked
-                    ? i18n.t('Finish changing the weights first')
-                    : ''
-              }
-              open={() => setExpense(asset.id)}
-            />
+            <div className="asset-actions">
+              <AddExpense
+                problem={
+                  !asset.owners.length
+                    ? i18n.t('Set the owners of this printer first')
+                    : blocked
+                      ? i18n.t('Finish changing the weights first')
+                      : ''
+                }
+                open={() => setExpense(asset.id)}
+              />
+            </div>
           )}
         </div>
         {id && (

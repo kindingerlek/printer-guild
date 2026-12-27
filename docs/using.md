@@ -53,8 +53,9 @@ binary `.bgcode`), there are no pictures and the amounts are estimates.
 **Controls** on a printer card opens `#control/<printer>`, a full-page view of
 that printer:
 
-- **Files:** upload only, or upload & print (models go to the slicer).
-  Browse printer files.
+- **Move:** jog and home the axes, beside the camera. It's locked during a print.
+- **Browse printer files…:** what is on the printer and in the library, to send, print or
+  upload.
 - **Camera** at full size, with a fullscreen button. During a print, move the mouse
   to its bottom edge (or tap it) for the same progress bar as in
   [fullscreen](#fullscreen-camera). It works without a camera too.

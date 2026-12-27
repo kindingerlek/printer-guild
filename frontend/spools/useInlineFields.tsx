@@ -55,11 +55,9 @@ export function useInlineFields<Field extends string>(
     const props = { 'aria-label': name, value: editing ? draft : original[key], disabled: !editing || busy };
     return (
       <div className={long ? 'filament-field long-field' : 'filament-field'} data-editing={editing}>
-        {/* Its links have to work, so only the button edits it. */}
-        {long && (display || '—')}
         <button
           type="button"
-          className={long ? 'btn small' : 'filament-value'}
+          className={long ? 'filament-value long-edit' : 'filament-value'}
           disabled={busy || disabled}
           aria-label={i18n.t('Edit') + ' · ' + name}
           onClick={(e) => {
@@ -67,8 +65,10 @@ export function useInlineFields<Field extends string>(
             start(key);
           }}
         >
-          {long ? i18n.t('Edit') : display || '—'}
+          {!long && (display || '—')}
         </button>
+        {/* Over the button, which gets every click but those on its links. */}
+        {long && <div className="long-text">{display || '—'}</div>}
         <form
           hidden={!editing}
           noValidate

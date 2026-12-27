@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
 
-export type ControlSection = 'move' | 'temperature' | 'filament' | 'files';
+export type ControlSection = 'move' | 'temperature' | 'filament';
 
 // Phones, upright or sideways. There the page shows one section at a time.
 const phone = '(max-width: 600px), (max-height: 500px) and (max-width: 1000px) and (orientation: landscape)';
