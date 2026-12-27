@@ -38,6 +38,7 @@ const verdicts: Record<string, string> = {
   approved: 'Approved by {{name}}',
   rejected: 'Rejected by {{name}}',
   cancelled: 'Cancelled by {{name}}',
+  reopened: 'Reopened by {{name}}',
 };
 const causes: Record<string, string> = {
   replaced: 'A new version replaced it',
@@ -81,7 +82,7 @@ function Decision({ event }: { event: TimelineEvent }) {
           <DateTime value={event.at} focusable />
         </small>
       </p>
-      {event.kind !== 'cancelled' && (
+      {['approved', 'rejected'].includes(event.kind) && (
         <div className="request-verdict-why">
           <span>{i18n.t('Reason')}</span>
           {event.note ? <Markdown text={event.note} /> : <p>{i18n.t('No reason given')}</p>}
@@ -123,8 +124,8 @@ export function TimelineList({ events }: { events: TimelineEvent[] }) {
                 <PhotoGrid photos={sent.photos} />
               </>
             )}
-            {decisions.map((event) => (
-              <Decision key={event.kind} event={event} />
+            {decisions.map((event, at) => (
+              <Decision key={at} event={event} />
             ))}
             {!decisions.length && sent && (
               <p className="request-verdict" data-kind="none">

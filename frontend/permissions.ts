@@ -20,7 +20,7 @@ const views: Record<string, string[]> = {
   users: ['users:manage', 'permissions:manage'],
   storage: ['storage:view'],
   profiles: ['slicer:manage'],
-  'slicer-bridge': ['library:upload', 'slicer:manage', 'settings:manage'],
+  'slicer-bridge': ['library:upload', 'slicer:manage', 'slicer:connect'],
   'home-assistant': ['homeassistant:manage'],
 };
 export const canOpen = (user: User | null, view: string) =>
@@ -31,6 +31,8 @@ export const firstView = (user: User | null) => Object.keys(views).find((view) =
 export const currentUser = (): User | null =>
   (typeof window !== 'undefined' && window.HubChrome?.snapshot().user) || null;
 export const may = (claim: string, scope: Scope = 'own') => can(currentUser(), claim, scope);
+// Printing a file that isn't an approved request.
+export const mayPrintDirect = () => may('print:start') && may('print:direct');
 // Whether to offer Cancel: always, or only on the user's own print.
 export const mayStop = (user: User | null, printer: { ownJob?: string }) =>
   can(user, 'print:cancel', 'all') || (can(user, 'print:cancel') && !!printer.ownJob);

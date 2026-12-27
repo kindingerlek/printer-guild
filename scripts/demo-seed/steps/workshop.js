@@ -25,6 +25,9 @@ When('Admin gives {person} a library limit of {int} MB', (who, quotaMb) =>
   event(`Admin gave ${name(who)} a library limit of ${quotaMb} MB.`, () => patch('admin', `/api/users/${ids[who]}`, { quotaMb })));
 When('Admin limits {person} to the {printer}', (who, printer) =>
   event(`Admin limited ${name(who)} to the ${PRINTERS[printer]}.`, () => patch('admin', `/api/users/${ids[who]}`, { permissions: { ...PRESETS.member, printers: [printer] } })));
+When('Admin lets {person} print without a request', (who) =>
+  event(`Admin let ${name(who)} print without a request.`, () =>
+    patch('admin', `/api/users/${ids[who]}`, { permissions: { ...PRESETS.operator, claims: { ...PRESETS.operator.claims, 'print:direct': 'all' } } })));
 When('{person} adds the profile photo {string}', (who, file) =>
   event(`${name(who)} added a profile photo.`, () => patch(who, '/api/auth/avatar', { photo: fs.readFileSync(path.join(__dirname, '../avatars', file)).toString('base64') })));
 When('{person} leaves the workshop, and Admin deletes the account and moves its files to {person}', (who, heir) =>
@@ -77,20 +80,21 @@ When('{person} switches off the light of the {printer}', (who, printer) =>
 
 // ---- Home Assistant and notifications ----------------------------------------------------
 
-When('Admin connects the {printer}’s smart plug and a {string} button to Home Assistant', (printer, button) =>
-  event(`Admin connected the ${PRINTERS[printer]}’s smart plug and a “${button}” button to Home Assistant.`, () => {
-    // A reserved name that never resolves, so the buttons can't reach a real device.
-    const webhook = (id) => ({ via: 'webhook', target: `http://homeassistant.invalid:8123/api/webhook/${id}` });
+When('Admin connects the {printer}’s smart plug and the buttons {string} and {string} to Home Assistant', (printer, lights, desk) =>
+  event(`Admin connected the ${PRINTERS[printer]}’s smart plug and the buttons “${lights}” and “${desk}” to Home Assistant.`, async () => {
+    // The simulated one in compose.demo.yaml, so the buttons can't reach a real device.
+    const host = 'simulated-home-assistant';
+    await put('admin', '/api/home-assistant', { enabled: true, url: `mqtt://${host}:1883` });
+    const webhook = (id) => ({ via: 'webhook', target: `http://${host}:8123/api/webhook/${id}` });
+    const button = (name, icon) => ({ name, icon, printer, ...webhook(`${name.toLowerCase().replaceAll(' ', '-')}-demo-webhook`) });
     return put('admin', '/api/home-assistant/actions', {
-      power: { [printer]: { ...webhook(`${printer}-power`), state: { via: 'webhook' } } },
-      automations: [{ name: button, printer, ...webhook(button.toLowerCase().replaceAll(' ', '-')) }],
+      power: { [printer]: { ...webhook(`${printer}-power-simulated`), state: { via: 'mqtt', topic: `plugs/${printer}/state` } } },
+      automations: [button(lights, 'lightbulb'), button(desk, 'lamp-desk')],
     });
   }));
 When('Home Assistant reports that the {printer}’s plug is on', (printer) =>
-  event(`Home Assistant reported that the ${PRINTERS[printer]}’s plug is on.`, async () => {
-    const { token } = (await get('admin', '/api/home-assistant/actions')).power[printer].state;
-    await post('admin', `/api/hooks/power/${token}`, { state: 'on' });
-  }));
+  event(`Home Assistant reported that the ${PRINTERS[printer]}’s plug is on.`, () =>
+    until('the plug is reported', async () => (await printerState(printer)).power?.reported === 'on', 60)));
 When('{person} turns off notifications about printers coming back online', (who) =>
   event(`${name(who)} turned off notifications about printers coming back online.`, () =>
     put(who, '/api/notifications/settings', { types: [{ type: 'printer.online', bell: false, push: false }] })));

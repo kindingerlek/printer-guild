@@ -3,6 +3,7 @@ services:
   printer-guild-demo:
     build: .
     command: ["node", "server.js", "--config", "config.demo.json"]
+    mem_limit: ${HUB_MEMORY:-2g}
     ports:
       - "127.0.0.1:${HUB_DEMO_PORT:-3001}:3000"
     environment:
@@ -12,8 +13,24 @@ services:
       DATA_DIR: /data
       SPOOLMAN_URL: http://spoolman:8000
       TZ: ${TZ:-UTC}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     volumes:
       - printer-guild-demo-data:/data
+
+  # A pretend Home Assistant with a plug per printer. Its name is long so that it
+  # can't be mistaken for a real one on the network.
+  simulated-home-assistant:
+    build: .
+    command: ["node", "test/fake-home-assistant.js", "ad5m", "kobrax"]
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      HOST: 0.0.0.0
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/plugs/ad5m"]
 
   spoolman:
     image: ghcr.io/donkie/spoolman:0.27.1

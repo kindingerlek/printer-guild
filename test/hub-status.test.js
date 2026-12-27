@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { startHub } = require('./start-hub');
+const { sliceOutput } = require('./slice-output');
 const { freePort } = require('./free-port');
 const { lowDisk } = require('../lib/notifier');
 
@@ -17,17 +18,15 @@ test('little disk space needs both a small share and little left', () => {
 });
 
 test('the status has the queue, reviews, overdue maintenance, slicing and Spoolman', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-slicer-'));
   let finish;
   const slicer = http.createServer((req, res) => {
-    req.resume();
+    let text = '';
+    req.on('data', (chunk) => (text += chunk));
     req.on('end', async () => {
       let data = { ok: true, version: 'fake', vendors: {}, profiles: [] };
       if (req.url === '/slice') {
         await new Promise((resolve) => (finish = resolve));
-        const output = path.join(dir, 'out.gcode');
-        fs.writeFileSync(output, 'G1 X1');
-        data = { id: '1', output, stats: { material: 'PLA', layerHeight: 0.2 } };
+        data = { ...sliceOutput(JSON.parse(text), 'G1 X1'), stats: { material: 'PLA', layerHeight: 0.2 } };
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(data));
@@ -53,6 +52,7 @@ test('the status has the queue, reviews, overdue maintenance, slicing and Spoolm
     const people = {};
     for (const [username, permissions] of [
       ['ana', { claims: { 'printers:view': 'all', 'requests:view': 'own', 'print:submit': 'all', 'queue:view': 'own', 'maintenance:view': 'all' }, printers: ['one'] }],
+      ['chief', { claims: { 'printers:view': 'all', 'requests:view': 'own', 'print:submit': 'all' }, printers: 'all' }],
       ['bia', { claims: { 'printers:view': 'all' }, printers: 'all' }],
     ]) {
       const made = await hub.call('/api/users', { cookie: hub.admin, body: { username, password: 'some-password-1', role: 'member', permissions } });
@@ -66,12 +66,12 @@ test('the status has the queue, reviews, overdue maintenance, slicing and Spoolm
     const gcode = '; filament_type = PLA\n; filament used [g] = 10\n; estimated printing time (normal mode) = 1h 0m 0s\nG1 X1 E1';
     const ask = async (cookie, title) => {
       const { status: code, data } = await hub.call('/api/print-requests', {
-        cookie, body: { title, notes: '', fileName: `${title}.gcode`, fileBase64: Buffer.from(gcode).toString('base64') },
+        cookie, body: { title, notes: '', fileName: `${title}.gcode`, file: Buffer.from(gcode) },
       });
       assert.equal(code, 201, JSON.stringify(data));
       return data;
     };
-    const secret = await ask(hub.admin, 'Secret');
+    const secret = await ask(people.chief, 'Secret');
     await ask(people.ana, 'Hook');
     assert.equal((await status(hub.admin)).reviews, 2);
     const decided = await hub.call(`/api/print-requests/${secret.id}/decision`, {
@@ -99,6 +99,5 @@ test('the status has the queue, reviews, overdue maintenance, slicing and Spoolm
   } finally {
     await hub.stop();
     slicer.close();
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

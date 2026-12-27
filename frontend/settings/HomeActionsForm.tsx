@@ -8,8 +8,11 @@ import { Field } from '../components/Field';
 import { Panel } from '../components/Panel';
 import { RowActions } from '../components/RowActions';
 import { Select } from '../components/Select';
-import { isChanged, problems, toDraft } from './homeActions';
+import { isChanged, moveAutomation, problems, toDraft } from './homeActions';
 import type { Automation, Draft, HomeActionsInfo, Plug, Source, Target, Via } from './homeActions';
+import { PowerGuide, PowerStateGuide } from './HomeAssistantGuide';
+import { powerTopic, stateTopic } from './homeGuide';
+import { IconPicker } from '../icons/IconPicker';
 import { useLeaveGuard } from '../components/useLeaveGuard';
 
 export type { HomeActionsInfo } from './homeActions';
@@ -21,6 +24,10 @@ const vias = [
   { id: 'mqtt' as const, text: 'MQTT' },
 ];
 
+// Going back to the way that is saved brings its address back.
+const sendWith = (via: Via, stored?: Target): Target =>
+  stored?.via === via ? { via, target: stored.target, saved: stored.saved } : { via, target: '' };
+
 function TargetFields({
   name,
   value,
@@ -29,6 +36,7 @@ function TargetFields({
   topic,
   explanation,
   error,
+  joined = false,
 }: {
   name: string;
   value: Target;
@@ -37,29 +45,26 @@ function TargetFields({
   topic: string;
   explanation: string;
   error?: string;
+  joined?: boolean; // the way to send is chosen in the field above
 }) {
   const webhook = value.via === 'webhook';
   return (
     <>
-      <Field label={i18n.t('Send with')} explanation={explanation}>
-        <Select<Via>
-          value={value.via}
-          options={vias}
-          pick={(via) =>
-            onChange(stored?.via === via ? { via, target: stored.target, saved: stored.saved } : { via, target: '' })
-          }
-        />
-      </Field>
+      {!joined && (
+        <Field label={i18n.t('Send with')} explanation={explanation}>
+          <Select<Via> value={value.via} options={vias} pick={(via) => onChange(sendWith(via, stored))} />
+        </Field>
+      )}
       <Field
         label={webhook ? i18n.t('Webhook address') : i18n.t('MQTT topic')}
-        help={webhook && value.saved && i18n.t('Saved for {{host}}. Leave blank to keep it', { host: value.saved })}
+        explanation={joined ? explanation : undefined}
         error={error}
       >
         <input
           {...plain}
           name={name}
           value={value.target}
-          placeholder={webhook ? 'http://homeassistant.local:8123/api/webhook/…' : topic}
+          placeholder={webhook ? value.saved || 'http://homeassistant.local:8123/api/webhook/…' : topic}
           onChange={(event) => onChange({ ...value, target: event.target.value })}
         />
       </Field>
@@ -68,13 +73,13 @@ function TargetFields({
 }
 
 function SourceFields({
-  id,
+  printer,
   value,
   stored,
   onChange,
   error,
 }: {
-  id: string;
+  printer: PrinterName;
   value?: Source | null;
   stored?: Source | null;
   onChange: (next: Source | null) => void;
@@ -99,7 +104,12 @@ function SourceFields({
       >
         <Select<Via | ''>
           value={value?.via || ''}
-          options={[{ id: '', text: i18n.t('Not reported') }, ...vias]}
+          options={[
+            { id: '', text: i18n.t('Not reported') },
+            // The hub's own address, unlike the webhook of the power buttons.
+            { id: 'webhook', text: i18n.t('printer-guild webhook') },
+            { id: 'mqtt', text: 'MQTT' },
+          ]}
           pick={(via) => {
             setCopied(false);
             if (stored && stored.via === via) onChange(stored);
@@ -113,7 +123,7 @@ function SourceFields({
             {...plain}
             name="state-topic"
             value={value.topic}
-            placeholder={`printer-hub/${id}/power/state`}
+            placeholder={stateTopic(printer.id)}
             onChange={(event) => onChange({ via: 'mqtt', topic: event.target.value })}
           />
         </Field>
@@ -151,6 +161,7 @@ function SourceFields({
           )}
         </Field>
       )}
+      {value && <PowerStateGuide printer={printer} value={value} address={address} />}
     </>
   );
 }
@@ -181,6 +192,11 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
       ...old,
       automations: old.automations.map((entry) => (entry.key === key ? { ...entry, ...next } : entry)),
     }));
+  const move = (key: string, by: -1 | 1) => {
+    const pressed = document.activeElement as HTMLElement | null;
+    flushSync(() => change((old) => ({ ...old, automations: moveAutomation(old.automations, key, by) })));
+    pressed?.focus(); // moving it in the page may take the focus away
+  };
   const save = async () => {
     // The printer on screen first; one that isn't has to be shown to be corrected.
     const wrong = [printer, ...printers].find((entry) => Object.keys(problems(draft, entry.id)).length);
@@ -276,7 +292,7 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                   name="power-target"
                   value={plug}
                   stored={stored.power[id]}
-                  topic={`printer-hub/${id}/power`}
+                  topic={powerTopic(id)}
                   explanation={i18n.t(
                     'MQTT sends ON or OFF to the topic. A webhook is called with "action": "power_on" or "power_off".'
                   )}
@@ -284,12 +300,13 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                   onChange={(next) => setPlug(id, { ...next, state: plug.state })}
                 />
               )}
+              {plug && <PowerGuide printer={printer} value={plug} />}
             </section>
             {plug && (
               <section className="form ps-section" aria-labelledby="ha-power-state">
                 <h4 id="ha-power-state">{i18n.t('Power state')}</h4>
                 <SourceFields
-                  id={id}
+                  printer={printer}
                   value={plug.state}
                   stored={stored.power[id]?.state}
                   error={errors['state-topic']}
@@ -300,6 +317,7 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
             <section className="form ps-section" aria-labelledby="ha-automations">
               <h4 id="ha-automations">{i18n.t('Automation buttons')}</h4>
               {automations.map((entry, index) => {
+                const saved = stored.automations.find((other) => other.key === entry.key);
                 const name = entry.name.trim() || i18n.t('Button {{number}}', { number: index + 1 });
                 return (
                   <div key={entry.key} className="form home-automation" role="group" aria-label={name}>
@@ -307,6 +325,16 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                       <strong>{name}</strong>
                       <RowActions
                         label={i18n.t('More actions for {{name}}', { name })}
+                        secondary={
+                          automations.length > 1
+                            ? ([-1, 1] as const).map((by) => ({
+                                label: i18n.t(by < 0 ? 'Move {{name}} up' : 'Move {{name}} down', { name }),
+                                icon: <path d={by < 0 ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />,
+                                disabled: busy || !automations[index + by],
+                                run: () => move(entry.key, by),
+                              }))
+                            : []
+                        }
                         more={[
                           {
                             label: i18n.t('Remove'),
@@ -322,18 +350,30 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                       />
                     </div>
                     <Field label={i18n.t('Button name')} error={errors[`${entry.key}-name`]}>
-                      <input
-                        name={`${entry.key}-name`}
-                        value={entry.name}
-                        maxLength={40}
-                        autoComplete="off"
-                        onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
-                      />
+                      {(control) => (
+                        <div className="icon-input">
+                          <IconPicker value={entry.icon} pick={(icon) => setAutomation(entry.key, { icon })} />
+                          <input
+                            {...control}
+                            name={`${entry.key}-name`}
+                            value={entry.name}
+                            maxLength={40}
+                            autoComplete="off"
+                            onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
+                          />
+                          <Select<Via>
+                            label={i18n.t('Send with')}
+                            value={entry.via}
+                            options={vias}
+                            pick={(via) => setAutomation(entry.key, { saved: undefined, ...sendWith(via, saved) })}
+                          />
+                        </div>
+                      )}
                     </Field>
                     <TargetFields
                       name={`${entry.key}-target`}
                       value={entry}
-                      stored={stored.automations.find((other) => other.key === entry.key)}
+                      joined
                       topic={`printer-hub/${id}/automation`}
                       explanation={i18n.t(
                         'MQTT sends PRESS to the topic. A webhook is called with "action": "automation" and the name of the button.'

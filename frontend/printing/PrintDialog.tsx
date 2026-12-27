@@ -50,12 +50,14 @@ interface Options {
   slots: Slot[];
   options: { key: string; label: string; default: boolean }[];
   unknownPrinter?: boolean;
+  content?: string | null; // which of the library's files is on the printer, if known
 }
 export interface PrintTarget {
   printerId: string;
   printerName: string;
   file: string;
   libraryItem: { id: string; name: string } | null;
+  content?: string; // of the file just sent
   // Starting a request from the queue: its approved file goes to the printer first.
   queued?: { id: string; version: number; title: string };
 }
@@ -280,6 +282,10 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
     load()
       .then((value) => {
         if (!active) return;
+        if (request.content && value.content !== undefined && value.content !== request.content)
+          throw new Error(
+            i18n.t('Another file with this name was sent to the printer. Send yours again before printing.')
+          );
         setOptions(value);
         setReadAt(Date.now());
         setMapping(
@@ -439,7 +445,7 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
       await api(`/api/printers/${encodeURIComponent(request.printerId)}/print`, 'POST', {
         ...(request.queued
           ? { request: { id: request.queued.id, version: request.queued.version } }
-          : { file: fileName }),
+          : { file: fileName, ...(options.content !== undefined ? { content: options.content } : {}) }),
         confirmedShortages: shortages,
         confirmedRolls: Object.fromEntries(
           options.colors.map((color) => [

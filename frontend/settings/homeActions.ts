@@ -1,15 +1,15 @@
 import i18n from '../i18n';
 
 export type Via = 'webhook' | 'mqtt';
-// `saved` is the server of a webhook that is already set; its address stays in the hub.
+// `saved` is the start of the address of a webhook that is already set; the rest stays in the hub.
 export type Target = { via: Via; target: string; saved?: string };
 // Where the plug's state comes from. The token is made by the hub when saved.
 export type Source = { via: 'webhook'; token?: string } | { via: 'mqtt'; topic: string };
 export type Plug = Target & { state?: Source | null };
-export type Automation = Target & { id?: string; key: string; name: string; printer: string };
+export type Automation = Target & { id?: string; key: string; name: string; icon?: string | null; printer: string };
 export type HomeActionsInfo = {
   power: Record<string, Plug>;
-  automations: (Target & { id: string; name: string; printer: string })[];
+  automations: (Target & { id: string; name: string; icon?: string | null; printer: string })[];
 };
 // Everything on the form, for all printers: they are saved together.
 export type Draft = { power: Record<string, Plug>; automations: Automation[] };
@@ -19,6 +19,15 @@ export const toDraft = ({ power, automations }: HomeActionsInfo): Draft => ({
   automations: automations.map((entry) => ({ ...entry, key: entry.id })),
 });
 
+// Changes places with the button before or after it on the same printer.
+export function moveAutomation(list: Automation[], key: string, by: -1 | 1): Automation[] {
+  const entry = list.find((other) => other.key === key);
+  const own = list.filter((other) => other.printer === entry?.printer);
+  const other = entry && own[own.indexOf(entry) + by];
+  if (!entry || !other) return list;
+  return list.map((item) => (item === entry ? other : item === other ? entry : item));
+}
+
 const summary = ({ power, automations }: Draft, printer: string) => {
   const plug = power[printer],
     state = plug?.state;
@@ -26,19 +35,24 @@ const summary = ({ power, automations }: Draft, printer: string) => {
     plug && [plug.via, plug.target.trim(), state?.via, state?.via === 'mqtt' && state.topic.trim()],
     automations
       .filter((entry) => entry.printer === printer)
-      .map((entry) => [entry.key, entry.name.trim(), entry.via, entry.target.trim()]),
+      .map((entry) => [entry.key, entry.name.trim(), entry.icon || '', entry.via, entry.target.trim()]),
   ]);
 };
 export const isChanged = (stored: Draft, draft: Draft, printer: string) =>
   summary(stored, printer) !== summary(draft, printer);
 
-function webhookOk(text: string) {
+function webhookProblem(text: string) {
+  let url: URL | undefined;
   try {
-    const url = new URL(text);
-    return /^https?:$/.test(url.protocol) && !url.username && !url.password && url.pathname !== '/';
+    url = new URL(text);
   } catch {
-    return false;
+    // Said below.
   }
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.pathname === '/')
+    return i18n.t('The webhook should look like http://homeassistant.local:8123/api/webhook/your-id');
+  // The ID is all that protects it.
+  const id = url.pathname.replace(/\/$/, '').split('/').pop() || '';
+  return id.length < 16 ? i18n.t('The webhook ID, at the end of the address, needs at least 16 characters') : '';
 }
 const topicProblem = (text: string) =>
   !text.trim()
@@ -49,9 +63,7 @@ const topicProblem = (text: string) =>
 function targetProblem({ via, target, saved }: Target) {
   if (via === 'mqtt') return topicProblem(target);
   if (!target.trim()) return saved ? '' : i18n.t('Fill in this field');
-  return webhookOk(target.trim())
-    ? ''
-    : i18n.t('The webhook should look like http://homeassistant.local:8123/api/webhook/your-id');
+  return webhookProblem(target.trim());
 }
 
 // What is wrong with a printer's fields, by name and in the order of the form. The

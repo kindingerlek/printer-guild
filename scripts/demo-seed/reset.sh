@@ -37,7 +37,7 @@ port() { docker port "$1" "$2" | head -n 1 | sed 's/.*://'; }
 demo build printer-guild-demo
 docker rm -f "$seeder" >/dev/null 2>&1 || true
 demo down -v
-demo up -d spoolman
+demo up -d --build spoolman simulated-home-assistant
 # TRUST_PROXY lets the story give each person an address of their own.
 demo run -d --name "$seeder" --no-deps -e TZ=UTC -e TRUST_PROXY=true -p 127.0.0.1::3000 -p 127.0.0.1::3999 printer-guild-demo \
   node --require /app/scripts/demo-seed/preload.js server.js --config config.demo.json >/dev/null

@@ -30,7 +30,16 @@ export function OutcomeDialog({ job, close }: { job: Job; close: () => void }) {
     <Modal size="small" title={i18n.t('Change outcome')} subtitle={job.item} onClose={close} busy={busy}>
       <Modal.Body>
         <form className="form" noValidate onSubmit={save}>
-          <Field label={i18n.t('Outcome')} help={i18n.t('Totals and the filament used follow the outcome.')}>
+          <Field
+            label={i18n.t('Outcome')}
+            help={[
+              i18n.t('Totals and the filament used follow the outcome.'),
+              ['printing', 'completed'].includes(job.outcome) &&
+                i18n.t('If it was for a request of yours, printing it again will need a new approval.'),
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
             <Select
               name="outcome"
               defaultValue={job.outcome}

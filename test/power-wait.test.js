@@ -21,11 +21,11 @@ test('power waits for a change in printer connectivity and warns after two minut
     mod.filename = path.join(__dirname, 'power-wait-bundle.cjs');
     mod.paths = module.paths;
     mod._compile(source, mod.filename);
-    const { beginPowerWait, powerWaiting } = mod.exports;
+    const { beginPowerWait, powerWaiting, powerTarget } = mod.exports;
     let warning;
     window.addEventListener('hub:persistent-notice', (event) => { warning = event.detail; });
-    const report = (online) => {
-      printers = [{ id: 'p', online }];
+    const report = (online, reported) => {
+      printers = [{ id: 'p', online, power: { reported } }];
       window.dispatchEvent(new CustomEvent('hub:printers', { detail: printers }));
     };
     beginPowerWait('p', 'Printer', true, false);
@@ -34,6 +34,18 @@ test('power waits for a change in printer connectivity and warns after two minut
     assert.equal(powerWaiting('p'), true);
     report(true);
     assert.equal(powerWaiting('p'), false);
+    // Home Assistant's report ends the wait, with the printer still starting.
+    report(false, 'off');
+    beginPowerWait('p', 'Printer', true, false);
+    assert.equal(powerTarget('p'), true);
+    report(false, 'off');
+    assert.equal(powerWaiting('p'), true);
+    report(false, 'on');
+    assert.equal(powerWaiting('p'), false);
+    // Also when it came before the answer to the click.
+    beginPowerWait('p', 'Printer', true, false);
+    assert.equal(powerWaiting('p'), false);
+    report(true);
     beginPowerWait('p', 'Printer', false, true);
     report(true);
     assert.equal(powerWaiting('p'), true);

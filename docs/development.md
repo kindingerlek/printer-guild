@@ -15,22 +15,30 @@ npm test                      # driver and API tests
 
 To try the power button, `node test/fake-home-assistant.js ad5m kobrax` runs a
 pretend Home Assistant (port 8123) and MQTT broker (port 1883) with a smart plug
-for each printer. Its shared webhook `/api/webhook/test` also accepts the Hub’s
+for each printer. Its shared webhook `/api/webhook/shared-test-webhook` also accepts the Hub’s
 `printer` and `action` fields, so one webhook can control each simulated plug.
 Set `SUCCESS_RATE` between `0` and `1` to simulate webhook failures (HTTP 503);
 the default is `1`, so automated tests remain deterministic:
 
 1. In **Settings → Home Assistant**, connect to `mqtt://127.0.0.1:1883`.
 2. Under **Power and automations**, use the webhook
-   `http://127.0.0.1:8123/api/webhook/ad5m-power` or the topic `plugs/ad5m/set`,
+   `http://127.0.0.1:8123/api/webhook/ad5m-power-simulated` or the topic `plugs/ad5m/set`,
    and `plugs/ad5m/state` as the power state.
 3. For the simulator to go offline with its plug, add
    `"plugUrl": "http://127.0.0.1:8123/plugs/ad5m"` to it in `data/printers.json`
-   and restart the hub.
+   and restart the hub. `"bootSeconds": 30` makes it take that long to start.
 
 `npm start` runs with your own `config.json` (created from
 `config.example.json`). Slicing needs the `slicer` container:
 `docker compose up -d --build` builds and runs both from source.
+
+The Docker demo (`compose.demo.yaml`) has this simulator built in, as
+`simulated-home-assistant`. The sample data below connects the Adventurer 5M to it:
+turning the printer off there takes it offline, and it takes 10 seconds to start again.
+Its **Workshop lights** and **Desk** buttons switch lights that both simulated cameras show.
+Other names with "light" or "desk" do the same, and the rest are only logged.
+`docker compose -f compose.demo.yaml logs simulated-home-assistant` shows what the
+buttons did.
 
 ### Fill the Docker demo with sample data
 
@@ -108,10 +116,13 @@ API (needs a session cookie from `POST /api/auth/login`): `GET /api/printers`, `
 ## Releases
 
 1. Bump `version` and `released` in `package.json` (the version shows in
-   the app's top bar), and add the changes to [CHANGELOG.md](../CHANGELOG.md).
-2. Push a tag such as `v0.11.0`.
+   the app's top bar), and move the changes in [CHANGELOG.md](../CHANGELOG.md) from
+   **Unreleased** to a heading such as `## 0.11.0 — 2026-10-31`. Without it the release stops.
+2. Push a tag such as `v0.11.0`, or `v0.11.0-1`, which uses the notes of 0.11.0 unless
+   it has its own.
 
 The [release](../.github/workflows/release.yml) workflow runs the tests,
 publishes `ghcr.io/kindingerlek/printer-guild` (amd64 + arm64) and
 `printer-guild-slicer` (amd64), then runs `install.sh` on a clean machine
-against the new images.
+against the new images. If all that works, it creates the GitHub release with that part of
+the changelog. To see the text first, run `node scripts/release-notes.js v0.11.0`.

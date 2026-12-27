@@ -1,7 +1,7 @@
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
-import { requestFile } from '../library/RequestFromLibrary';
+import { requestBody } from '../library/RequestFromLibrary';
 import { LibraryFileSelect } from './LibraryFileSelect';
 import { Button } from '../components/Button';
 import { checkFields, Field } from '../components/Field';
@@ -42,13 +42,13 @@ export function NewRequestDialog({
             setBusy(true);
             setError('');
             try {
-              const item = await api<RequestItem>('/api/print-requests', 'POST', {
-                title,
-                notes,
-                ...(from && sameFile
-                  ? { requestId: from.id, requestVersion: from.version }
-                  : await requestFile(file, libraryId)),
-              });
+              const item = await api<RequestItem>(
+                '/api/print-requests',
+                'POST',
+                from && sameFile
+                  ? { title, notes, requestId: from.id, requestVersion: from.version }
+                  : requestBody({ title, notes }, file, libraryId)
+              );
               close();
               created(item);
             } catch (err) {

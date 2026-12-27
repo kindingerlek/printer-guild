@@ -193,7 +193,7 @@ function GeneralSection({
           help={
             <>
               {i18n.t(
-                'Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.'
+                'Counts all their library files, with older versions and sliced G-code, and the files of their print requests while they’re open or for 30 days. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.'
               )}
               {space && (
                 <span className="quota-used">{spaceText({ used: space.used, quota: limit && limit * 1048576 })}</span>

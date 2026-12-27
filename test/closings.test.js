@@ -142,3 +142,15 @@ test('a shared roll goes to the person confirmed for the print without choosing 
   hub.db.prepare("INSERT INTO spool_debits VALUES ('external', 1, 5, 'applied', 'op', 1, 'x', 1, 'demo')").run();
   assert.throws(() => hub.store.spools.save({ action: 'close', spool: 1, job: 'external' }, 'op', partner), /Select an approved request/);
 });
+
+test('someone else closes the cost of a person’s own print, and sees what they changed', async (t) => {
+  const { closings, attempts, ended, close } = await setup(t);
+  closings.ownCharge = (consumer, actor) => consumer === actor; // someone else could
+  const revision = () => attempts.ofJob('j').revision;
+  assert.deepEqual(closings.preview('j', 'ana').blocks, ['own']);
+  assert.throws(() => closings.close('j', { charge: false, reason: 'Mine', revision: revision() }, 'ana', partner), { status: 403 });
+  assert.deepEqual(closings.preview('j', 'admin').selfEdited, []);
+  attempts.reconcile(ended, { rolls: [{ roll: closings.preview('j').rolls[0].roll, grams: 1 }], reason: 'Less', revision: revision() }, 'ana');
+  assert.deepEqual([closings.preview('j', 'admin').blocks, closings.preview('j', 'admin').selfEdited], [[], ['usage']]);
+  assert.deepEqual(close({ reason: 'Checked' }), { created: true });
+});

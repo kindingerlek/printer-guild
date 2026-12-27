@@ -55,7 +55,7 @@ const Files = (() => {
         if (slicer.available) setTimeout(() => openSlice(item, printerId), 0);
       } else {
         toast(t('Sent {{file}} to {{printer}}', { file: res.file, printer: printerName(printerId) }));
-        if (opts.print) setTimeout(() => openPrint(printerId, res.file), 0);
+        if (opts.print) setTimeout(() => openPrint(printerId, res.file, { id: res.libraryId, content: res.content }), 0);
       }
       return true;
     } catch (err) { toast(err.message, true); return false; }
@@ -65,11 +65,14 @@ const Files = (() => {
 
   // ---- Print dialog -----------------------------------------------------------
 
-  function openPrint(printerId, file) {
-    const libraryItem = library.find((item) => item.name === file)
+  // `sent`: the library file just sent, as other people's can have the same name.
+  function openPrint(printerId, file, sent) {
+    const libraryItem = library.find((item) => item.id === sent?.id)
+      || library.find((item) => item.name === file && item.sentTo?.includes(printerId))
+      || library.find((item) => item.name === file)
       || library.find((item) => item.sentAs?.some((copy) => copy.printerId === printerId && copy.file === file))
       || library.find((item) => item.previousNames?.includes(file));
-    window.dispatchEvent(new CustomEvent('hub:open-print', { detail: { printerId, printerName: printerName(printerId), file, libraryItem: libraryItem ? { id: libraryItem.id, name: libraryItem.name } : null } }));
+    window.dispatchEvent(new CustomEvent('hub:open-print', { detail: { printerId, printerName: printerName(printerId), file, libraryItem: libraryItem ? { id: libraryItem.id, name: libraryItem.name } : null, content: sent?.content } }));
   }
 
   // ---- Library ----------------------------------------------------------------

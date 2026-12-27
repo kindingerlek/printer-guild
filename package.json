@@ -1,7 +1,7 @@
 {
   "name": "printer-guild",
-  "version": "0.30.0",
-  "released": "2026-12-26",
+  "version": "0.31.0",
+  "released": "2026-12-27",
   "description": "Self-hosted 3D printing for groups that share printers, filament and costs",
   "keywords": [
     "3d-printing",
@@ -24,7 +24,7 @@
     "format": "prettier --write frontend",
     "format:check": "prettier --check frontend",
     "format:all": "prettier --write .",
-    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js --metafile=public/build/fork.meta.json && esbuild frontend/gcode/worker.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/gcode-worker.js --metafile=public/build/gcode-worker.meta.json && esbuild frontend/richtext/editor.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/editor.js --metafile=public/build/editor.meta.json && node scripts/licenses.js",
+    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js --metafile=public/build/fork.meta.json && esbuild frontend/gcode/worker.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/gcode-worker.js --metafile=public/build/gcode-worker.meta.json && esbuild frontend/richtext/editor.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/editor.js --metafile=public/build/editor.meta.json && esbuild frontend/icons/library.ts --bundle --minify --format=esm --target=es2020 --outfile=public/build/icons.js --metafile=public/build/icons.meta.json && node scripts/licenses.js",
     "typecheck": "tsc --noEmit",
     "prestart": "npm run build:frontend",
     "predemo": "npm run build:frontend",
@@ -63,6 +63,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "lucide-static": "^1.96.0",
     "prettier": "3.10.2",
     "prosemirror-markdown": "^1.14.3",
     "typescript": "^7.0.2"

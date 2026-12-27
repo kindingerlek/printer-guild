@@ -67,6 +67,29 @@ test('a lost stream reconnects, with stills only until it is back', async () => 
   assert.equal(streams.length, 3);
 });
 
+test('a stream lost with its printer offline waits for the printer instead of retrying', async () => {
+  const streams = [];
+  let online = true, gone = 0, stills = 0;
+  const feed = supervise({
+    live: (on) => { streams.push(on); return { close() {} }; },
+    stills: () => { stills++; return { close() {} }; },
+    online: () => online,
+    gone: () => { gone++; },
+    retryMs: [1], offlineMs: 5,
+  });
+  streams[0].onPicture();
+  online = false;
+  streams[0].onLost();
+  assert.equal(gone, 1);
+  await wait(40);
+  assert.equal(streams.length, 1);
+  assert.equal(stills, 0);
+  online = true;
+  await wait(40);
+  assert.equal(streams.length, 2);
+  feed.destroy();
+});
+
 test('a camera that breaks halfway ends the picture in the browser too', async (t) => {
   let camera;
   const cam = http.createServer((req, res) => {

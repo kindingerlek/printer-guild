@@ -1,7 +1,7 @@
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
-import { may } from '../permissions';
+import { may, mayPrintDirect } from '../permissions';
 import { askConfirm } from '../components/ConfirmDialog';
 import type { MenuAction } from '../components/RowMenu';
 import { openInPancake } from './openInPancake';
@@ -27,7 +27,8 @@ export function useFileActions(item: LibraryItem, context: FileContext) {
   const [busy, setBusy] = useState(false);
   const model = item.kind === 'model',
     mine = !item.access || item.access === 'owner',
-    allowed = may(model ? 'library:slice' : 'print:start');
+    allowed = may(model ? 'library:slice' : 'print:start'),
+    direct = mayPrintDirect();
   const blocked = model
     ? slicer.available
       ? ''
@@ -37,12 +38,13 @@ export function useFileActions(item: LibraryItem, context: FileContext) {
       : i18n.t('Not sliced for any of your printers');
   // With a single printer that is ready there is nothing to choose.
   const print = async () => {
+    if (!direct) return send(item);
     const only = printers.length === 1 ? suggested(item, printers) : undefined;
     if (!only || !canPrint(item, only)) return send(item);
     setBusy(true);
     try {
-      await sendItem(item, only, true);
-      window.PrinterFilesBridge.openPrint(only.id, item.name);
+      const { content } = await sendItem(item, only, true);
+      window.PrinterFilesBridge.openPrint(only.id, item.name, { id: item.id, content });
     } catch (err) {
       report((err as Error).message, true);
     } finally {
@@ -74,7 +76,7 @@ export function useFileActions(item: LibraryItem, context: FileContext) {
       report((err as Error).message, true);
     }
   };
-  const label = model ? i18n.t('Slice…') : i18n.t('Print…');
+  const label = model ? i18n.t('Slice…') : direct ? i18n.t('Print…') : i18n.t('Send to printer…');
   const actions: MenuAction[] = [
     ...(allowed ? [{ label, run: start }] : []),
     ...(model && allowed && slicer.available && slicer.engine === 'pancake'

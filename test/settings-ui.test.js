@@ -8,9 +8,11 @@ const esbuild = require('esbuild');
 const { bundle } = require('./frontend-bundle');
 const { chrome, startBrowser } = require('./browser');
 
-const { canOpenPage, settingsViews, toDraft, isChanged, problems, renderApp } = bundle(`
+const { canOpenPage, settingsViews, toDraft, isChanged, problems, renderApp, guideWebhook, powerMqttYaml, restCommandYaml, stateWebhookYaml, moveAutomation, fitButtons } = bundle(`
   export { canOpenPage, settingsViews } from './frontend/components/SettingsTabs';
   export * from './frontend/settings/homeActions';
+  export * from './frontend/settings/homeGuide';
+  export * from './frontend/printers/fitButtons';
   export { renderApp } from './frontend/test-entry';
 `);
 
@@ -44,9 +46,10 @@ const denied = (html) => html.includes('class="no-access"');
 
 test('each settings tab shows only to those who may use it', () => {
   const tabs = (...claims) => settingsViews.filter((view) => canOpenPage(userWith(...claims), view));
-  assert.deepEqual(tabs('settings:manage'), ['general', 'slicer-bridge']); // which slicer the hub uses
+  assert.deepEqual(tabs('settings:manage'), ['general']);
+  assert.deepEqual(tabs('slicer:connect'), ['slicer-bridge']); // which slicer the hub uses
   assert.deepEqual(tabs('printers:manage'), ['settings']);
-  assert.deepEqual(tabs('settings:manage', 'printers:manage', 'storage:view'), ['general', 'settings', 'storage', 'slicer-bridge']);
+  assert.deepEqual(tabs('settings:manage', 'printers:manage', 'storage:view'), ['general', 'settings', 'storage']);
   assert.deepEqual(tabs(), []);
 });
 
@@ -67,7 +70,7 @@ test('#settings opens the printers, or the general settings for those without th
 
 test('a printer counts as changed only while it differs from what is saved', () => {
   const stored = toDraft({
-    power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: null } },
+    power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: null } },
     automations: [{ id: '1', name: 'Fan', printer: 'b', via: 'mqtt', target: 'hub/fan' }],
   });
   const typed = { ...stored, power: { a: { ...stored.power.a, target: 'http://ha/x' } } };
@@ -78,18 +81,50 @@ test('a printer counts as changed only while it differs from what is saved', () 
 
 test('problems are named by field, and a saved webhook can stay blank', () => {
   const draft = {
-    power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: { via: 'mqtt', topic: 'hub/+' } }, b: { via: 'webhook', target: 'ha' } },
+    power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: { via: 'mqtt', topic: 'hub/+' } }, b: { via: 'webhook', target: 'ha' } },
     automations: [{ key: 'n', name: ' ', printer: 'b', via: 'mqtt', target: '' }],
   };
   assert.deepEqual(Object.keys(problems(draft, 'a')), ['state-topic']);
   assert.deepEqual(Object.keys(problems(draft, 'b')), ['power-target', 'n-name', 'n-target']);
-  assert.deepEqual(problems({ power: { a: { via: 'webhook', target: 'http://ha:8123/api/webhook/x' } }, automations: [] }, 'a'), {});
+  assert.match(problems({ power: { a: { via: 'webhook', target: 'http://ha:8123/api/webhook/abcdefgh0123456' } }, automations: [] }, 'a')['power-target'], /at least 16 characters/);
+  assert.deepEqual(problems({ power: { a: { via: 'webhook', target: 'http://ha:8123/api/webhook/x-0123456789abcdef' } }, automations: [] }, 'a'), {});
+});
+
+test('the Home Assistant guides use what is in the form', () => {
+  assert.deepEqual(guideWebhook('a', { via: 'webhook', target: ' https://ha/api/webhook/mine-0123456789ab ' }), { id: 'mine-0123456789ab', address: 'https://ha/api/webhook/mine-0123456789ab' });
+  const made = guideWebhook('a', { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...' });
+  assert.match(made.id, /^[0-9a-f]{32}$/);
+  assert.equal(made.address, `http://ha:8123/api/webhook/${made.id}`);
+  assert.equal(guideWebhook('a', { via: 'webhook', target: 'http://' }).id, made.id);
+  assert.notEqual(guideWebhook('b', { via: 'webhook', target: '' }).id, made.id);
+  assert.match(powerMqttYaml('Ana\'s "X": 1', 'plug/set'), /^alias: "Ana's \\"X\\": 1: power"\n[^]*topic: "plug\/set"/);
+  // The automation calls the command that the other step adds.
+  const [, command] = /^  (\w+):$/m.exec(restCommandYaml('Kobra-X 2', 'http://hub/x'));
+  assert.ok(stateWebhookYaml('K', 'Kobra-X 2').includes(`rest_command.${command}\n`));
+});
+
+test('a button moves among those of its printer only', () => {
+  const list = ['a1', 'b1', 'a2', 'a3'].map((key) => ({ key, printer: key[0] }));
+  const after = (key, by) => moveAutomation(list, key, by).map((entry) => entry.key).join(' ');
+  assert.equal(after('a1', 1), 'a2 b1 a1 a3');
+  assert.equal(after('a3', -1), 'a1 b1 a3 a2');
+  for (const [key, by] of [['a1', -1], ['a3', 1], ['b1', 1], ['gone', 1]]) assert.equal(after(key, by), 'a1 b1 a2 a3');
+});
+
+test('buttons show names, then icons, then a menu, as the room shrinks', () => {
+  const fit = (room) => fitButtons(room, [100, 100, 100], 38);
+  assert.deepEqual(fit(316), { names: true, shown: 3 });
+  assert.deepEqual(fit(315), { names: false, shown: 3 });
+  assert.deepEqual(fit(130), { names: false, shown: 3 });
+  assert.deepEqual(fit(129), { names: false, shown: 1 });
+  assert.deepEqual(fit(38), { names: false, shown: 0 });
 });
 
 const page = `
   import { useEffect, useState } from 'react';
   import { createRoot } from 'react-dom/client';
   import { HomeActionsForm } from './frontend/settings/HomeActionsForm';
+  import { PowerControls } from './frontend/printers/PowerControls';
   import { ProfilesPage } from './frontend/profiles/ProfilesPage';
   import { StoragePage } from './frontend/storage/StoragePage';
   import { GeneralSettings } from './frontend/settings/GeneralSettings';
@@ -127,14 +162,19 @@ const page = `
   window.fetch = async (url, options = {}) => {
     const body = options.body && JSON.parse(options.body);
     if (options.method && options.method !== 'GET') sent.push([url, body]);
+    if (url.endsWith('/automation') && window.hold) await window.hold;
     const answer = url === '/api/home-assistant/actions' && !body ? info : url === '/api/home-assistant/actions'
       ? { power: body.power, automations: body.automations.map((entry, i) => ({ ...entry, id: String(i) })) }
       : answers[url.split('?')[0]];
     return new Response(JSON.stringify(answer), { headers: { 'Content-Type': 'application/json' } });
   };
-  const info = { power: { a: { via: 'webhook', target: '', saved: 'ha:8123', state: { via: 'webhook', token: 'secret' } } }, automations: [] };
+  const info = { power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: { via: 'webhook', token: 'secret' } } }, automations: [] };
   const views = {
     '': () => <div><HomeActionsForm info={info} printers={[{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bob' }]} /></div>,
+    '#buttons': () => <div id="card" style={{ width: 590 }}><PowerControls user={user} printer={{ id: 'a', name: 'Ada', online: true, power: { on: true }, automations: [['Workshop lights', 'lightbulb'], ['Exhaust fan', 'fan'], ['Enclosure heater', null]].map(([name, icon]) => ({ id: name, name, icon })) }}
+      actions={<button className="btn primary act-print">Start print…</button>} /></div>,
+    '#cards': () => <div className="grid" style={{ width: 1100, gridTemplateColumns: '1fr 1fr' }}>{[null, 'Home Assistant did not answer'].map((error) => <div className="card" key={String(error)}><div className="body"><div className="card-footer">
+      <div className="temps">24°</div><PowerControls user={user} printer={{ id: 'a', name: 'Ada', online: true, power: { on: true, scheduled: !!error, error }, automations: [] }} /></div></div></div>)}</div>,
     '#profiles': () => <ProfilesPage />,
     '#general': () => <GeneralSettings />,
     '#printers': () => <PrinterSettings />,
@@ -158,14 +198,34 @@ const page = `
 // SCREENSHOTS=<folder> also saves what each step looks like.
 const shots = process.env.SCREENSHOTS;
 
+test('icons are found in Portuguese and in English', () => {
+  const code = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../frontend/icons/library.ts')], bundle: true, format: 'cjs', write: false }).outputFiles[0].text;
+  const found = { exports: {} };
+  new Function('module', 'exports', code)(found, found.exports);
+  const { find, entries, icons } = found.exports;
+  const first = (query) => find(query)[0]?.name;
+  assert.equal(first('lampada'), 'lamp');
+  assert.equal(first('ventilador'), 'fan');
+  assert.equal(first('Máquina de lavar'), 'washing-machine');
+  assert.equal(first('fan'), 'fan');
+  assert.equal(find('luz')[0].name, 'lightbulb');
+  assert.equal(find('').length, Object.keys(icons).length);
+  assert.deepEqual(find('nothing-like-this'), []);
+  const called = (name) => entries.find((entry) => entry.name === name).pt;
+  assert.equal(called('house-plug'), 'casa com tomada');
+  assert.equal(called('lightbulb-off'), 'lâmpada com risco');
+  assert.equal(called('square-letter-x'), 'quadrado com letra x');
+});
+
 test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrome not found', timeout: 60000 }, async (t) => {
   const script = esbuild.buildSync({
     stdin: { contents: page, resolveDir: path.join(__dirname, '..'), loader: 'tsx' },
     bundle: true, format: 'iife', jsx: 'automatic', write: false,
   }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(__dirname, '../public/styles.css'));
+  const icons = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../frontend/icons/library.ts')], bundle: true, format: 'esm', write: false }).outputFiles[0].text;
   const server = http.createServer((req, res) => {
-    const [type, body] = req.url === '/app.js' ? ['text/javascript', script] : req.url === '/styles.css' ? ['text/css', css]
+    const [type, body] = req.url === '/app.js' ? ['text/javascript', script] : req.url === '/build/icons.js' ? ['text/javascript', icons] : req.url === '/styles.css' ? ['text/css', css]
       : ['text/html', '<!doctype html><html data-theme="graphite"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><body><div id="root"></div><script src="/app.js"></script>'];
     res.writeHead(200, { 'Content-Type': type });
     res.end(body);
@@ -217,15 +277,15 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await go('', "document.querySelector('[name=power-target]')");
       await shot('actions');
       assert.equal(await run("return document.querySelectorAll('fieldset').length"), 1);
-      assert.match(await run('return document.body.innerText'), /Saved for ha:8123/);
-      await type("document.querySelector('[name=power-target]')", 'http://ha:8123/api/webhook/x');
+      assert.equal(await run("return document.querySelector('[name=power-target]').placeholder"), 'http://ha:8123/api/webhook/f48s...');
+      await type("document.querySelector('[name=power-target]')", 'http://ha:8123/api/webhook/x-0123456789abcdef');
       await until("document.body.innerText.includes('Not saved yet: Ada')");
       await pick(printer, 'Bob');
       await until("!document.querySelector('[name=power-target]')");
       await click(button('Add automation button'));
       await until("document.body.innerText.includes('Not saved yet: Ada, Bob')");
       await pick(printer, 'Ada');
-      await until("document.querySelector('[name=power-target]')?.value === 'http://ha:8123/api/webhook/x'");
+      await until("document.querySelector('[name=power-target]')?.value === 'http://ha:8123/api/webhook/x-0123456789abcdef'");
       // What is missing is on the other printer.
       await click(button('Save all printers'));
       await until("document.activeElement.name?.endsWith('-name') && document.body.innerText.includes('Fill in this field')");
@@ -237,13 +297,148 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       assert.ok((await run('return document.documentElement.scrollWidth')) <= 390);
       await size(1280);
       await type('document.activeElement', 'Fan');
-      await type("document.querySelector('[name$=-target]')", 'http://ha:8123/api/webhook/fan');
+      await type("document.querySelector('[name$=-target]')", 'http://ha:8123/api/webhook/fan-0123456789abcdef');
       await click(button('Save all printers'));
       await until("sent.length === 1 && document.body.innerText.includes('Saved')");
       const [, body] = await run('return sent[0]');
-      assert.equal(body.power.a.target, 'http://ha:8123/api/webhook/x');
-      assert.deepEqual(body.automations, [{ name: 'Fan', printer: 'b', via: 'webhook', target: 'http://ha:8123/api/webhook/fan' }]);
+      assert.equal(body.power.a.target, 'http://ha:8123/api/webhook/x-0123456789abcdef');
+      assert.deepEqual(body.automations, [{ name: 'Fan', printer: 'b', via: 'webhook', target: 'http://ha:8123/api/webhook/fan-0123456789abcdef' }]);
       assert.doesNotMatch(await run('return document.body.innerText'), /Not saved yet/);
+    });
+
+    await t.test('the guides open in a dialog and follow what is chosen', async () => {
+      await go('', "document.querySelector('[name=power-target]')");
+      const select = (label) => `[...document.querySelectorAll('.hub-field')].find((f) => f.querySelector('label')?.textContent === '${label}').querySelector('[role=combobox]')`;
+      const how = (n) => `[...document.querySelectorAll('.ps-section > button')].filter((b) => b.textContent === 'Show me how')[${n}]`;
+      const guide = async (n, name) => {
+        await run(`const b = ${how(n)}; b.focus(); b.click()`);
+        await until("document.querySelector('dialog[open] .ps-guide')");
+        await shot(name);
+        const text = await run("return document.querySelector('dialog[open]').textContent");
+        await click("document.querySelector('dialog[open] [data-modal-close]')");
+        await until(`!document.querySelector('dialog[open]') && document.activeElement === ${how(n)}`);
+        return text;
+      };
+      assert.match(await run(`return (${select('Reported by')}).innerText`), /printer-guild webhook/);
+      assert.match(await guide(0, 'guide-power-webhook'), /trigger: webhook[^]*http:\/\/ha:8123\/api\/webhook\/[0-9a-f]{32}/);
+      assert.match(await guide(1, 'guide-state-webhook'), /rest_command:[^]*\/api\/hooks\/power\/secret/);
+      // The colors change nothing in what is copied, and long lines wrap.
+      await run("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.copiedText = text; } } })");
+      await click(how(0));
+      await until("document.querySelector('dialog[open] .yaml-key')");
+      const copy = "document.querySelector('dialog[open] .ps-code button')";
+      assert.equal(await run(`return (${copy}).textContent`), '');
+      await click(copy);
+      await until("document.querySelector('dialog[open] .ps-code [role=status]').textContent === 'Copied'");
+      assert.ok(await run("return copiedText.startsWith('alias: ') && copiedText === document.querySelector('dialog[open] pre').textContent"));
+      assert.ok(await run("return [...document.querySelectorAll('dialog[open] pre')].every((pre) => pre.scrollWidth <= pre.clientWidth)"));
+      await click("document.querySelector('dialog[open] [data-modal-close]')");
+      await until("!document.querySelector('dialog[open]')");
+      await size(390);
+      await guide(1, 'guide-phone');
+      assert.ok((await run('return document.documentElement.scrollWidth')) <= 390);
+      await size(1280);
+      await pick(select('Send with'), 'MQTT');
+      await pick(select('Reported by'), 'MQTT');
+      await until("document.querySelector('[name=state-topic]')");
+      await type("document.querySelector('[name=power-target]')", 'plug/set');
+      const power = await guide(0, 'guide-power-mqtt');
+      assert.match(power, /topic: "plug\/set"/);
+      assert.doesNotMatch(power, /webhook/i);
+      assert.match(await guide(1, 'guide-state-mqtt'), /mqtt\.publish[^]*printer-hub\/a\/power\/state/);
+      await pick(select('Reported by'), 'Not reported');
+      await until(`!${how(1)}`);
+      // Another printer has no address until it is saved.
+      await pick(printer, 'Bob');
+      await click("document.querySelector('.ps-section input[type=checkbox]')");
+      await until(select('Reported by'));
+      await pick(select('Reported by'), 'printer-guild webhook');
+      await until(how(1));
+      assert.match(await guide(1, 'guide-state-unsaved'), /save the settings and open it again/);
+    });
+
+    await t.test('automation buttons get an icon and change places', async () => {
+      await go('', "document.querySelector('[name=power-target]')");
+      const names = () => run("return [...document.querySelectorAll('.home-automation strong')].map((e) => e.textContent)");
+      for (const name of ['Fan', 'Light']) {
+        await click(button('Add automation button'));
+        await until("[...document.querySelectorAll('.home-automation input')].some((i) => i.name.endsWith('-name') && !i.value)");
+        await type("[...document.querySelectorAll('.home-automation [name$=-name]')].find((i) => !i.value)", name);
+      }
+      assert.deepEqual(await names(), ['Fan', 'Light']);
+      await run("const b = document.querySelector('[aria-label=\"Move Light up\"]'); b.focus(); b.click()");
+      assert.deepEqual(await names(), ['Light', 'Fan']);
+      assert.equal(await run('return document.activeElement.ariaLabel'), 'Move Light up');
+      const icon = "document.querySelector('.home-automation .icon-choice')";
+      await click(icon);
+      await until("document.querySelectorAll('.icon-grid button').length === 120");
+      await shot('icons');
+      await type("document.querySelector('.icon-dialog input')", 'lâmpada');
+      await until("document.querySelector('.icon-grid [aria-label=lightbulb]')");
+      await shot('icons-found');
+      await size(390);
+      await shot('icons-phone');
+      await size(1280);
+      await click("document.querySelector('.icon-grid [aria-label=lightbulb]')");
+      await until("!document.querySelector('dialog[open]')");
+      assert.match(await run(`return (${icon}).ariaLabel`), /lightbulb/);
+      // The icon is inside the field, and a line parts the buttons from the one that adds more.
+      const inside = await run("const f = document.querySelector('.icon-input'), i = f.querySelector('input').getBoundingClientRect(), b = f.querySelector('button').getBoundingClientRect(), s = f.querySelector('.select').getBoundingClientRect(); return b.left > i.left && b.top > i.top && b.bottom < i.bottom && b.width >= 44 && s.right < i.right && s.top > i.top && s.bottom < i.bottom && s.left > b.right");
+      assert.ok(inside);
+      // The select starts where the arrows above it do.
+      const starts = await run("const g = document.querySelector('.home-automation'); return ['.icon-input > .select', '[aria-label^=Move]'].map((s) => Math.round(g.querySelector(s).getBoundingClientRect().left))");
+      assert.equal(starts[0], starts[1]);
+      const send = "document.querySelector('.home-automation .icon-input [data-select]')";
+      assert.equal(await run(`return (${send}).ariaLabel`), 'Send with');
+      await pick(send, 'MQTT');
+      await until("document.querySelector('.home-automation [name$=-target]').placeholder.startsWith('printer-hub/')");
+      await pick(send, 'Webhook');
+      const lines = await run("return [...document.querySelectorAll('.home-automation')].map((e) => { const s = getComputedStyle(e); return [s.borderTopWidth, s.borderBottomWidth]; })");
+      assert.deepEqual(lines, [['0px', '0px'], ['1px', '1px']]);
+      await shot('automations');
+      await size(390);
+      await shot('automations-phone');
+      assert.ok((await run('return document.documentElement.scrollWidth')) <= 390);
+      await size(1280);
+      assert.equal(await run('return sent.length'), 0);
+    });
+
+    await t.test('automation buttons stay on the line of the others at any width', async () => {
+      await go('#buttons', "document.querySelector('.automation-buttons button svg path')");
+      await until("[...document.querySelectorAll('.automation-buttons button svg')].every((icon) => icon.childElementCount)");
+      // Running one leaves the rest of the card as it was, before and after the answer.
+      await run("window.hold = new Promise((done) => { window.release = done; }); window.changes = []; window.watcher = new MutationObserver((list) => { for (const { target, attributeName, type } of list) if (type === 'childList' || attributeName !== 'aria-busy') window.changes.push([type, attributeName, target.outerHTML.slice(0, 160)].join(' ')); }); watcher.observe(document.getElementById('card'), { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'class', 'aria-busy', 'aria-checked'] })");
+      await run("document.querySelector('.automation-buttons button').click()");
+      await until("document.querySelector('.automation-buttons button[aria-busy=true]')");
+      assert.equal(await run("return document.querySelectorAll('#card :disabled, #card .power-spinner').length"), 0);
+      await run('window.release(); window.hold = null; sent.length = 0');
+      await until("!document.querySelector('#card [aria-busy]')");
+      assert.deepEqual(await run('watcher.disconnect(); return window.changes'), []);
+      const seen = async (width) => {
+        await run(`document.querySelector('#card').style.width = '${width}px'; await new Promise((r) => setTimeout(r, 120))`);
+        await shot(`buttons-${width}`);
+        return run(`const all = [...document.querySelectorAll('#card button')].filter((b) => b.checkVisibility()), card = document.querySelector('#card').getBoundingClientRect();
+          return { names: document.querySelectorAll('.automation-buttons > .named').length, buttons: document.querySelectorAll('.automation-buttons > button').length, lines: new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size, inside: all.every((b) => b.getBoundingClientRect().right <= card.right + 1) }`);
+      };
+      assert.deepEqual(await seen(800), { names: 3, buttons: 3, lines: 1, inside: true });
+      assert.deepEqual(await seen(400), { names: 0, buttons: 3, lines: 1, inside: true });
+      assert.deepEqual(await seen(290), { names: 0, buttons: 2, lines: 1, inside: true });
+      assert.deepEqual(await seen(220), { names: 0, buttons: 1, lines: 1, inside: true });
+      await click("document.querySelector('.automation-buttons > button')");
+      await until("document.querySelectorAll('.row-menu:popover-open button').length === 3");
+      await click("[...document.querySelectorAll('.row-menu:popover-open button')][1]");
+      await until("sent.length === 1");
+      assert.deepEqual(await run('return sent[0]'), ['/api/printers/a/automation', { id: 'Exhaust fan' }]);
+    });
+
+    await t.test('a message on a card leaves its temperatures and buttons in line with the others', async () => {
+      await go('#cards', "document.querySelectorAll('.act-power').length === 2 && document.querySelector('.err')");
+      await shot('cards');
+      const tops = (find) => run(`return [...document.querySelectorAll('${find}')].map((e) => Math.round(e.getBoundingClientRect().top))`);
+      for (const find of ['.temps', '.act-power']) {
+        const [first, second] = await tops(find);
+        assert.equal(first, second, find);
+      }
     });
 
     await t.test('leaving with something unsaved asks', async () => {

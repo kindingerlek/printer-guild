@@ -228,7 +228,8 @@ test('stopping says offline straight away', async () => {
 test('the hub publishes its printers to Home Assistant when HA_MQTT_URL is set', async () => {
   const broker = await fakeBroker();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-ha-'));
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pollIntervalMs: 200, printers: [{ id: 'sim', name: 'Sim', type: 'mock', startPrinting: true }] }));
+  // Without a timelapse: drawing its frames kept the hub too busy to connect in time on a loaded machine.
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pollIntervalMs: 200, printers: [{ id: 'sim', name: 'Sim', type: 'mock', startPrinting: true, timelapse: false }] }));
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--config', path.join(dir, 'config.json')], {
     env: { ...process.env, PORT: String(await freePort()), DATA_DIR: path.join(dir, 'data'), SLICER_URL: '', HA_MQTT_URL: broker.url, HA_MQTT_USERNAME: 'hub', HA_MQTT_PASSWORD: 'secret-pw' },
   });

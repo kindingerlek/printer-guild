@@ -31,6 +31,7 @@ export interface LibraryItem {
   folder?: string;
   tags?: string[];
   size?: number;
+  sha256?: string;
   thumb?: boolean;
   modelId?: string;
   addedAt: number;

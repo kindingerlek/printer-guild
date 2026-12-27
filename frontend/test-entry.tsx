@@ -43,6 +43,7 @@ import { FilamentPanel } from './control/FilamentPanel';
 import { PrinterDialog } from './settings/PrinterSettings';
 import { HomeAssistantForm, type HomeAssistantInfo } from './settings/HomeAssistantPage';
 import { HomeActionsForm, type HomeActionsInfo } from './settings/HomeActionsForm';
+import { CameraEmpty } from './camera/CameraEmpty';
 import { PowerControls, PowerOffDialog, type PowerPrinter } from './printers/PowerControls';
 import { RollDialog } from './dialogs/SharedDialogs';
 import { SliceDialog } from './dialogs/SliceDialog';
@@ -115,6 +116,10 @@ export const renderHomeActions = (info: HomeActionsInfo, printers: { id: string;
   renderToStaticMarkup(<HomeActionsForm info={info} printers={printers} />);
 export const renderPower = (printer: PowerPrinter, user: User) =>
   renderToStaticMarkup(<PowerControls printer={printer} user={user} />);
+export { powerPhase, WAKING_MS, GREETING_MS } from './printers/power-phase';
+export { powerMessages } from './camera/CameraEmpty';
+export const renderCameraEmpty = (printer: PowerPrinter) =>
+  renderToStaticMarkup(<CameraEmpty printer={printer} onReload={async () => true} />);
 export const renderPowerOff = (printer: PowerPrinter, user: User) =>
   renderToStaticMarkup(
     <PowerOffDialog printer={printer} user={user} busy={false} error="" onClose={() => {}} onPick={() => {}} />
@@ -354,11 +359,18 @@ import type { Session } from './account/SessionsTable';
 export const renderSessions = (sessions: Session[]) =>
   renderToStaticMarkup(<SessionsTable sessions={sessions} signOut={() => {}} />);
 
-export function renderPermissionGroups(claims: Claims) {
+export function renderPermissionGroups(claims: Claims, base: Claims = claims) {
   return renderToStaticMarkup(
     <>
       {GROUPS.map((group) => (
-        <PermissionGroup key={group.id} group={group} claims={claims} change={() => {}} toggleAll={() => {}} />
+        <PermissionGroup
+          key={group.id}
+          group={group}
+          claims={claims}
+          base={base}
+          change={() => {}}
+          toggleAll={() => {}}
+        />
       ))}
     </>
   );

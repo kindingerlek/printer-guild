@@ -7,6 +7,7 @@ import type { User } from '../types';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { Hint } from '../components/Tooltip';
+import { AutomationButtons, type AutomationButton } from './AutomationButtons';
 import { DeviceIcon } from './DeviceButtons';
 
 export interface PowerPrinter {
@@ -16,8 +17,15 @@ export interface PowerPrinter {
   temps?: Record<string, { cur?: number; target?: number }>;
   job?: { file?: string } | null;
   // Set by the hub when Home Assistant buttons are configured (lib/home-actions.js).
-  power?: { on: boolean; active: boolean; scheduled: boolean; error: string | null } | null;
-  automations?: { id: string; name: string }[];
+  power?: {
+    on: boolean;
+    reported?: 'on' | 'off' | null; // what Home Assistant last said, and since when
+    since?: number | null;
+    active: boolean;
+    scheduled: boolean;
+    error: string | null;
+  } | null;
+  automations?: AutomationButton[];
 }
 
 export function PowerOffDialog({
@@ -77,8 +85,8 @@ export function PowerOffDialog({
 }
 
 // Every button for a printer, on its card and its control page: first the ones
-// for the device, starting with power, then the print's own (`actions`), which
-// come and go. Automations and messages from Home Assistant go below.
+// for the device, starting with power and ending with the automations, then the
+// print's own (`actions`), which come and go. Messages from Home Assistant go below.
 export function PowerControls({
   printer,
   user,
@@ -91,6 +99,7 @@ export function PowerControls({
   children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false),
+    [running, setRunning] = useState<string[]>([]),
     [asking, setAsking] = useState(false),
     [error, setError] = useState('');
   const waiting = useSyncExternalStore(
@@ -101,13 +110,13 @@ export function PowerControls({
   const { power, automations = [] } = printer,
     mayOff = !!power && can(user, 'printers:power-off'),
     shownAutomations = can(user, 'printers:automations') ? automations : [];
-  const run = async (path: 'power' | 'automation', body: object) => {
+  const run = async (body: { action: string; confirm?: boolean }) => {
     setBusy(true);
     setError('');
-    const action = path === 'power' ? (body as { action?: string }).action : undefined;
+    const { action } = body;
     const immediate = action === 'on' || action === 'off';
     try {
-      await api(`/api/printers/${encodeURIComponent(printer.id)}/${path}`, 'POST', body);
+      await api(`/api/printers/${encodeURIComponent(printer.id)}/power`, 'POST', body);
       setAsking(false);
       if (immediate) beginPowerWait(printer.id, printer.name, action === 'on', printer.online);
     } catch (err) {
@@ -115,6 +124,19 @@ export function PowerControls({
     } finally {
       setBusy(false);
     }
+  };
+  // Apart from the power button, so that nothing else on the card changes for a moment.
+  const runAutomation = async (id: string) => {
+    if (running.includes(id)) return;
+    setRunning((old) => [...old, id]);
+    let problem = '';
+    try {
+      await api(`/api/printers/${encodeURIComponent(printer.id)}/automation`, 'POST', { id });
+    } catch (err) {
+      problem = (err as Error).message;
+    }
+    setError(problem);
+    setRunning((old) => old.filter((other) => other !== id));
   };
   const on = !!power?.on,
     mayOn = !!power && can(user, 'printers:power-on'),
@@ -142,7 +164,7 @@ export function PowerControls({
                 aria-label={i18n.t('Printer power')}
                 disabled={busy || waiting || !(on ? mayOff : mayOn)}
                 onClick={() => {
-                  if (!on) return void run('power', { action: 'on' });
+                  if (!on) return void run({ action: 'on' });
                   setError('');
                   setAsking(true);
                 }}
@@ -152,25 +174,24 @@ export function PowerControls({
             </Hint>
           )}
           {children}
+          {!!shownAutomations.length && (
+            <AutomationButtons
+              printer={printer.name}
+              buttons={shownAutomations}
+              running={running}
+              run={(id) => void runAutomation(id)}
+            />
+          )}
         </div>
         <div className="actions">{actions}</div>
       </div>
-      {!!shownAutomations.length && (
-        <div className="actions">
-          {shownAutomations.map(({ id, name }) => (
-            <Button key={id} variant="ghost" disabled={busy} onClick={() => void run('automation', { id })}>
-              {name}
-            </Button>
-          ))}
-        </div>
-      )}
       {power?.scheduled && (
         <p className="dlg-hint power-scheduled">
           {power.active
             ? i18n.t('Turns off after the print, once the nozzle cools.')
             : i18n.t('Turns off once the nozzle cools.')}{' '}
           {mayOff && (
-            <Button size="small" disabled={busy} onClick={() => void run('power', { action: 'keep-on' })}>
+            <Button size="small" disabled={busy} onClick={() => void run({ action: 'keep-on' })}>
               {i18n.t('Keep on')}
             </Button>
           )}
@@ -189,7 +210,7 @@ export function PowerControls({
           busy={busy}
           error={error}
           onClose={() => setAsking(false)}
-          onPick={(body) => void run('power', body)}
+          onPick={(body) => void run(body)}
         />
       )}
     </>

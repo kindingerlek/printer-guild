@@ -308,13 +308,30 @@ test('print options explain each slot problem independently', () => {
 });
 
 test('the file browser opens in the library, with uploads and sending', () => {
-  const html = signedIn('operator', renderPrinterFiles);
+  const html = signedIn('admin', renderPrinterFiles);
   assert.match(html, /Browse files.*Simulator/);
   assert.match(html, /On the printer/);
   assert.match(html, /aria-pressed="true"[^>]*><span class="fx-label"><svg[^>]*><path[^>]*><\/path><\/svg>In the library/);
   assert.match(html, /Upload files/);
   assert.match(html, /Only send/);
   assert.match(html, /Send and print/);
+  // Without the permission to print files that aren't requests.
+  const sends = signedIn('operator', renderPrinterFiles);
+  assert.match(sends, /Only send/);
+  assert.doesNotMatch(sends, /Send and print|Print…/);
+});
+
+test('the printer card offers to print only to those who may without a request', () => {
+  global.window = { PrinterDashboard: { recording: () => false } };
+  try {
+    const card = (role) =>
+      renderPrinter({ id: 'x', role, username: 'x' }, { status: 'idle', job: null, capabilities: { files: true } });
+    assert.match(card('admin'), />Start print…</);
+    assert.match(card('operator'), />Browse files</);
+    assert.doesNotMatch(card('operator'), /Start print…/);
+  } finally {
+    delete global.window;
+  }
 });
 
 test('job log filters and totals preserve completed and failed job accounting', () => {
@@ -386,12 +403,17 @@ test('library does not enable sending a file to an incompatible simulated printe
     signedIn('viewer', () => componentModule.exports.renderLibraryRow()),
     />Print…<|Delete/
   );
-  const html = signedIn('operator', () => componentModule.exports.renderLibraryRow());
+  const html = signedIn('admin', () => componentModule.exports.renderLibraryRow());
   assert.match(html, /aria-disabled="true"[^>]*>Print/);
-  const dialog = componentModule.exports.renderSend({
+  const sends = signedIn('operator', () => componentModule.exports.renderLibraryRow());
+  assert.match(sends, /aria-disabled="true"[^>]*>Send to printer…/);
+  assert.doesNotMatch(sends, />Print…</);
+  const send = {
     item: { id: 'one', name: 'part.gcode', addedAt: 0, fits: { sim: { ok: false, reason: 'no' } } },
     printers: [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
-  });
+  };
+  const dialog = signedIn('admin', () => componentModule.exports.renderSend(send));
+  assert.doesNotMatch(signedIn('operator', () => componentModule.exports.renderSend(send)), />Print…</);
   assert.match(dialog, /type="radio"[^>]*disabled=""/);
   assert.match(dialog, /sliced for another printer/);
   assert.match(dialog, /disabled=""[^>]*>Only send/);
@@ -977,6 +999,18 @@ test('permission editor groups every claim and reports changes in words', () => 
   assert.equal((html.match(/checked=""/g) || []).length, 2);
   assert.doesNotMatch(html, /<select/);
   assert.match(html, /aria-label="Reach of View requests".*?>Own only<.*?value="own"/);
+  assert.doesNotMatch(html, /data-changed|changed</);
+  const marked = renderPermissionGroups(
+    { 'requests:view': 'all', 'queue:view': 'own' },
+    { 'requests:view': 'own', 'print:submit': 'all' }
+  );
+  assert.equal((marked.match(/data-changed/g) || []).length, 3);
+  // Added: in bold, and in words only for screen readers.
+  assert.equal((marked.match(/<strong>/g) || []).length, 1);
+  assert.match(marked, /<strong>View the queue<\/strong><span class="visually-hidden">Added</);
+  for (const word of ['Removed', 'Reach changed']) assert.equal(marked.split(`>${word}<`).length, 2, word);
+  const counts = [...marked.matchAll(/>(\d+) changed</g)].map((m) => Number(m[1]));
+  assert.equal(counts.reduce((sum, n) => sum + n, 0), 3);
   const lines = describeChange(
     {
       before: { role: 'member', claims: { 'requests:view': 'own' }, printers: 'all' },
@@ -1336,8 +1370,8 @@ test('power buttons follow permissions and never offer to end a print without on
   assert.match(renderPowerOff(printer({ temps: { nozzle: { cur: 180 } } }), off), /once it cools/);
   assert.doesNotMatch(renderPowerOff(printer(), off), /once it cools|after the print/);
 
-  const form = renderHomeActions({ power: { sim: { via: 'webhook', target: '', saved: 'ha:8123' } }, automations: [] }, [{ id: 'sim', name: 'Sim' }]);
-  assert.match(form, /Saved for ha:8123/);
+  const form = renderHomeActions({ power: { sim: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...' } }, automations: [] }, [{ id: 'sim', name: 'Sim' }]);
+  assert.match(form, /placeholder="http:\/\/ha:8123\/api\/webhook\/f48s\.\.\."/);
 });
 
 test('Home Assistant button messages from the server are translated', () => {
@@ -2096,4 +2130,30 @@ test('a long list of devices shows the last five used until asked for the rest',
   assert.doesNotMatch(html, /10\.0\.0\.2/);
   assert.match(html, /aria-expanded="false"[^>]*>Show all \(7\)/);
   assert.doesNotMatch(renderSessions([1, 2].map(session)), /Show all/);
+});
+
+test('the camera box follows the printer from its plug to its first answer', () => {
+  const { powerPhase, powerMessages, renderCameraEmpty, WAKING_MS, GREETING_MS } = componentModule.exports;
+  const now = 1e12;
+  const phase = (online, reported, { since = null, target, onlineAt = null } = {}) =>
+    powerPhase({ online, power: reported === undefined ? null : { reported, since } }, target, onlineAt, now);
+  assert.equal(phase(false, 'off'), 'off');
+  assert.equal(phase(true, 'off'), 'off', 'the plug says so before the connection times out');
+  assert.equal(phase(false, 'off', { target: true }), 'waking');
+  assert.equal(phase(false, null, { target: true }), 'waking', 'without reports, from the click');
+  assert.equal(phase(true, 'on', { target: false }), 'turning-off');
+  assert.equal(phase(false, 'on', { since: now - 1000 }), 'waking');
+  assert.equal(phase(false, 'on', { since: now - WAKING_MS }), 'silent');
+  assert.equal(phase(false, 'on'), 'silent', 'it was on before the hub started');
+  assert.equal(phase(true, 'on', { onlineAt: now - 1000 }), 'greeting');
+  assert.equal(phase(true, 'on', { onlineAt: now - GREETING_MS }), 'online');
+  assert.equal(phase(false, undefined), 'offline');
+  assert.equal(phase(true, undefined), 'online');
+
+  const box = (online, power) => renderCameraEmpty({ id: 'p', name: 'P', online, power });
+  assert.match(box(true, null), /No camera.*Reload camera/);
+  assert.match(box(false, null), /Printer offline.*Reload camera/);
+  assert.doesNotMatch(box(false, { reported: 'off' }), /Reload camera|No camera/);
+  const pt = require('../locales/pt-BR.json');
+  for (const message of Object.values(powerMessages).flat()) assert.ok(pt[message], message);
 });

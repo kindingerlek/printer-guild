@@ -2,7 +2,7 @@ import i18n from '../i18n';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { api } from '../api';
-import { may } from '../permissions';
+import { may, mayPrintDirect } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -44,7 +44,7 @@ declare global {
         printerId: string,
         options: { print: boolean; onProgress: (value: UploadProgressState) => void }
       ) => Promise<boolean>;
-      openPrint: (printerId: string, file: string) => void;
+      openPrint: (printerId: string, file: string, sent?: { id: string; content?: string }) => void;
     };
   }
 }
@@ -95,7 +95,8 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const { printerId, printerName } = request;
   const seesPrinter = may('printers:files'),
     seesLibrary = may('library:view'),
-    canStart = may('print:start');
+    canStart = may('print:start'),
+    direct = mayPrintDirect();
   const [source, setSource] = useState<Source>(seesLibrary ? 'library' : 'printer'),
     [scope, setScope] = useState<LibraryScope>('mine'),
     [folder, setFolder] = useState(''),
@@ -327,9 +328,9 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
     ready = !!chosen && !chosen.blocked && !busy;
   // The printer still has the library's copy, so there's nothing to send.
   const there = onPrinter || (!!item?.sentTo?.includes(printerId) && !!files?.some((file) => file.name === item.name));
-  const print = (file: string) => {
+  const print = (file: string, sent?: { id: string; content?: string }) => {
     close();
-    setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, file), 0);
+    setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, file, sent), 0);
   };
   const send = async (then: boolean) => {
     if (!item) return;
@@ -337,8 +338,10 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
     setMessage(null);
     setProgress({ percent: 100, message: i18n.t('Sending {{file}} on…', { file: item.name }) });
     try {
-      await api(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', { printerId });
-      if (then) return print(item.name);
+      const { content } = await api<{ content?: string }>(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', {
+        printerId,
+      });
+      if (then) return print(item.name, { id: item.id, content });
       // Carry on from the printer's copy.
       setFiles(null);
       setRevision((value) => value + 1);
@@ -354,7 +357,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const problem = !chosen
     ? ''
     : chosen.blocked ||
-      (model || there || !item || !canStart || canPrint(item, printer)
+      (model || there || !item || !canStart || (direct ? canPrint : canSend)(item, printer)
         ? ''
         : !printer?.online
           ? i18n.t('Printer offline')
@@ -571,8 +574,22 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
               )
             : canStart &&
               (there ? (
-                <Button variant="primary" disabled={!ready} onClick={() => print(onPrinter ? chosen!.id : item!.name)}>
-                  {withIcon('print', i18n.t('Print…'))}
+                direct && (
+                  <Button
+                    variant="primary"
+                    disabled={!ready}
+                    onClick={() => print(onPrinter ? chosen!.id : item!.name)}
+                  >
+                    {withIcon('print', i18n.t('Print…'))}
+                  </Button>
+                )
+              ) : !direct ? (
+                <Button
+                  variant="primary"
+                  disabled={!ready || !canSend(item!, printer)}
+                  onClick={() => void send(false)}
+                >
+                  {withIcon('send', i18n.t('Only send'))}
                 </Button>
               ) : (
                 <>

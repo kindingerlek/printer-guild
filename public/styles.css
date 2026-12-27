@@ -436,6 +436,8 @@ body.cam-window-full { overflow: hidden; }
 .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
 .card .body { flex: 1; }
 .card-footer { display: flex; flex-direction: column; gap: 14px; margin-top: auto; }
+/* Messages come and go, so they stay above what has to line up with the other cards. */
+.card-footer > :is(.err, .power-scheduled) { order: -1; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .name { margin: 0; font-size: 17px; font-weight: 650; }
 .model { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
@@ -793,6 +795,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .asset-history-row { display: grid; gap: 2px; }
 .asset-history-row p { margin: 0; color: var(--muted); font-size: 12px; }
 .finance-review-row > div { min-width: 0; overflow-wrap: anywhere; }
+.finance-review-actions { display: flex; gap: var(--space-inline); }
 .finance-review-row strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Two lines: when and how much, then whether it was paid. */
 @media (max-width: 600px) {
@@ -965,6 +968,7 @@ select.small { padding: 4px 8px; font-size: 13px; max-width: 150px; }
 .ctl-react[data-s="paused"] .fill, .ctl-react[data-s="pausing"] .fill { background: var(--warn); }
 .ctl-status .printer-actions { margin-top: auto; }
 .ctl-react:not(.phone) .ctl-status .printer-actions { flex-direction: column; } /* a narrow panel */
+.ctl-react:not(.phone) .ctl-status .device-actions { align-self: stretch; }
 
 .motion-grid { display: grid; grid-template-columns: minmax(150px, 210px) auto auto; gap: 14px; align-items: center; justify-content: start; }
 .jog { width: 100%; height: auto; user-select: none; }
@@ -1274,6 +1278,18 @@ fieldset.ps-form { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media (max-width: 600px) { .ps-section .form-row { grid-template-columns: minmax(0, 1fr); } }
 .ps-advanced summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
 .ps-advanced[open] > summary { margin-bottom: var(--space-field); }
+.ps-guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-section); margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+.ps-guide p { margin: 0; overflow-wrap: anywhere; }
+.ps-guide li > * + * { margin-top: calc(var(--space-inline) * 1.5); }
+.ps-code { position: relative; }
+.ps-code pre { margin: 0; padding: 8px 48px 8px 10px; border-radius: var(--r); background: color-mix(in srgb, var(--text) 6%, transparent); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ps-code > .btn { position: absolute; top: 2px; right: 2px; }
+@media (pointer: coarse) { .ps-code pre { box-sizing: border-box; min-height: 48px; padding-right: 54px; } } /* its button is 44px */
+/* Mixed with the text color, so that they can be read in every theme. */
+.yaml-key { color: color-mix(in srgb, var(--info) 70%, var(--text)); }
+.yaml-string { color: color-mix(in srgb, var(--ok) 70%, var(--text)); }
+.yaml-value { color: color-mix(in srgb, var(--warn) 70%, var(--text)); }
+.yaml-template { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
 .ps-result { margin: 0; font-size: 14px; padding: 8px 12px; border-radius: var(--r); }
 .ps-result.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .ps-result.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -1502,6 +1518,7 @@ button.lib-twist { cursor: pointer; }
 .lib-storage-bar > span { flex: 0 1 auto; min-width: 4px; }
 .lib-space-files { background: var(--accent); }
 .lib-space-older { background: var(--older); }
+.lib-space-requests { background: var(--info); }
 .lib-space-free { background: var(--surface-2); outline: 1px solid var(--muted); outline-offset: -1px; }
 .lib-storage li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .lib-storage li > span { flex: none; width: 10px; height: 10px; border-radius: 3px; }
@@ -2241,9 +2258,11 @@ button.gcode-line:hover { background: var(--surface-2); }
 .perm-group ul { list-style: none; margin: 0; padding: 0; }
 .perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
 .perm-row .select { flex: none; }
+.perm-row[data-changed] { box-shadow: -11px 0 0 var(--surface), -14px 0 0 var(--info); }
 .hub-check.perm-claim { align-items: flex-start; gap: 10px; min-width: 0; }
 .hub-check.perm-claim input { flex: none; margin: 3px 0 0; }
 .perm-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; }
+.perm-name strong { font-weight: 700; }
 .perm-printers { display: grid; gap: 8px; margin: 12px 0 6px; }
 .perm-printer-list { display: grid; gap: 8px; padding-left: 24px; }
 .perm-history { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
@@ -2513,7 +2532,15 @@ button.gcode-line:hover { background: var(--surface-2); }
 .device-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .device-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2) 88%, var(--text)); }
 .device-btn:disabled { opacity: 0.5; cursor: default; }
+.device-btn[aria-busy="true"] { opacity: 0.5; transition: opacity 0s .4s; } /* only when the answer takes long, so a quick one doesn't blink */
 .device-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Automations take the room the other buttons leave, and shrink to one square. */
+.device-actions:has(.automation-buttons) { flex: 1 0 auto; }
+.device-actions:has(.automation-buttons) + .actions { flex: 0 1 auto; }
+.automation-buttons { position: relative; display: flex; flex: 1 1 0; gap: 8px; width: 0; min-width: 38px; }
+.automation-ruler { position: absolute; inset: 0; display: flex; overflow: hidden; visibility: hidden; pointer-events: none; }
+.device-btn { flex: none; }
+.device-btn.named { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .act-power { color: var(--danger); }
 .act-power[aria-checked="true"] { background: var(--danger); border-color: var(--danger); color: var(--on-bright, #fff); }
 .act-light { color: var(--accent); }
@@ -2522,6 +2549,20 @@ button.gcode-line:hover { background: var(--surface-2); }
 .act-power[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, black); }
 .home-automation + .home-automation { padding-top: var(--space-field); border-top: 1px solid var(--border); }
 .home-automation-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); }
+.home-automation:has(+ .ps-add) { padding-bottom: var(--space-field); border-bottom: 1px solid var(--border); }
+.icon-choice.icon-choice { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 38px; padding: 0; }
+.icon-choice svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* A text field that starts with its icon and may end with a select: its border goes around all. */
+.icon-input { position: relative; }
+.icon-input > input { box-sizing: border-box; width: 100%; padding-left: 54px; }
+.icon-input:has(> .select) > input { padding-right: 133px; }
+.icon-input > .select { position: absolute; inset: 1px 1px 1px auto; width: 123px; min-height: 0; border: 0; border-left: 1px solid var(--border); border-radius: 0 max(0px, var(--r) - 1px) max(0px, var(--r) - 1px) 0; background: none; }
+.icon-input > .icon-choice.icon-choice { position: absolute; inset: 1px auto 1px 1px; height: auto; min-height: 0; border: 0; border-right: 1px solid var(--border); border-radius: max(0px, var(--r) - 1px) 0 0 max(0px, var(--r) - 1px); background: none; }
+.icon-dialog { display: grid; gap: var(--space-field); }
+.icon-results { min-height: 320px; }
+.icon-results > .btn { display: block; margin: var(--space-field) auto 0; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: var(--space-inline); justify-items: center; }
 .home-automation-head strong { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- Dialogs on phones ---- */
@@ -2640,6 +2681,8 @@ button.gcode-line:hover { background: var(--surface-2); }
   .print-rolls-heading { min-height: 44px; }
   .btn.icon { min-width: 44px; }
   .device-btn { width: 44px; height: 44px; }
+  .device-btn.named { width: auto; }
+  .automation-buttons { min-width: 44px; }
   .notification-toggle { min-height: 44px; }
   .notification-settings .notification-group :is(th, td) { padding-block: 4px; }
   .notification-settings td { height: 44px; }

@@ -222,3 +222,15 @@ test('Klipper and OctoPrint: their own timelapses are listed and fetchable', asy
     assert.equal(await fetchSource(d.timelapseSource(list[0].name)), 'MP4!!');
   });
 });
+
+test('an unreachable printer gets a message people can act on', () => {
+  const { PrinterDriver } = require('../drivers/base');
+  const driver = new PrinterDriver({ id: 'p', type: 'x' });
+  const reason = (err) => { driver.setOffline(err); return driver.state.error; };
+  const expected = /isn’t answering/;
+  assert.match(reason(new TypeError('fetch failed')), expected);
+  assert.match(reason(Object.assign(new Error('connect EHOSTUNREACH 10.0.0.9:80'), { code: 'EHOSTUNREACH' })), expected);
+  assert.match(reason(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), expected);
+  assert.equal(reason(new Error('Wrong API key')), 'Wrong API key');
+  assert.equal(reason(null), null);
+});

@@ -19,7 +19,7 @@ import { Hint, IconButton, useTooltip } from '../components/Tooltip';
 import { useStored } from '../components/useStored';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
-import { may } from '../permissions';
+import { may, mayPrintDirect } from '../permissions';
 import { AttemptDialog } from './AttemptDialog';
 import { Facts } from './Facts';
 import { FilamentAssessmentDialog } from './FilamentAssessmentDialog';
@@ -235,7 +235,7 @@ function JobRow({
                 ),
                 run: () => open({ kind: 'filament', job }),
               },
-            !job.manual && ended && may('print:start') && reprint(job, printers),
+            !job.manual && ended && mayPrintDirect() && reprint(job, printers),
           ]}
           more={[
             usage?.review
@@ -323,7 +323,7 @@ function ItemRow({
         <RowActions
           label={i18n.t('More actions for {{name}}', { name: group.item })}
           main={{ label: i18n.t('Show prints'), run: show }}
-          secondary={[!!group.last && !group.last.manual && may('print:start') && reprint(group.last, printers)]}
+          secondary={[!!group.last && !group.last.manual && mayPrintDirect() && reprint(group.last, printers)]}
           more={[{ label: i18n.t('Details'), run: details }]}
         />
       </td>

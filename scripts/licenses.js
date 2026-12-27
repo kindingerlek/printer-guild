@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const build = path.join(root, 'public/build');
 const packages = new Set();
-for (const name of ['fork.meta.json', 'gcode-worker.meta.json', 'editor.meta.json']) {
+for (const name of ['fork.meta.json', 'gcode-worker.meta.json', 'editor.meta.json', 'icons.meta.json']) {
   const file = path.join(build, name);
   const { outputs } = JSON.parse(fs.readFileSync(file, 'utf8'));
   for (const { inputs } of Object.values(outputs))
