@@ -1,4 +1,11 @@
-FROM node:22-alpine AS frontend-build
+# npm runs on the building machine's own platform: Node crashes when ARM is emulated.
+# The packages the hub loads are plain JavaScript, so they work on every platform.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS dependencies
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -21,9 +28,7 @@ ENV NODE_ENV=production \
 # FFmpeg turns timelapse frames into MP4s (and grabs frames from video streams).
 RUN apk add --no-cache ffmpeg
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-
+COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 COPY --from=frontend-build /app/public/build ./public/build
 RUN mkdir -p /data && chown node:node /data
