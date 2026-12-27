@@ -1,7 +1,7 @@
 import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
-import { currentUser, may, mayStop } from '../permissions';
+import { currentUser, may, mayPrintDirect, mayStop } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -181,21 +181,23 @@ function ControlView({
       {!phone && <Field label={i18n.t('Printer')}>{picker}</Field>}
       {canUpload && (
         <>
-          <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
-            <SlidingThumb />
-            {(['upload', 'print'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                disabled={locked && mode === 'print'}
-                aria-checked={uploadMode === mode}
-                onClick={() => setUploadMode(mode)}
-              >
-                {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
-              </button>
-            ))}
-          </div>
+          {mayPrintDirect() && (
+            <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
+              <SlidingThumb />
+              {(['upload', 'print'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  disabled={locked && mode === 'print'}
+                  aria-checked={uploadMode === mode}
+                  onClick={() => setUploadMode(mode)}
+                >
+                  {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
+                </button>
+              ))}
+            </div>
+          )}
           <FileDrop
             id="ctl-drop"
             hint={i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}

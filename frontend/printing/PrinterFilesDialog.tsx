@@ -2,7 +2,7 @@ import i18n from '../i18n';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { api } from '../api';
-import { may } from '../permissions';
+import { may, mayPrintDirect } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -95,7 +95,8 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const { printerId, printerName } = request;
   const seesPrinter = may('printers:files'),
     seesLibrary = may('library:view'),
-    canStart = may('print:start');
+    canStart = may('print:start'),
+    direct = mayPrintDirect();
   const [source, setSource] = useState<Source>(seesLibrary ? 'library' : 'printer'),
     [scope, setScope] = useState<LibraryScope>('mine'),
     [folder, setFolder] = useState(''),
@@ -354,7 +355,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   const problem = !chosen
     ? ''
     : chosen.blocked ||
-      (model || there || !item || !canStart || canPrint(item, printer)
+      (model || there || !item || !canStart || (direct ? canPrint : canSend)(item, printer)
         ? ''
         : !printer?.online
           ? i18n.t('Printer offline')
@@ -571,8 +572,22 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
               )
             : canStart &&
               (there ? (
-                <Button variant="primary" disabled={!ready} onClick={() => print(onPrinter ? chosen!.id : item!.name)}>
-                  {withIcon('print', i18n.t('Print…'))}
+                direct && (
+                  <Button
+                    variant="primary"
+                    disabled={!ready}
+                    onClick={() => print(onPrinter ? chosen!.id : item!.name)}
+                  >
+                    {withIcon('print', i18n.t('Print…'))}
+                  </Button>
+                )
+              ) : !direct ? (
+                <Button
+                  variant="primary"
+                  disabled={!ready || !canSend(item!, printer)}
+                  onClick={() => void send(false)}
+                >
+                  {withIcon('send', i18n.t('Only send'))}
                 </Button>
               ) : (
                 <>

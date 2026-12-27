@@ -2,7 +2,7 @@ import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../api';
-import { may } from '../permissions';
+import { mayPrintDirect } from '../permissions';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Checkbox } from '../components/Checkbox';
@@ -611,7 +611,7 @@ export function SliceDialog({
             )}
           </div>
         )}
-        {(!result || may('print:start')) && (
+        {(!result || mayPrintDirect()) && (
           <Modal.Actions>
             {(busy || (result ? !canPrint : reason)) && (
               <p id={reasonId} className="dlg-reason" role="status">

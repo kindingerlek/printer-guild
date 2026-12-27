@@ -40,7 +40,7 @@ const page = `
   import { PreviewDialogHost } from './frontend/dialogs/PreviewDialog';
   import i18n from './frontend/i18n';
   i18n.changeLanguage(new URLSearchParams(location.search).get('lang') || 'en');
-  window.HubChrome = { snapshot: () => ({ user: { id: 'u', username: 'ana', role: 'admin', permissions: { claims: { 'spools:manage': 'all', 'print:start': 'all' }, printers: 'all' } } }) };
+  window.HubChrome = { snapshot: () => ({ user: { id: 'u', username: 'ana', role: 'admin', permissions: { claims: { 'spools:manage': 'all', 'print:start': 'all', 'print:direct': 'all' }, printers: 'all' } } }) };
   const printer = (id, status = 'idle') => ({ id, name: id, online: true, status, capabilities: { files: true } });
   window.PrinterDashboard = { list: () => [printer('sim'), printer('second', 'printing')] };
   window.LibraryBridge = { snapshot: () => ({ library: [{ id: 'c', name: 'clip.stl', kind: 'model' }, { id: 'h', name: 'hook.stl', kind: 'model' }], slicer: { printers: ['sim', 'second'] } }) };

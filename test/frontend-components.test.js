@@ -308,13 +308,30 @@ test('print options explain each slot problem independently', () => {
 });
 
 test('the file browser opens in the library, with uploads and sending', () => {
-  const html = signedIn('operator', renderPrinterFiles);
+  const html = signedIn('admin', renderPrinterFiles);
   assert.match(html, /Browse files.*Simulator/);
   assert.match(html, /On the printer/);
   assert.match(html, /aria-pressed="true"[^>]*><span class="fx-label"><svg[^>]*><path[^>]*><\/path><\/svg>In the library/);
   assert.match(html, /Upload files/);
   assert.match(html, /Only send/);
   assert.match(html, /Send and print/);
+  // Without the permission to print files that aren't requests.
+  const sends = signedIn('operator', renderPrinterFiles);
+  assert.match(sends, /Only send/);
+  assert.doesNotMatch(sends, /Send and print|Print…/);
+});
+
+test('the printer card offers to print only to those who may without a request', () => {
+  global.window = { PrinterDashboard: { recording: () => false } };
+  try {
+    const card = (role) =>
+      renderPrinter({ id: 'x', role, username: 'x' }, { status: 'idle', job: null, capabilities: { files: true } });
+    assert.match(card('admin'), />Start print…</);
+    assert.match(card('operator'), />Browse files</);
+    assert.doesNotMatch(card('operator'), /Start print…/);
+  } finally {
+    delete global.window;
+  }
 });
 
 test('job log filters and totals preserve completed and failed job accounting', () => {
@@ -386,12 +403,17 @@ test('library does not enable sending a file to an incompatible simulated printe
     signedIn('viewer', () => componentModule.exports.renderLibraryRow()),
     />Print…<|Delete/
   );
-  const html = signedIn('operator', () => componentModule.exports.renderLibraryRow());
+  const html = signedIn('admin', () => componentModule.exports.renderLibraryRow());
   assert.match(html, /aria-disabled="true"[^>]*>Print/);
-  const dialog = componentModule.exports.renderSend({
+  const sends = signedIn('operator', () => componentModule.exports.renderLibraryRow());
+  assert.match(sends, /aria-disabled="true"[^>]*>Send to printer…/);
+  assert.doesNotMatch(sends, />Print…</);
+  const send = {
     item: { id: 'one', name: 'part.gcode', addedAt: 0, fits: { sim: { ok: false, reason: 'no' } } },
     printers: [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
-  });
+  };
+  const dialog = signedIn('admin', () => componentModule.exports.renderSend(send));
+  assert.doesNotMatch(signedIn('operator', () => componentModule.exports.renderSend(send)), />Print…</);
   assert.match(dialog, /type="radio"[^>]*disabled=""/);
   assert.match(dialog, /sliced for another printer/);
   assert.match(dialog, /disabled=""[^>]*>Only send/);

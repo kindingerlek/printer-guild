@@ -337,6 +337,40 @@ test('who may start: print:start on that printer, and access to the request', as
   } finally { await t.stop(); }
 });
 
+test('printing without a request needs its own permission, and the queue does not', async () => {
+  const t = await hubWithQueue();
+  try {
+    const id = await t.ask('Part', gcode());
+    const kept = await fetch(`${t.hub.base}/api/printers/voron/upload?name=plain.gcode`, { method: 'POST', headers: { Origin: t.hub.base, Cookie: t.hub.admin }, body: gcode('; plain') });
+    assert.equal(kept.status, 200);
+    const file = { file: 'plain.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: t.roll.id } };
+    assert.equal((await t.oper('/api/printers/voron/request-file', { body: { id, version: 1 } })).status, 200);
+    // The approved file is on the printer too, but these starts don't say they're for the request.
+    for (const name of ['plain.gcode', 'part.gcode'])
+      for (const request of [undefined, null, '', 0]) assert.equal((await t.oper(PRINT, { body: { ...file, file: name, request } })).status, 403);
+    assert.equal((await t.oper(PRINT, { body: { ...file, request: { id: 'made-up', version: 1 } } })).status, 404);
+    assert.deepEqual([t.fake.starts, await t.queue()], [0, [id]]);
+
+    const oper = (await t.boss('/api/users')).data.find((u) => u.username === 'oper');
+    const allow = (claims) => t.boss(`/api/users/${oper.id}`, { method: 'PATCH', body: { permissions: { ...oper.permissions, claims } } });
+    const { 'print:start': _, ...without } = oper.permissions.claims;
+    assert.equal((await allow({ ...without, 'print:direct': 'all' })).status, 400, 'it needs print:start');
+    assert.equal((await allow({ ...oper.permissions.claims, 'print:direct': 'all' })).status, 200);
+    assert.equal((await t.oper(PRINT, { body: file })).status, 200);
+    assert.equal(t.fake.starts, 1);
+    assert.deepEqual(await t.queue(), [id], 'the request still waits');
+  } finally { await t.stop(); }
+});
+
+test('an operator prints from the queue without the extra permission', async () => {
+  const t = await hubWithQueue();
+  try {
+    const id = await t.ask('Part', gcode());
+    assert.equal((await t.oper(PRINT, { body: t.body(id) })).status, 200);
+    assert.deepEqual([t.fake.starts, await t.queue()], [1, []]);
+  } finally { await t.stop(); }
+});
+
 test('a lost answer blocks the printer, also after a restart, until someone checks it', async () => {
   let t = await hubWithQueue();
   let again = null;
@@ -376,7 +410,7 @@ test('a plain print of a library file needs no request', async () => {
     const upload = await fetch(`${t.hub.base}/api/printers/voron/upload?name=plain.gcode`, { method: 'POST', headers: { Origin: t.hub.base, Cookie: t.hub.admin }, body: gcode('; plain') });
     assert.equal(upload.status, 200);
     const body = { file: 'plain.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: t.roll.id } };
-    assert.equal((await t.oper(PRINT, { body })).status, 200);
+    assert.equal((await t.boss(PRINT, { body })).status, 200);
     assert.ok(await t.until(async () => (await t.boss('/api/jobs')).data[0]?.file === 'plain.gcode'));
     const { DatabaseSync } = require('node:sqlite');
     const db = new DatabaseSync(path.join(t.hub.dir, 'data', 'kobra-x.sqlite'), { readOnly: true });
@@ -406,7 +440,7 @@ test('a file sent to a folder on the printer keeps its link to the library', asy
     assert.equal(t.fake.uploads.length, 1);
 
     const body = { file: 'old/clip.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: t.roll.id } };
-    assert.equal((await t.oper(PRINT, { body })).status, 200);
+    assert.equal((await t.boss(PRINT, { body })).status, 200);
     assert.ok(await t.until(async () => (await t.boss('/api/jobs')).data[0]?.libraryFile?.id === libraryId));
     const { DatabaseSync } = require('node:sqlite');
     const db = new DatabaseSync(path.join(t.hub.dir, 'data', 'kobra-x.sqlite'), { readOnly: true });

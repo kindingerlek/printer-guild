@@ -240,11 +240,11 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
                 )}
                 {online && can(user, 'print:start') && caps.files && ['idle', 'completed'].includes(state) && (
                   <Button
-                    variant="primary"
+                    variant={can(user, 'print:direct') ? 'primary' : undefined}
                     className="act-print"
                     onClick={() => window.PrinterDashboard.openFiles(printer.id)}
                   >
-                    {i18n.t('Start print…')}
+                    {can(user, 'print:direct') ? i18n.t('Start print…') : i18n.t('Browse files')}
                   </Button>
                 )}
               </>

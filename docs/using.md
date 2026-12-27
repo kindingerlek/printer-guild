@@ -199,6 +199,10 @@ Spoolman's own comment.
 - **Print dialog:** on the Kobra X, each color in the file is mapped to an ACE
   slot. The default is the loaded slot with the same material and the closest
   color, and you can change it. Both printers have an auto-level option.
+- **Without a request:** printing a file straight from a printer or the library, and
+  **Reprint**, need the permission **Print without a request**. Only admins have it by
+  default. Without it, files can still be sent to a printer, and approved requests
+  printed from the queue.
 - **Reprint** in the job log opens the same dialog. If the file is gone from
   the printer but still in the library, it offers to send it again.
 - **Once the print is confirmed,** the hub opens that printer's control page. If the
