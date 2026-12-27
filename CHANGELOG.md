@@ -52,12 +52,18 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
   for 30 days after they're sent.
 - **The hub's container uses at most 2 GB of memory** with the compose files. Change it with
   `HUB_MEMORY`.
+- **The power button follows the plug.** When Home Assistant reports its state, the button
+  is ready as soon as the plug switches instead of waiting for the printer to connect. The
+  camera box says, not too seriously, whether the printer is asleep, waking up or online.
 - The API takes a request's file as a form (`multipart/form-data`) instead of base64 in JSON.
 
 ### Fixed
 - **Sending a file for a print request no longer fills the memory.** It goes straight to the
   disk, up to 100 MB, and so does downloading it. The browser refuses a larger one before
   sending it. Until now there was no limit for files from the computer.
+- A printer that can't be reached says so, instead of "fetch failed", and says nothing
+  while its plug is off or it is still starting.
+- The page no longer keeps asking for the camera of a printer that is offline.
 - Anything else that is too large gets an answer that says so, instead of a closed connection.
 
 ### Security

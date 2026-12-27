@@ -70,7 +70,7 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
     <div className="ctl-cam-wrap">
       {/* app.js keeps its own classes on this element, so className must never change. */}
       <div ref={cam} className="cam ctl-cam" data-editing-crop={crop ? '' : undefined}>
-        <CameraEmpty onReload={() => window.ControlBridge.reloadCamera()} />
+        <CameraEmpty printer={printer} onReload={() => window.ControlBridge.reloadCamera()} />
         <FullscreenButton onClick={() => window.ControlBridge.fullscreen()} />
         {may('printers:manage') && (
           <button

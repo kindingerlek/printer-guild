@@ -26,7 +26,7 @@ the default is `1`, so automated tests remain deterministic:
    and `plugs/ad5m/state` as the power state.
 3. For the simulator to go offline with its plug, add
    `"plugUrl": "http://127.0.0.1:8123/plugs/ad5m"` to it in `data/printers.json`
-   and restart the hub.
+   and restart the hub. `"bootSeconds": 30` makes it take that long to start.
 
 `npm start` runs with your own `config.json` (created from
 `config.example.json`). Slicing needs the `slicer` container:

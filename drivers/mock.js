@@ -62,23 +62,27 @@ class MockDriver extends PrinterDriver {
 
   // With `plugUrl` in the config, the printer is on a pretend smart plug
   // (test/fake-home-assistant.js): without power it goes offline and loses its print.
+  // `bootSeconds` is how long it takes to answer again, like a real one starting.
   async checkPlug() {
     if (this.checkingPlug) return;
     this.checkingPlug = true;
     try {
       const res = await fetch(this.cfg.plugUrl, { signal: AbortSignal.timeout(2000) });
       const { state } = await res.json();
-      if (res.ok) this.unplugged = state === 'off';
+      if (!res.ok) return;
+      if (this.unplugged && state === 'on') this.bootedAt = Date.now() + (this.cfg.bootSeconds || 0) * 1000;
+      this.unplugged = state === 'off';
     } catch { /* no answer: keep the last known state */ } finally { this.checkingPlug = false; }
   }
 
   tick() {
     const s = this.sim;
     if (this.cfg.plugUrl) void this.checkPlug();
-    if (this.unplugged) {
+    if (this.unplugged || Date.now() < (this.bootedAt || 0)) {
       Object.assign(s, { status: 'idle', progress: 0, file: null, light: true, nozzle: 24, bed: 23 });
       Object.assign(this.manual, { nozzle: 0, bed: 0, fan: 0 });
       this.head = null;
+      this.state.camera = null; // drawn by the browser, which would go on without power
       if (this.state.online) this.setOffline(null);
       return;
     }

@@ -4,6 +4,7 @@ const CameraFeed = (() => {
   const STALL_MS = 15000; // nothing new for this long: the stream is dead
   const RETRY_MS = [1000, 2000, 5000, 10000, 20000, 30000];
   const STILL_MS = 2000;
+  const OFFLINE_MS = 1000; // how often to see whether an offline printer is back; nothing is requested
   const MAX_FRAME = 16 * 1024 * 1024;
 
   // Splits a multipart/x-mixed-replace stream into its pictures.
@@ -62,9 +63,12 @@ const CameraFeed = (() => {
   // Reconnects `live` whenever it is lost, sooner at first and then less often.
   // The last picture stays up for the first try; after that `stills` fills in
   // until the stream is back. Both are functions that return { close }.
-  function supervise({ live, stills, retryMs = RETRY_MS, stableMs = 10000 }) {
+  // While `online` says the printer is off, a lost stream isn't retried: `gone`
+  // clears the picture, and it connects again once the printer is back.
+  function supervise({ live, stills, online = () => true, gone = () => {}, retryMs = RETRY_MS, stableMs = 10000, offlineMs = OFFLINE_MS }) {
     let source = null, fallback = null, timer = null, attempts = 0, closed = false;
     const useStills = () => { fallback ??= stills(); };
+    const whenOnline = () => { if (online()) connect(); else timer = setTimeout(whenOnline, offlineMs); };
     function connect() {
       clearTimeout(timer);
       timer = null;
@@ -80,6 +84,14 @@ const CameraFeed = (() => {
         onLost() {
           if (!current) return;
           current = false;
+          if (!online()) {
+            attempts = 0;
+            fallback?.close();
+            fallback = null;
+            gone();
+            timer = setTimeout(whenOnline, offlineMs);
+            return;
+          }
           // One that dies right after starting shouldn't be hammered.
           if (shownAt && Date.now() - shownAt >= stableMs) attempts = 0;
           timer = setTimeout(connect, retryMs[Math.min(attempts, retryMs.length - 1)]);
@@ -235,17 +247,19 @@ const CameraFeed = (() => {
   }
 
   // Still pictures, for when there is no stream (or the browser can't play it).
-  function openStills(src, box, alt) {
+  function openStills(src, box, alt, online) {
     const img = new Image();
     img.alt = alt;
     box.add(img);
     let timer = null, failures = 0;
     const done = (ok) => {
       clearTimeout(timer);
+      if (!ok && !online()) { box.blank(img); failures = 0; timer = setTimeout(whenOnline, OFFLINE_MS); return; }
       if (ok) { failures = 0; if (box.isShown(img)) box.layout(); else box.show(img); }
       else if (++failures > 1 || !box.isShown(img)) box.blank(img); // one miss keeps the last picture
       timer = setTimeout(refresh, Math.min(30000, STILL_MS * (failures + 1)));
     };
+    function whenOnline() { if (online()) refresh(); else timer = setTimeout(whenOnline, OFFLINE_MS); }
     function refresh() {
       timer = setTimeout(() => done(false), STALL_MS);
       img.src = `${src}?t=${Date.now()}`;
@@ -278,7 +292,12 @@ const CameraFeed = (() => {
     const live = kind === 'flv'
       ? (window.mpegts?.isSupported() ? (on) => openFlv(`${base}/camera`, box, on) : null)
       : (on) => openMjpeg(`${base}/camera`, box, `${name} camera`, on);
-    const feed = supervise({ live, stills: () => openStills(`${base}/snapshot`, box, `${name} camera snapshot`) });
+    // A plug that is off says so long before the printer's connection times out.
+    const online = () => { const now = state(); return !!now?.online && now.power?.reported !== 'off'; };
+    const feed = supervise({
+      live, online, gone: () => box.blank(),
+      stills: () => openStills(`${base}/snapshot`, box, `${name} camera snapshot`, online),
+    });
     return { retryNow: feed.retryNow, destroy() { feed.destroy(); box.blank(); } };
   }
 

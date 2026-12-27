@@ -2382,5 +2382,21 @@
   "Contributions waiting for the owners": "Contributions waiting for the owners",
   "Send to the owners": "Send to the owners",
   "Nothing changes until everyone whose reserve gets smaller accepts it.": "Nothing changes until everyone whose reserve gets smaller accepts it.",
-  "Sent to the owners. Follow it under Statement → Ownership transfers.": "Sent to the owners. Follow it under Statement → Ownership transfers."
+  "Sent to the owners. Follow it under Statement → Ownership transfers.": "Sent to the owners. Follow it under Statement → Ownership transfers.",
+  "Waking up the printer…": "Waking up the printer…",
+  "Five more minutes, says the printer…": "Five more minutes, says the printer…",
+  "Stretching the belts…": "Stretching the belts…",
+  "Making coffee for the motors…": "Making coffee for the motors…",
+  "Looking for its nozzle in the dark…": "Looking for its nozzle in the dark…",
+  "Remembering which way is up on Z…": "Remembering which way is up on Z…",
+  "Putting its slippers on the bed…": "Putting its slippers on the bed…",
+  "Fast asleep. Dreaming of perfect first layers.": "Fast asleep. Dreaming of perfect first layers.",
+  "Off duty. Even robots need a rest.": "Off duty. Even robots need a rest.",
+  "Zzz… no spaghetti here.": "Zzz… no spaghetti here.",
+  "Brushing its nozzle before bed…": "Brushing its nozzle before bed…",
+  "It’s awake! The camera is opening its eyes…": "It’s awake! The camera is opening its eyes…",
+  "Printer online. Fixing its hair for the camera…": "Printer online. Fixing its hair for the camera…",
+  "It has power, but isn’t answering yet. Check its screen and network.": "It has power, but isn’t answering yet. Check its screen and network.",
+  "The printer isn’t answering. Check that it’s on and connected to the network.": "The printer isn’t answering. Check that it’s on and connected to the network.",
+  "The printer is turned off": "The printer is turned off"
 }

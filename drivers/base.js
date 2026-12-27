@@ -6,6 +6,15 @@ const { EventEmitter } = require('node:events');
 // printer said no. Without this mark the hub can't tell whether a print started.
 const refused = (message, status = 400) => Object.assign(new Error(message), status < 500 ? { notStarted: true } : {});
 
+// Node's own words for an unreachable printer ("fetch failed") help nobody.
+const NO_ANSWER = 'The printer isn’t answering. Check that it’s on and connected to the network.';
+const UNREACHABLE = ['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET'];
+function offlineReason(err) {
+  if (!err) return null;
+  const message = String(err.message || err);
+  return message === 'fetch failed' || err.name === 'TimeoutError' || UNREACHABLE.includes(err.code || err.cause?.code) ? NO_ANSWER : message;
+}
+
 class PrinterDriver extends EventEmitter {
   constructor(cfg, opts = {}) {
     super();
@@ -39,7 +48,7 @@ class PrinterDriver extends EventEmitter {
   }
 
   setOffline(err) {
-    this.update({ online: false, status: 'offline', error: err ? String(err.message || err) : null });
+    this.update({ online: false, status: 'offline', error: offlineReason(err) });
   }
 
   async start() {}
