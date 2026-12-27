@@ -18,7 +18,7 @@ address to `X-Forwarded-For`. With more than one proxy, set how many there are i
 
 ### Added
 - **Icons and order for automation buttons.** Under **Settings → Home Assistant**, pick an icon
-  for each one from a library you can search, and move them up or down.
+  for each one from a library you can search in English or Portuguese, and move them up or down.
 - **Show me how** in **Settings → Home Assistant** gives the steps to set up a printer's power
   button and power state, for a webhook or MQTT, with the automation ready to paste.
 - **Reopen** a request you cancelled after it was approved. The same file needs no new review.

@@ -342,26 +342,21 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                         ]}
                       />
                     </div>
-                    <div className="home-automation-name">
-                      <Field label={i18n.t('Icon')}>
-                        {(control) => (
-                          <IconPicker
-                            control={control}
-                            value={entry.icon}
-                            pick={(icon) => setAutomation(entry.key, { icon })}
+                    <Field label={i18n.t('Button name')} error={errors[`${entry.key}-name`]}>
+                      {(control) => (
+                        <div className="icon-input">
+                          <IconPicker value={entry.icon} pick={(icon) => setAutomation(entry.key, { icon })} />
+                          <input
+                            {...control}
+                            name={`${entry.key}-name`}
+                            value={entry.name}
+                            maxLength={40}
+                            autoComplete="off"
+                            onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
                           />
-                        )}
-                      </Field>
-                      <Field label={i18n.t('Button name')} error={errors[`${entry.key}-name`]}>
-                        <input
-                          name={`${entry.key}-name`}
-                          value={entry.name}
-                          maxLength={40}
-                          autoComplete="off"
-                          onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
-                        />
-                      </Field>
-                    </div>
+                        </div>
+                      )}
+                    </Field>
                     <TargetFields
                       name={`${entry.key}-target`}
                       value={entry}

@@ -127,8 +127,8 @@ Choose for each button:
 | Turn off | `{"action":"power_off","printer":"<id>","name":"…"}` | `OFF` |
 | Automation | `{"action":"automation","automation":"<button name>","printer":"<id>","name":"…"}` | `PRESS` |
 
-Each automation button has a name and an icon, which you pick from a searchable library.
-The arrows change their order. On the printer they show their names if there is room,
+Each automation button has a name and an icon, which you pick from a library
+you can search in English or Portuguese. The arrows change their order. On the printer they show their names if there is room,
 and otherwise only the icons; those that don't fit are under **⋯**.
 
 MQTT messages aren't retained. A plug that listens for `ON` and `OFF` itself

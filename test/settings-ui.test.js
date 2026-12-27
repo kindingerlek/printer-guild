@@ -197,6 +197,25 @@ const page = `
 // SCREENSHOTS=<folder> also saves what each step looks like.
 const shots = process.env.SCREENSHOTS;
 
+test('icons are found in Portuguese and in English', () => {
+  const code = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../frontend/icons/library.ts')], bundle: true, format: 'cjs', write: false }).outputFiles[0].text;
+  const found = { exports: {} };
+  new Function('module', 'exports', code)(found, found.exports);
+  const { find, entries, icons } = found.exports;
+  const first = (query) => find(query)[0]?.name;
+  assert.equal(first('lampada'), 'lamp');
+  assert.equal(first('ventilador'), 'fan');
+  assert.equal(first('Máquina de lavar'), 'washing-machine');
+  assert.equal(first('fan'), 'fan');
+  assert.equal(find('luz')[0].name, 'lightbulb');
+  assert.equal(find('').length, Object.keys(icons).length);
+  assert.deepEqual(find('nothing-like-this'), []);
+  const called = (name) => entries.find((entry) => entry.name === name).pt;
+  assert.equal(called('house-plug'), 'casa com tomada');
+  assert.equal(called('lightbulb-off'), 'lâmpada com risco');
+  assert.equal(called('square-letter-x'), 'quadrado com letra x');
+});
+
 test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrome not found', timeout: 60000 }, async (t) => {
   const script = esbuild.buildSync({
     stdin: { contents: page, resolveDir: path.join(__dirname, '..'), loader: 'tsx' },
@@ -362,6 +381,11 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await click("document.querySelector('.icon-grid [aria-label=lightbulb]')");
       await until("!document.querySelector('dialog[open]')");
       assert.match(await run(`return (${icon}).ariaLabel`), /lightbulb/);
+      // The icon is inside the field, and a line parts the buttons from the one that adds more.
+      const inside = await run("const f = document.querySelector('.icon-input'), i = f.querySelector('input').getBoundingClientRect(), b = f.querySelector('button').getBoundingClientRect(); return b.left > i.left && b.top > i.top && b.bottom < i.bottom && b.width >= 44");
+      assert.ok(inside);
+      const lines = await run("return [...document.querySelectorAll('.home-automation')].map((e) => { const s = getComputedStyle(e); return [s.borderTopWidth, s.borderBottomWidth]; })");
+      assert.deepEqual(lines, [['0px', '0px'], ['1px', '1px']]);
       await shot('automations');
       await size(390);
       await shot('automations-phone');

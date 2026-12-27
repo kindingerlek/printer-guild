@@ -2548,11 +2548,14 @@ button.gcode-line:hover { background: var(--surface-2); }
 .act-power[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, black); }
 .home-automation + .home-automation { padding-top: var(--space-field); border-top: 1px solid var(--border); }
 .home-automation-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); }
-.home-automation-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-field); align-items: start; }
-.home-automation-name > .hub-field { margin-bottom: 0; }
+.home-automation:has(+ .ps-add) { padding-bottom: var(--space-field); border-bottom: 1px solid var(--border); }
 .icon-choice.icon-choice { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 38px; padding: 0; }
 .icon-choice svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* A text field that starts with its icon: the field's border goes around both. */
+.icon-input { position: relative; }
+.icon-input > input { box-sizing: border-box; width: 100%; padding-left: 54px; }
+.icon-input > .icon-choice.icon-choice { position: absolute; inset: 1px auto 1px 1px; height: auto; min-height: 0; border: 0; border-right: 1px solid var(--border); border-radius: max(0px, var(--r) - 1px) 0 0 max(0px, var(--r) - 1px); background: none; }
 .icon-dialog { display: grid; gap: var(--space-field); }
 .icon-results { min-height: 320px; }
 .icon-results > .btn { display: block; margin: var(--space-field) auto 0; }

@@ -1,24 +1,18 @@
 import { useState } from 'react';
 import i18n from '../i18n';
 import { Button } from '../components/Button';
-import type { FieldControlProps } from '../components/Field';
 import { Modal } from '../components/Modal';
-import { search } from '../components/search';
 import { HintButton } from '../components/Tooltip';
 import { DEFAULT_ICON, Icon, useIcons } from './Icon';
 
 const PART = 120;
-const spoken = (name: string) => name.replace(/-/g, ' ');
+const inPortuguese = () => i18n.language === 'pt-BR';
 
 function IconDialog({ value, pick, close }: { value: string; pick: (name: string) => void; close: () => void }) {
   const { icons, failed } = useIcons();
   const [query, setQuery] = useState(''),
     [limit, setLimit] = useState(PART);
-  const typed = query.trim().toLowerCase();
-  const found = icons ? search(icons.words, query, (entry) => entry.text) : [];
-  // Those called that come before those only related to it.
-  const named = typed ? found.filter(({ name }) => spoken(name).startsWith(typed)) : [];
-  const list = named.length ? [...named, ...found.filter((entry) => !named.includes(entry))] : found;
+  const list = icons ? icons.find(query) : [];
   return (
     <Modal size="medium" title={i18n.t('Choose an icon')} dirty={false} onClose={close}>
       <Modal.Body className="icon-dialog">
@@ -46,13 +40,13 @@ function IconDialog({ value, pick, close }: { value: string; pick: (name: string
             <p role="status">{i18n.t('Nothing found')}</p>
           ) : (
             <div className="icon-grid">
-              {list.slice(0, limit).map(({ name }) => (
+              {list.slice(0, limit).map(({ name, en, pt }) => (
                 <HintButton
                   key={name}
                   variant="ghost"
                   className="icon-choice"
-                  hint={spoken(name)}
-                  aria-label={spoken(name)}
+                  hint={inPortuguese() ? pt : en}
+                  aria-label={inPortuguese() ? pt : en}
                   aria-pressed={name === value}
                   onClick={() => {
                     pick(name);
@@ -71,25 +65,19 @@ function IconDialog({ value, pick, close }: { value: string; pick: (name: string
   );
 }
 
-// A button with the icon chosen, which opens the library.
-export function IconPicker({
-  value,
-  pick,
-  control,
-}: {
-  value?: string | null;
-  pick: (name: string) => void;
-  control: FieldControlProps;
-}) {
+// A button with the icon chosen, which opens the library. Inside `.icon-input` it is the start of a text field.
+export function IconPicker({ value, pick }: { value?: string | null; pick: (name: string) => void }) {
   const [open, setOpen] = useState(false);
   const name = value || DEFAULT_ICON;
+  const { icons } = useIcons(name !== DEFAULT_ICON);
+  const entry = icons?.entries.find((other) => other.name === name);
+  const label = inPortuguese() ? entry?.pt || (name === DEFAULT_ICON ? 'raio' : '') : name.replace(/-/g, ' ');
   return (
     <>
       <HintButton
-        {...control}
         className="icon-choice"
         hint={i18n.t('Choose an icon')}
-        aria-label={`${i18n.t('Choose an icon')}: ${spoken(name)}`}
+        aria-label={[i18n.t('Choose an icon'), label].filter(Boolean).join(': ')}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
