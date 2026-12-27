@@ -21,6 +21,8 @@ Feature: The demo's story
     And Admin joins the partners who share costs
     And Admin gives Alice a library limit of 500 MB
     And Admin limits Daniel to the Kobra X
+    And Admin lets Alice print without a request
+    And Admin lets Ben print without a request
 
     Given it is 11:00 on day 1
     When Admin sets the Adventurer 5M to wait for work instead of starting with a sample print
@@ -393,7 +395,7 @@ Feature: The demo's story
     And Admin starts printing "Storage box_KobraX_PLA.gcode", which gets to 20%
     And Admin switches it to Sport speed
     And the print finishes and Admin clears the plate
-    And Admin notes it was printed for Alice: "Alice asked for it in the group chat"
+    And Ben notes it was printed for Alice: "Alice asked for it in the group chat"
     And Admin closes its cost
     And Admin lets Alice use "Storage box_KobraX_PLA.gcode"
     And Alice comments on the file "Storage box_KobraX_PLA.gcode", only for its owner: "The lid is a bit tight. Could the next version have 0.2 mm more room?"

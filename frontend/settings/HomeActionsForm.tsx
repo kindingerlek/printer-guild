@@ -8,10 +8,11 @@ import { Field } from '../components/Field';
 import { Panel } from '../components/Panel';
 import { RowActions } from '../components/RowActions';
 import { Select } from '../components/Select';
-import { isChanged, problems, toDraft } from './homeActions';
+import { isChanged, moveAutomation, problems, toDraft } from './homeActions';
 import type { Automation, Draft, HomeActionsInfo, Plug, Source, Target, Via } from './homeActions';
 import { PowerGuide, PowerStateGuide } from './HomeAssistantGuide';
 import { powerTopic, stateTopic } from './homeGuide';
+import { IconPicker } from '../icons/IconPicker';
 import { useLeaveGuard } from '../components/useLeaveGuard';
 
 export type { HomeActionsInfo } from './homeActions';
@@ -185,6 +186,11 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
       ...old,
       automations: old.automations.map((entry) => (entry.key === key ? { ...entry, ...next } : entry)),
     }));
+  const move = (key: string, by: -1 | 1) => {
+    const pressed = document.activeElement as HTMLElement | null;
+    flushSync(() => change((old) => ({ ...old, automations: moveAutomation(old.automations, key, by) })));
+    pressed?.focus(); // moving it in the page may take the focus away
+  };
   const save = async () => {
     // The printer on screen first; one that isn't has to be shown to be corrected.
     const wrong = [printer, ...printers].find((entry) => Object.keys(problems(draft, entry.id)).length);
@@ -312,6 +318,16 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                       <strong>{name}</strong>
                       <RowActions
                         label={i18n.t('More actions for {{name}}', { name })}
+                        secondary={
+                          automations.length > 1
+                            ? ([-1, 1] as const).map((by) => ({
+                                label: i18n.t(by < 0 ? 'Move {{name}} up' : 'Move {{name}} down', { name }),
+                                icon: <path d={by < 0 ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />,
+                                disabled: busy || !automations[index + by],
+                                run: () => move(entry.key, by),
+                              }))
+                            : []
+                        }
                         more={[
                           {
                             label: i18n.t('Remove'),
@@ -326,15 +342,26 @@ export function HomeActionsForm({ info, printers }: { info: HomeActionsInfo; pri
                         ]}
                       />
                     </div>
-                    <Field label={i18n.t('Button name')} error={errors[`${entry.key}-name`]}>
-                      <input
-                        name={`${entry.key}-name`}
-                        value={entry.name}
-                        maxLength={40}
-                        autoComplete="off"
-                        onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
-                      />
-                    </Field>
+                    <div className="home-automation-name">
+                      <Field label={i18n.t('Icon')}>
+                        {(control) => (
+                          <IconPicker
+                            control={control}
+                            value={entry.icon}
+                            pick={(icon) => setAutomation(entry.key, { icon })}
+                          />
+                        )}
+                      </Field>
+                      <Field label={i18n.t('Button name')} error={errors[`${entry.key}-name`]}>
+                        <input
+                          name={`${entry.key}-name`}
+                          value={entry.name}
+                          maxLength={40}
+                          autoComplete="off"
+                          onChange={(event) => setAutomation(entry.key, { name: event.target.value })}
+                        />
+                      </Field>
+                    </div>
                     <TargetFields
                       name={`${entry.key}-target`}
                       value={entry}

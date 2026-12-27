@@ -6,10 +6,10 @@ export type Target = { via: Via; target: string; saved?: string };
 // Where the plug's state comes from. The token is made by the hub when saved.
 export type Source = { via: 'webhook'; token?: string } | { via: 'mqtt'; topic: string };
 export type Plug = Target & { state?: Source | null };
-export type Automation = Target & { id?: string; key: string; name: string; printer: string };
+export type Automation = Target & { id?: string; key: string; name: string; icon?: string | null; printer: string };
 export type HomeActionsInfo = {
   power: Record<string, Plug>;
-  automations: (Target & { id: string; name: string; printer: string })[];
+  automations: (Target & { id: string; name: string; icon?: string | null; printer: string })[];
 };
 // Everything on the form, for all printers: they are saved together.
 export type Draft = { power: Record<string, Plug>; automations: Automation[] };
@@ -19,6 +19,15 @@ export const toDraft = ({ power, automations }: HomeActionsInfo): Draft => ({
   automations: automations.map((entry) => ({ ...entry, key: entry.id })),
 });
 
+// Changes places with the button before or after it on the same printer.
+export function moveAutomation(list: Automation[], key: string, by: -1 | 1): Automation[] {
+  const entry = list.find((other) => other.key === key);
+  const own = list.filter((other) => other.printer === entry?.printer);
+  const other = entry && own[own.indexOf(entry) + by];
+  if (!entry || !other) return list;
+  return list.map((item) => (item === entry ? other : item === other ? entry : item));
+}
+
 const summary = ({ power, automations }: Draft, printer: string) => {
   const plug = power[printer],
     state = plug?.state;
@@ -26,7 +35,7 @@ const summary = ({ power, automations }: Draft, printer: string) => {
     plug && [plug.via, plug.target.trim(), state?.via, state?.via === 'mqtt' && state.topic.trim()],
     automations
       .filter((entry) => entry.printer === printer)
-      .map((entry) => [entry.key, entry.name.trim(), entry.via, entry.target.trim()]),
+      .map((entry) => [entry.key, entry.name.trim(), entry.icon || '', entry.via, entry.target.trim()]),
   ]);
 };
 export const isChanged = (stored: Draft, draft: Draft, printer: string) =>

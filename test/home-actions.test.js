@@ -318,7 +318,8 @@ test('the power button switches a printer off and on through a fake Home Assista
     await until(() => ha.broker.sessions.size > 0);
     for (const target of [{ via: 'webhook', target: `${ha.url}/api/webhook/sim-power-simulated` }, { via: 'mqtt', target: 'plugs/sim/set' }]) {
       const power = { sim: { ...target, state: { via: 'mqtt', topic: 'plugs/sim/state' } } };
-      assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power, automations: [] } })).status, 200);
+      const automations = [{ name: 'Fan', printer: 'sim', via: 'webhook', target: `${ha.url}/api/webhook/fan-demo-webhook` }];
+      assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power, automations } })).status, 200);
       await settles(true);
       for (const action of ['off', 'on']) {
         const res = await hub.call('/api/printers/sim/power', { cookie: hub.admin, body: { action } });
@@ -327,6 +328,9 @@ test('the power button switches a printer off and on through a fake Home Assista
       }
     }
     assert.deepEqual(ha.calls.map((c) => c.action), ['power_off', 'power_on']);
+    const [{ id }] = (await sim()).automations;
+    assert.equal((await hub.call('/api/printers/sim/automation', { cookie: hub.admin, body: { id } })).status, 200);
+    assert.deepEqual(ha.automations, ['Fan']);
   } finally {
     await hub.stop();
     await ha.close();
@@ -364,6 +368,19 @@ test('the simulator can fail webhook calls without changing power', async () => 
     assert.equal(ha.states.get('sim'), 'off');
   } finally { await ha.close(); }
   await assert.rejects(fakeHomeAssistant({ successRate: 1.1 }), /between 0 and 1/);
+});
+
+test('automation buttons keep their order and icon', () => {
+  const s = setup();
+  try {
+    const button = (name, icon) => ({ name, icon, printer: 'p', via: 'mqtt', target: 'x/run' });
+    const save = (automations) => s.actions.configure({ power: {}, automations }).automations;
+    const saved = save([button('Fan', 'fan'), button('Light')]);
+    assert.deepEqual(saved.map(({ name, icon }) => [name, icon]), [['Fan', 'fan'], ['Light', null]]);
+    save([...saved].reverse());
+    assert.deepEqual(s.make().decorate(s.state).automations, [{ id: saved[1].id, name: 'Light', icon: null }, { id: saved[0].id, name: 'Fan', icon: 'fan' }]);
+    for (const icon of ['../x', 'Fan', '<svg>', 'a'.repeat(51), {}]) assert.throws(() => save([button('Fan', icon)]), /Invalid settings/);
+  } finally { s.done(); }
 });
 
 test('a saved webhook is only shown by its start', () => {

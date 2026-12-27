@@ -7,6 +7,7 @@ import type { User } from '../types';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { Hint } from '../components/Tooltip';
+import { AutomationButtons, type AutomationButton } from './AutomationButtons';
 import { DeviceIcon } from './DeviceButtons';
 
 export interface PowerPrinter {
@@ -24,7 +25,7 @@ export interface PowerPrinter {
     scheduled: boolean;
     error: string | null;
   } | null;
-  automations?: { id: string; name: string }[];
+  automations?: AutomationButton[];
 }
 
 export function PowerOffDialog({
@@ -84,8 +85,8 @@ export function PowerOffDialog({
 }
 
 // Every button for a printer, on its card and its control page: first the ones
-// for the device, starting with power, then the print's own (`actions`), which
-// come and go. Automations and messages from Home Assistant go below.
+// for the device, starting with power and ending with the automations, then the
+// print's own (`actions`), which come and go. Messages from Home Assistant go below.
 export function PowerControls({
   printer,
   user,
@@ -159,18 +160,17 @@ export function PowerControls({
             </Hint>
           )}
           {children}
+          {!!shownAutomations.length && (
+            <AutomationButtons
+              printer={printer.name}
+              buttons={shownAutomations}
+              disabled={busy}
+              run={(id) => void run('automation', { id })}
+            />
+          )}
         </div>
         <div className="actions">{actions}</div>
       </div>
-      {!!shownAutomations.length && (
-        <div className="actions">
-          {shownAutomations.map(({ id, name }) => (
-            <Button key={id} variant="ghost" disabled={busy} onClick={() => void run('automation', { id })}>
-              {name}
-            </Button>
-          ))}
-        </div>
-      )}
       {power?.scheduled && (
         <p className="dlg-hint power-scheduled">
           {power.active

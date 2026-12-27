@@ -32,6 +32,12 @@ the default is `1`, so automated tests remain deterministic:
 `config.example.json`). Slicing needs the `slicer` container:
 `docker compose up -d --build` builds and runs both from source.
 
+The Docker demo (`compose.demo.yaml`) has this simulator built in, as
+`simulated-home-assistant`. The sample data below connects the Adventurer 5M to it:
+turning the printer off there takes it offline, and it takes 10 seconds to start again.
+`docker compose -f compose.demo.yaml logs simulated-home-assistant` shows what the
+buttons did.
+
 ### Fill the Docker demo with sample data
 
 ```bash

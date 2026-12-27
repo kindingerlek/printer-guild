@@ -2420,5 +2420,9 @@
   "Restart Home Assistant.": "Restart Home Assistant.",
   "Set up the power button": "Set up the power button",
   "Set up the power state": "Set up the power state",
-  "The webhook ID, at the end of the address, needs at least 16 characters": "The webhook ID, at the end of the address, needs at least 16 characters"
+  "The webhook ID, at the end of the address, needs at least 16 characters": "The webhook ID, at the end of the address, needs at least 16 characters",
+  "Icon": "Icon",
+  "Choose an icon": "Choose an icon",
+  "Search icons": "Search icons",
+  "The icons could not be loaded. Close this and try again.": "The icons could not be loaded. Close this and try again."
 }

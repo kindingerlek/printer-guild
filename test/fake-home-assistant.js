@@ -2,20 +2,23 @@
 // power button without a real one. Each plug takes commands by webhook or MQTT
 // and reports its state on a retained MQTT topic:
 //   POST /api/webhook/<id>-power-simulated   {"action":"power_on"} or {"action":"power_off"}
+//   POST /api/webhook/<any other>    an automation, which only gets logged
 //   plugs/<id>/set                 ON or OFF
 //   plugs/<id>/state               ON or OFF (published)
 //   GET or POST /plugs/<id>        {"state":"on"}: read it, or flip it like someone at the plug
 const http = require('node:http');
 const { fakeBroker } = require('./fake-broker');
 
-async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0, mqttPort = 0, successRate = 1, random = Math.random } = {}) {
+async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0, mqttPort = 0, successRate = 1, random = Math.random, log = () => {} } = {}) {
   if (typeof successRate !== 'number' || !Number.isFinite(successRate) || successRate < 0 || successRate > 1)
     throw new Error('successRate must be a number between 0 and 1');
   const states = new Map(plugs.map((id) => [id, 'on']));
-  const calls = []; // every webhook call: { id, action }
+  const calls = []; // every webhook call that switches a plug: { id, action }
+  const automations = []; // the names of the others
   const set = (id, state) => {
     if (!states.has(id) || !['on', 'off'].includes(state)) return false;
     states.set(id, state);
+    log(`Plug ${id} is ${state}`);
     broker.inject(`plugs/${id}/state`, state.toUpperCase(), { retain: true });
     return true;
   };
@@ -43,7 +46,13 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
         calls.push({ id: hook, action: body.action });
         if (random() >= successRate) return reply(503, { error: 'Simulated Home Assistant failure' });
         set(hook, String(body.action).replace('power_', ''));
-        return reply(200, {}); // like the real one, also for a webhook it doesn't know
+        return reply(200, {});
+      }
+      if (req.method === 'POST' && /^\/api\/webhook\/[^/]+$/.test(pathname)) {
+        if (random() >= successRate) return reply(503, { error: 'Simulated Home Assistant failure' });
+        automations.push(body.automation);
+        log(`Ran the automation ${JSON.stringify(body.automation)} for ${JSON.stringify(body.printer)}`);
+        return reply(200, {}); // the real one also accepts webhooks it doesn't know
       }
       const plug = /^\/plugs\/([^/]+)$/.exec(pathname)?.[1];
       if (!states.has(plug)) return reply(404, { error: 'Not found' });
@@ -56,7 +65,7 @@ async function fakeHomeAssistant({ plugs = ['sim'], host = '127.0.0.1', port = 0
   await new Promise((resolve) => server.listen(port, host, resolve));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    broker, states, calls, set,
+    broker, states, calls, automations, set,
     close: async () => {
       await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
       await broker.close();
@@ -70,7 +79,7 @@ module.exports = { fakeHomeAssistant };
 if (require.main === module) {
   const plugs = process.argv.slice(2);
   const host = process.env.HOST || '127.0.0.1';
-  fakeHomeAssistant({ plugs: plugs.length ? plugs : ['ad5m', 'kobrax'], host, port: 8123, mqttPort: 1883, successRate: process.env.SUCCESS_RATE === undefined ? 1 : Number(process.env.SUCCESS_RATE) }).then(({ states }) =>
+  fakeHomeAssistant({ plugs: plugs.length ? plugs : ['ad5m', 'kobrax'], host, port: 8123, mqttPort: 1883, log: console.log, successRate: process.env.SUCCESS_RATE === undefined ? 1 : Number(process.env.SUCCESS_RATE) }).then(({ states }) =>
     console.log(`Fake Home Assistant on ${host}:8123, MQTT on ${host}:1883, plugs: ${[...states.keys()].join(', ')}`)
   );
 }

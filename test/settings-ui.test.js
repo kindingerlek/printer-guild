@@ -8,10 +8,11 @@ const esbuild = require('esbuild');
 const { bundle } = require('./frontend-bundle');
 const { chrome, startBrowser } = require('./browser');
 
-const { canOpenPage, settingsViews, toDraft, isChanged, problems, renderApp, guideWebhook, powerMqttYaml, restCommandYaml, stateWebhookYaml } = bundle(`
+const { canOpenPage, settingsViews, toDraft, isChanged, problems, renderApp, guideWebhook, powerMqttYaml, restCommandYaml, stateWebhookYaml, moveAutomation, fitButtons } = bundle(`
   export { canOpenPage, settingsViews } from './frontend/components/SettingsTabs';
   export * from './frontend/settings/homeActions';
   export * from './frontend/settings/homeGuide';
+  export * from './frontend/printers/fitButtons';
   export { renderApp } from './frontend/test-entry';
 `);
 
@@ -102,10 +103,28 @@ test('the Home Assistant guides use what is in the form', () => {
   assert.ok(stateWebhookYaml('K', 'Kobra-X 2').includes(`rest_command.${command}\n`));
 });
 
+test('a button moves among those of its printer only', () => {
+  const list = ['a1', 'b1', 'a2', 'a3'].map((key) => ({ key, printer: key[0] }));
+  const after = (key, by) => moveAutomation(list, key, by).map((entry) => entry.key).join(' ');
+  assert.equal(after('a1', 1), 'a2 b1 a1 a3');
+  assert.equal(after('a3', -1), 'a1 b1 a3 a2');
+  for (const [key, by] of [['a1', -1], ['a3', 1], ['b1', 1], ['gone', 1]]) assert.equal(after(key, by), 'a1 b1 a2 a3');
+});
+
+test('buttons show names, then icons, then a menu, as the room shrinks', () => {
+  const fit = (room) => fitButtons(room, [100, 100, 100], 38);
+  assert.deepEqual(fit(316), { names: true, shown: 3 });
+  assert.deepEqual(fit(315), { names: false, shown: 3 });
+  assert.deepEqual(fit(130), { names: false, shown: 3 });
+  assert.deepEqual(fit(129), { names: false, shown: 1 });
+  assert.deepEqual(fit(38), { names: false, shown: 0 });
+});
+
 const page = `
   import { useEffect, useState } from 'react';
   import { createRoot } from 'react-dom/client';
   import { HomeActionsForm } from './frontend/settings/HomeActionsForm';
+  import { PowerControls } from './frontend/printers/PowerControls';
   import { ProfilesPage } from './frontend/profiles/ProfilesPage';
   import { StoragePage } from './frontend/storage/StoragePage';
   import { GeneralSettings } from './frontend/settings/GeneralSettings';
@@ -151,6 +170,10 @@ const page = `
   const info = { power: { a: { via: 'webhook', target: '', saved: 'http://ha:8123/api/webhook/f48s...', state: { via: 'webhook', token: 'secret' } } }, automations: [] };
   const views = {
     '': () => <div><HomeActionsForm info={info} printers={[{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bob' }]} /></div>,
+    '#buttons': () => <div id="card" style={{ width: 590 }}><PowerControls user={user} printer={{ id: 'a', name: 'Ada', online: true, power: { on: true }, automations: [['Workshop lights', 'lightbulb'], ['Exhaust fan', 'fan'], ['Enclosure heater', null]].map(([name, icon]) => ({ id: name, name, icon })) }}
+      actions={<button className="btn primary act-print">Start print…</button>} /></div>,
+    '#cards': () => <div className="grid" style={{ width: 1100, gridTemplateColumns: '1fr 1fr' }}>{[null, 'Home Assistant did not answer'].map((error) => <div className="card" key={String(error)}><div className="body"><div className="card-footer">
+      <div className="temps">24°</div><PowerControls user={user} printer={{ id: 'a', name: 'Ada', online: true, power: { on: true, scheduled: !!error, error }, automations: [] }} /></div></div></div>)}</div>,
     '#profiles': () => <ProfilesPage />,
     '#general': () => <GeneralSettings />,
     '#printers': () => <PrinterSettings />,
@@ -180,8 +203,9 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
     bundle: true, format: 'iife', jsx: 'automatic', write: false,
   }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(__dirname, '../public/styles.css'));
+  const icons = esbuild.buildSync({ entryPoints: [path.join(__dirname, '../frontend/icons/library.ts')], bundle: true, format: 'esm', write: false }).outputFiles[0].text;
   const server = http.createServer((req, res) => {
-    const [type, body] = req.url === '/app.js' ? ['text/javascript', script] : req.url === '/styles.css' ? ['text/css', css]
+    const [type, body] = req.url === '/app.js' ? ['text/javascript', script] : req.url === '/build/icons.js' ? ['text/javascript', icons] : req.url === '/styles.css' ? ['text/css', css]
       : ['text/html', '<!doctype html><html data-theme="graphite"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/styles.css"><body><div id="root"></div><script src="/app.js"></script>'];
     res.writeHead(200, { 'Content-Type': type });
     res.end(body);
@@ -311,6 +335,68 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await pick(select('Reported by'), 'printer-guild webhook');
       await until(how(1));
       assert.match(await guide(1, 'guide-state-unsaved'), /save the settings and open it again/);
+    });
+
+    await t.test('automation buttons get an icon and change places', async () => {
+      await go('', "document.querySelector('[name=power-target]')");
+      const names = () => run("return [...document.querySelectorAll('.home-automation strong')].map((e) => e.textContent)");
+      for (const name of ['Fan', 'Light']) {
+        await click(button('Add automation button'));
+        await until("[...document.querySelectorAll('.home-automation input')].some((i) => i.name.endsWith('-name') && !i.value)");
+        await type("[...document.querySelectorAll('.home-automation [name$=-name]')].find((i) => !i.value)", name);
+      }
+      assert.deepEqual(await names(), ['Fan', 'Light']);
+      await run("const b = document.querySelector('[aria-label=\"Move Light up\"]'); b.focus(); b.click()");
+      assert.deepEqual(await names(), ['Light', 'Fan']);
+      assert.equal(await run('return document.activeElement.ariaLabel'), 'Move Light up');
+      const icon = "document.querySelector('.home-automation .icon-choice')";
+      await click(icon);
+      await until("document.querySelectorAll('.icon-grid button').length === 120");
+      await shot('icons');
+      await type("document.querySelector('.icon-dialog input')", 'lâmpada');
+      await until("document.querySelector('.icon-grid [aria-label=lightbulb]')");
+      await shot('icons-found');
+      await size(390);
+      await shot('icons-phone');
+      await size(1280);
+      await click("document.querySelector('.icon-grid [aria-label=lightbulb]')");
+      await until("!document.querySelector('dialog[open]')");
+      assert.match(await run(`return (${icon}).ariaLabel`), /lightbulb/);
+      await shot('automations');
+      await size(390);
+      await shot('automations-phone');
+      assert.ok((await run('return document.documentElement.scrollWidth')) <= 390);
+      await size(1280);
+      assert.equal(await run('return sent.length'), 0);
+    });
+
+    await t.test('automation buttons stay on the line of the others at any width', async () => {
+      await go('#buttons', "document.querySelector('.automation-buttons button svg path')");
+      const seen = async (width) => {
+        await run(`document.querySelector('#card').style.width = '${width}px'; await new Promise((r) => setTimeout(r, 120))`);
+        await shot(`buttons-${width}`);
+        return run(`const all = [...document.querySelectorAll('#card button')].filter((b) => b.checkVisibility()), card = document.querySelector('#card').getBoundingClientRect();
+          return { names: document.querySelectorAll('.automation-buttons > .named').length, buttons: document.querySelectorAll('.automation-buttons > button').length, lines: new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size, inside: all.every((b) => b.getBoundingClientRect().right <= card.right + 1) }`);
+      };
+      assert.deepEqual(await seen(800), { names: 3, buttons: 3, lines: 1, inside: true });
+      assert.deepEqual(await seen(400), { names: 0, buttons: 3, lines: 1, inside: true });
+      assert.deepEqual(await seen(290), { names: 0, buttons: 2, lines: 1, inside: true });
+      assert.deepEqual(await seen(220), { names: 0, buttons: 1, lines: 1, inside: true });
+      await click("document.querySelector('.automation-buttons > button')");
+      await until("document.querySelectorAll('.row-menu:popover-open button').length === 3");
+      await click("[...document.querySelectorAll('.row-menu:popover-open button')][1]");
+      await until("sent.length === 1");
+      assert.deepEqual(await run('return sent[0]'), ['/api/printers/a/automation', { id: 'Exhaust fan' }]);
+    });
+
+    await t.test('a message on a card leaves its temperatures and buttons in line with the others', async () => {
+      await go('#cards', "document.querySelectorAll('.act-power').length === 2 && document.querySelector('.err')");
+      await shot('cards');
+      const tops = (find) => run(`return [...document.querySelectorAll('${find}')].map((e) => Math.round(e.getBoundingClientRect().top))`);
+      for (const find of ['.temps', '.act-power']) {
+        const [first, second] = await tops(find);
+        assert.equal(first, second, find);
+      }
     });
 
     await t.test('leaving with something unsaved asks', async () => {

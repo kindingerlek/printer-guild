@@ -436,6 +436,8 @@ body.cam-window-full { overflow: hidden; }
 .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
 .card .body { flex: 1; }
 .card-footer { display: flex; flex-direction: column; gap: 14px; margin-top: auto; }
+/* Messages come and go, so they stay above what has to line up with the other cards. */
+.card-footer > :is(.err, .power-scheduled) { order: -1; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .name { margin: 0; font-size: 17px; font-weight: 650; }
 .model { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
@@ -966,6 +968,7 @@ select.small { padding: 4px 8px; font-size: 13px; max-width: 150px; }
 .ctl-react[data-s="paused"] .fill, .ctl-react[data-s="pausing"] .fill { background: var(--warn); }
 .ctl-status .printer-actions { margin-top: auto; }
 .ctl-react:not(.phone) .ctl-status .printer-actions { flex-direction: column; } /* a narrow panel */
+.ctl-react:not(.phone) .ctl-status .device-actions { align-self: stretch; }
 
 .motion-grid { display: grid; grid-template-columns: minmax(150px, 210px) auto auto; gap: 14px; align-items: center; justify-content: start; }
 .jog { width: 100%; height: auto; user-select: none; }
@@ -2530,6 +2533,13 @@ button.gcode-line:hover { background: var(--surface-2); }
 .device-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2) 88%, var(--text)); }
 .device-btn:disabled { opacity: 0.5; cursor: default; }
 .device-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Automations take the room the other buttons leave, and shrink to one square. */
+.device-actions:has(.automation-buttons) { flex: 1 0 auto; }
+.device-actions:has(.automation-buttons) + .actions { flex: 0 1 auto; }
+.automation-buttons { position: relative; display: flex; flex: 1 1 0; gap: 8px; width: 0; min-width: 38px; }
+.automation-ruler { position: absolute; inset: 0; display: flex; overflow: hidden; visibility: hidden; pointer-events: none; }
+.device-btn { flex: none; }
+.device-btn.named { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .act-power { color: var(--danger); }
 .act-power[aria-checked="true"] { background: var(--danger); border-color: var(--danger); color: var(--on-bright, #fff); }
 .act-light { color: var(--accent); }
@@ -2538,6 +2548,15 @@ button.gcode-line:hover { background: var(--surface-2); }
 .act-power[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, black); }
 .home-automation + .home-automation { padding-top: var(--space-field); border-top: 1px solid var(--border); }
 .home-automation-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); }
+.home-automation-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-field); align-items: start; }
+.home-automation-name > .hub-field { margin-bottom: 0; }
+.icon-choice.icon-choice { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 38px; padding: 0; }
+.icon-choice svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.icon-dialog { display: grid; gap: var(--space-field); }
+.icon-results { min-height: 320px; }
+.icon-results > .btn { display: block; margin: var(--space-field) auto 0; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: var(--space-inline); justify-items: center; }
 .home-automation-head strong { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- Dialogs on phones ---- */
@@ -2656,6 +2675,8 @@ button.gcode-line:hover { background: var(--surface-2); }
   .print-rolls-heading { min-height: 44px; }
   .btn.icon { min-width: 44px; }
   .device-btn { width: 44px; height: 44px; }
+  .device-btn.named { width: auto; }
+  .automation-buttons { min-width: 44px; }
   .notification-toggle { min-height: 44px; }
   .notification-settings .notification-group :is(th, td) { padding-block: 4px; }
   .notification-settings td { height: 44px; }
