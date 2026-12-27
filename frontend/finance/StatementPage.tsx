@@ -233,6 +233,7 @@ export function StatementPage() {
       {tab === 'transfers' ? (
         user && (
           <AssetTransfers
+            me={user.id}
             admin={canAssets}
             canPay={canPay}
             users={partners}
