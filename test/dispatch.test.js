@@ -191,7 +191,8 @@ test('the approved version is checked by its hash, also just before the print', 
       send: async () => { sent = true; },
     }), { status: 409 });
     assert.equal(sent, false);
-    hub.db.prepare('UPDATE print_requests SET version = 1, file_data = ? WHERE id = ?').run(gcode('tampered'), item.id);
+    hub.db.prepare('UPDATE print_requests SET version = 1 WHERE id = ?').run(item.id);
+    fs.writeFileSync(hub.requests.files.path(item.fileSha256), gcode('tampered'));
     assert.throws(() => hub.dispatch.approved(item.id, 1), /doesn’t match the approved version/);
   } finally { hub.done(); }
 });
@@ -278,7 +279,7 @@ async function hubWithQueue() {
   for (let i = 0; i < 50 && !(await boss('/api/printers')).data[0]?.online; i++) await sleep(100);
   const roll = (await boss('/api/spools', { body: { printerId: 'voron', slot: 0, material: 'PLA' } })).data;
   const ask = async (title, file) => {
-    const { data } = await people.ana('/api/print-requests', { body: { title, notes: '', fileName: 'part.gcode', fileBase64: file.toString('base64') } });
+    const { data } = await people.ana('/api/print-requests', { body: { title, notes: '', fileName: 'part.gcode', file: file } });
     const done = await people.oper(`/api/print-requests/${data.id}/decision`, { body: { decision: 'approved', reason: '', version: 1, enqueue: true, cost: { pending: true } } });
     assert.equal(done.data.queued, true, JSON.stringify([data, done.data]));
     return data.id;

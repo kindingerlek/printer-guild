@@ -9,6 +9,7 @@ services:
     pull_policy: build # rebuild from the checked-out commit on every deploy
     container_name: printer-guild
     restart: unless-stopped
+    mem_limit: ${HUB_MEMORY:-2g} # the most it can use, not what it needs
     ports:
       - "${HUB_PORT:-3000}:3000"
     environment:

@@ -1,5 +1,4 @@
 const fs = require('node:fs');
-const { Readable } = require('node:stream');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -15,6 +14,7 @@ const { PrusaLinkDriver } = require('./drivers/prusalink');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
 const { storageReport } = require('./lib/storage');
+const { readUploadForm } = require('./lib/upload-form');
 const { JobLog, planFilamentUse } = require('./lib/jobs');
 const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
@@ -1437,11 +1437,11 @@ function saveUpload(req, file, limit) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) {
-        req.destroy();
-        out.destroy();
-        reject(new Error('That file is too big to be a preset'));
-      }
+      if (size <= limit) return;
+      req.unpipe(out);
+      req.resume();
+      out.destroy();
+      reject(tooLarge('That file is too big to be a preset'));
     });
     req.on('error', (err) => {
       out.destroy();
@@ -1453,63 +1453,80 @@ function saveUpload(req, file, limit) {
   });
 }
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    let data = '';
-    req.on('data', (c) => {
-      data += c;
-      if (data.length > 1e5) req.destroy();
-    });
-    req.on('end', () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch {
-        resolve({});
-      }
-    });
-  });
-}
-
-async function readRequestBody(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+const MAX_JSON_BYTES = 256 * 1024;
+async function readBody(req) {
+  const body = await readUpTo(req, MAX_JSON_BYTES, 'That’s too much to send at once');
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return body.length ? JSON.parse(body.toString('utf8')) : {};
   } catch {
-    throw new Error('Invalid JSON');
+    return {};
   }
 }
 
-function decodeRequestFile(value) {
-  if (typeof value !== 'string' || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value))
-    throw new Error('Invalid file encoding');
-  const file = Buffer.from(value, 'base64');
-  if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
-  return file;
+const tooLarge = (message) => Object.assign(new Error(message), { status: 413 });
+
+// Holds at most `limit` bytes of the body. The rest of a larger one is discarded as
+// it arrives: closing the connection instead could lose the answer on its way.
+function readUpTo(req, limit, message) {
+  return new Promise((resolve, reject) => {
+    // Without a data listener here, Node discards the body once the answer is sent.
+    if (Number(req.headers['content-length']) > limit) return reject(tooLarge(message));
+    let chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size <= limit) return chunks.push(chunk);
+      chunks = [];
+      reject(tooLarge(message));
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
 }
 
-// A request's file: sent along, taken from one of the person's own requests, or
-// from a library version they can open. The request keeps its own copy, so later versions don't change it.
+// What a request is made or changed with: a form with its file, or JSON that names one
+// of the person's own requests or a library version they can open. The request keeps
+// its own copy, so later versions don't change it. `save` gets the fields and the file.
 const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
-async function requestFile(user, body) {
-  if (body.requestId !== undefined) return printRequests.copy(String(body.requestId), user, body.requestVersion);
-  if (body.libraryId === undefined) return { file: decodeRequestFile(body.fileBase64) };
-  const item = library.items.find((i) => i.id === body.libraryId);
-  if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
-  const version = body.libraryVersion ?? item.version;
-  if (version !== item.version && !seesVersions(user, item))
-    throw Object.assign(new Error('Unknown version'), { status: 404 });
-  const chosen = library.at(item, version);
-  if (chosen.removedAt || chosen.fileRemovedAt)
-    throw Object.assign(new Error('This file was removed'), { status: 410 });
-  if (chosen.size > MAX_REQUEST_BYTES) throw new Error('Files over 100 MB can’t be sent for review');
-  const file = await fs.promises.readFile(library.filePath(chosen));
-  return { fileName: chosen.name, file, source: { id: item.id, version } };
+const requestTooLarge = () => tooLarge('Files over 100 MB can’t be sent for review');
+async function withRequestFile(req, user, save) {
+  let file = null;
+  const take = async (stream) => (file = await printRequests.files.add(stream, MAX_REQUEST_BYTES, requestTooLarge));
+  try {
+    if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
+      if (Number(req.headers['content-length']) > MAX_REQUEST_BYTES + 1024 * 1024) throw requestTooLarge();
+      const form = await readUploadForm(req, async (fileName, stream) => ({ fileName, file: await take(stream) }));
+      const { version, photos, ...fields } = form.fields;
+      return save({
+        ...fields,
+        ...(version === undefined ? {} : { version: Number(version) }),
+        ...(photos === undefined ? {} : { photos: JSON.parse(photos) }),
+        ...form.file,
+      });
+    }
+    const body = await readBody(req);
+    if (body.requestId !== undefined)
+      return save({ ...body, ...printRequests.copy(String(body.requestId), user, body.requestVersion) });
+    if (body.libraryId === undefined) throw new Error('Choose a file');
+    const item = library.items.find((i) => i.id === body.libraryId);
+    if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
+    const version = body.libraryVersion ?? item.version;
+    if (version !== item.version && !seesVersions(user, item))
+      throw Object.assign(new Error('Unknown version'), { status: 404 });
+    const chosen = library.at(item, version);
+    if (chosen.removedAt || chosen.fileRemovedAt)
+      throw Object.assign(new Error('This file was removed'), { status: 410 });
+    if (chosen.size > MAX_REQUEST_BYTES) throw requestTooLarge();
+    await take(fs.createReadStream(library.filePath(chosen)));
+    return save({ ...body, fileName: chosen.name, file, source: { id: item.id, version } });
+  } finally {
+    if (file) printRequests.releaseFile(file.sha256);
+  }
 }
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments, printRequests);
   const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
   // Also who has a limit but no files yet.
@@ -1932,16 +1949,7 @@ const ACTIONS = {
 // ---- Maintenance and notification routes --------------------------------------
 
 // Reads a small file sent as the request body.
-async function readUpload(req, limit) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) throw Object.assign(new Error('Attachments can be up to 10 MB'), { status: 413 });
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
+const readUpload = (req, limit) => readUpTo(req, limit, 'Attachments can be up to 10 MB');
 
 // ---- Comments and photos ----
 
@@ -2062,9 +2070,10 @@ async function commentRoutes(req, res, parts, user) {
   if (!place.target) {
     // Sent from a computer: kept in their own library from now on, within their limit.
     const { request } = place;
-    const data = Buffer.from(printRequests.file(request.id));
-    const added = await library.addFromStream(request.fileName, Readable.from([data]), { ownerId: user.id }, {
-      reuse: (existing) => ownsItem(user, existing), expected: data.length,
+    const { files } = printRequests;
+    if (!files.has(request.fileSha256)) throw Object.assign(new Error('This file was removed'), { status: 410 });
+    const added = await library.addFromStream(request.fileName, fs.createReadStream(files.path(request.fileSha256)), { ownerId: user.id }, {
+      reuse: (existing) => ownsItem(user, existing), expected: files.size(request.fileSha256),
     });
     comments.setRequestFile(request.id, added.id);
     Object.assign(place, { target: added.id, item: added });
@@ -2454,8 +2463,8 @@ async function handle(req, res) {
         return json(res, 200, queue);
       }
       if (parts.length === 2 && req.method === 'POST') {
-        const body = await readRequestBody(req);
-        return json(res, 201, noted(printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) }), actor.id));
+        const created = await withRequestFile(req, actor, (body) => printRequests.create(actor, body));
+        return json(res, 201, noted(created, actor.id));
       }
       const item = parts[2] && printRequests.get(parts[2]);
       const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
@@ -2497,11 +2506,13 @@ async function handle(req, res) {
         return json(res, 200, printRequests.history(item.id));
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can replace the file' });
-        const body = await readRequestBody(req);
-        assertPhotos(actor, body.photos);
-        const file = await requestFile(actor, body);
-        const save = (version) => comments.attach(body.photos, 'version', `${item.id}:${version}`, actor.id);
-        return json(res, 200, noted(printRequests.replace(item.id, actor, { ...body, ...file }, save), actor.id));
+        const replaced = await withRequestFile(req, actor, (body) => {
+          assertPhotos(actor, body.photos);
+          return printRequests.replace(item.id, actor, body, (version) =>
+            comments.attach(body.photos, 'version', `${item.id}:${version}`, actor.id)
+          );
+        });
+        return json(res, 200, noted(replaced, actor.id));
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
         if (url.searchParams.get('version') !== String(item.version))
@@ -2520,15 +2531,10 @@ async function handle(req, res) {
         const requestedVersion = url.searchParams.get('version');
         if (requestedVersion !== null && requestedVersion !== String(item.version))
           return json(res, 409, { error: 'Request version changed' });
-        const file = Buffer.from(printRequests.file(item.id));
-        res.writeHead(200, {
-          'Content-Type': 'application/octet-stream',
+        return sendFile(req, res, printRequests.files.path(item.fileSha256), 'application/octet-stream', {
           'Content-Disposition': `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(item.fileName)}`,
-          'Content-Length': file.length,
           'Cache-Control': 'no-store',
-          ...SECURITY_HEADERS,
         });
-        return res.end(file);
       }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
@@ -3478,17 +3484,11 @@ async function handle(req, res) {
         return json(res, 200, /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : []);
       }
       if (parts[3] === 'thumb' && req.method === 'POST') {
-        const chunks = [];
-        let size = 0;
-        for await (const c of req) {
-          size += c.length;
-          if (size > 4 * 1024 * 1024) throw new Error('Preview is too large');
-          chunks.push(c);
-        }
+        const picture = await readUpTo(req, 4 * 1024 * 1024, 'Preview is too large');
         // Drawn from a version that has been replaced since.
         if (Number(url.searchParams.get('version') || item.version) !== item.version)
           return json(res, 409, { error: 'This file has a newer version. Refresh and try again.' });
-        library.setThumb(item.id, Buffer.concat(chunks));
+        library.setThumb(item.id, picture);
         return json(res, 200, { ok: true });
       }
       if (parts[3] === 'thumb' && req.method === 'GET') {
@@ -3708,6 +3708,8 @@ async function handle(req, res) {
 // A request that throws gets an error reply; it must never stop the hub.
 const server = http.createServer((req, res) => {
   handle(req, res).catch((err) => {
+    if (err.status === 413 && !res.headersSent) return json(res, 413, { error: err.message });
+    if (req.destroyed && !req.complete) return; // whoever sent it left halfway
     console.error(`${req.method} ${redactToken(req.url)} failed: ${err.stack || err}`);
     if (!res.headersSent) json(res, 500, { error: 'Something went wrong in the hub' });
     else res.destroy();
@@ -3748,6 +3750,7 @@ function purgeLibrary() {
 adoptLibrary();
 libraryRecords.start();
 purgeLibrary();
+printRequests.tidyFiles();
 setInterval(purgeLibrary, 6 * 3600 * 1000).unref();
 
 // Requests from before the bell, or for reviewers added since.

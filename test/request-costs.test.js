@@ -271,7 +271,7 @@ test('a database at version 24 keeps its approvals, without a forecast', () =>
       t.store.db.close();
       t.store = new ExpenseStore(t.dir);
       t.open();
-      assert.equal(t.db.prepare('PRAGMA user_version').get().user_version, 30);
+      assert.equal(t.db.prepare('PRAGMA user_version').get().user_version, 31);
       assert.deepEqual([t.requests.get(id).status, t.requests.get(id).queued, t.costs.approved(id, 1)], ['approved', true, null]);
       assert.deepEqual(t.costs.settings(), { energyTariff: null });
     }
@@ -301,7 +301,7 @@ test('approving through the hub: options, permissions and what each person gets 
       const { cookie } = await hub.call('/api/auth/login', { body: { username, password: 'some-password-1' } });
       as[username] = (p, options = {}) => hub.call(p, { cookie, ...options });
     }
-    const { data } = await as.ana('/api/print-requests', { body: { title: 'Part', notes: '', fileName: 'part.gcode', fileBase64: gcode().toString('base64') } });
+    const { data } = await as.ana('/api/print-requests', { body: { title: 'Part', notes: '', fileName: 'part.gcode', file: gcode() } });
     const url = `/api/print-requests/${data.id}`;
     assert.equal((await as.ana(`${url}/cost-options`)).status, 403);
     assert.equal((await as.bia(`${url}/cost-options`)).status, 404);

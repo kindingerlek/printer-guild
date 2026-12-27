@@ -454,6 +454,7 @@ The hub records a timelapse of every print on printers with a camera, and the
 
 **Management → My requests** lists everything you asked to print and where it is: in
 review, approved, in the queue, printing or printed. **New request** opens the form.
+The file can have up to 100 MB.
 The buttons above the list filter it by status, and each page shows ten requests.
 
 - **Add to print queue** is there for approved requests that weren't printed, with a

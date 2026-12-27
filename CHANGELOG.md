@@ -6,6 +6,29 @@ the app's top bar.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## Unreleased
+
+Files of print requests move out of the database the first time this version starts, which
+can take a few minutes and needs free disk space for them. Back up first: earlier versions
+can't open the data afterwards. If a reverse proxy limits uploads, see the
+[installation guide](docs/installation.md#https-and-remote-access).
+
+### Added
+- **Files of print requests** have their own line under **Settings → Storage**.
+
+### Changed
+- **A print request's file is kept once,** in `data/request-files/`, also when the same file is
+  sent again. It was in the database twice. They still don't count towards the library limit.
+- **The hub's container uses at most 2 GB of memory** with the compose files. Change it with
+  `HUB_MEMORY`.
+- The API takes a request's file as a form (`multipart/form-data`) instead of base64 in JSON.
+
+### Fixed
+- **Sending a file for a print request no longer fills the memory.** It goes straight to the
+  disk, up to 100 MB, and so does downloading it. The browser refuses a larger one before
+  sending it. Until now there was no limit for files from the computer.
+- Anything else that is too large gets an answer that says so, instead of a closed connection.
+
 ## 0.30.0 — 2026-12-26
 
 **Printer Hub is now Printer Guild.** The containers, images and data volume have new

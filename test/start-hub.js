@@ -6,6 +6,13 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { freePort } = require('./free-port');
 
+function formOf({ file, fileName, ...fields }) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, typeof value === 'object' ? JSON.stringify(value) : value);
+  form.set('file', new Blob([file]), fileName);
+  return form;
+}
+
 // A real server with simulated printers. Pass `dir` to start again on the same data.
 async function startHub({ printers = ['sim'], dir = null, env = {} } = {}) {
   const again = !!dir;
@@ -45,11 +52,14 @@ async function startHub({ printers = ['sim'], dir = null, env = {} } = {}) {
     });
   });
   const base = `http://127.0.0.1:${port}`;
-  const call = async (p, { method, body, cookie = '' } = {}) => {
+  // A body with a `file` goes as a form, as the browser sends a request's file.
+  const call = async (p, { method, body: data, cookie = '' } = {}) => {
+    const body = Buffer.isBuffer(data?.file) ? formOf(data) : data;
+    const json = body && !(body instanceof FormData);
     const res = await fetch(base + p, {
       method: method || (body ? 'POST' : 'GET'),
-      headers: { Origin: base, ...(body ? { 'Content-Type': 'application/json' } : {}), Cookie: cookie },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { Origin: base, ...(json ? { 'Content-Type': 'application/json' } : {}), Cookie: cookie },
+      body: json ? JSON.stringify(body) : body,
     });
     const set = res.headers.get('set-cookie');
     return { status: res.status, data: await res.json().catch(() => ({})), cookie: set ? set.split(';')[0] : null };
@@ -84,4 +94,4 @@ async function startHub({ printers = ['sim'], dir = null, env = {} } = {}) {
   };
 }
 
-module.exports = { startHub };
+module.exports = { startHub, formOf };

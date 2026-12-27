@@ -277,7 +277,7 @@ test('print requests keep files private and decisions bind to the submitted vers
       (
         await hub.call('/api/print-requests', {
           cookie: viewer,
-          body: { title: 'No access', fileName: 'x', fileBase64: 'eA==' },
+          body: { title: 'No access', fileName: 'x', file: Buffer.from('x') },
         })
       ).status,
       403
@@ -288,9 +288,9 @@ test('print requests keep files private and decisions bind to the submitted vers
         title: 'Private part',
         notes: 'Test',
         fileName: 'part.gcode',
-        fileBase64: Buffer.from(
+        file: Buffer.from(
           '; filament_type = PLA\n; filament used [g] = 10\n; estimated printing time = 1h\nG1 X1\n'
-        ).toString('base64'),
+        ),
       },
     });
     assert.equal(created.status, 201);
@@ -384,7 +384,7 @@ test('print requests keep files private and decisions bind to the submitted vers
       message: 'Adjusted geometry',
       version: 1,
       fileName: 'new.gcode',
-      fileBase64: Buffer.from('G1 X2\n').toString('base64'),
+      file: Buffer.from('G1 X2\n'),
     };
     assert.equal((await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: hub.admin })).status, 403);
     assert.equal((await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: b })).status, 404);
@@ -409,7 +409,7 @@ test('print requests keep files private and decisions bind to the submitted vers
     assert.equal((await hub.call(`${url}/history`, { cookie: b })).status, 404);
     const invalid = await hub.call('/api/print-requests', {
       cookie: a,
-      body: { title: 'Invalid', fileName: 'x', fileBase64: 'AA=A' },
+      body: { title: 'Invalid', fileName: 'x', file: 'not a file' },
     });
     assert.equal(invalid.status, 400);
     const large = await hub.call('/api/print-requests', {
@@ -417,7 +417,7 @@ test('print requests keep files private and decisions bind to the submitted vers
       body: {
         title: 'Large file',
         fileName: 'large.gcode',
-        fileBase64: Buffer.alloc(21 * 1024 * 1024, 65).toString('base64'),
+        file: Buffer.alloc(21 * 1024 * 1024, 65),
       },
     });
     assert.equal(large.status, 201);
@@ -493,8 +493,8 @@ test('spool accounts restrict registration and expose only the member’s own re
     await hub.call('/api/jobs', { cookie: hub.admin, body: { file: 'vase.gcode', printerId: 'sim' } });
     const other = (await hub.call('/api/auth/login', { body: { username: users[1].username, password: 'member-password' } })).cookie;
     const ask = async (title, fileName, cookie) => {
-      const fileBase64 = Buffer.from('G1 X1 ; ' + title).toString('base64');
-      const { data: item } = await hub.call('/api/print-requests', { cookie, body: { title, notes: '', fileName, fileBase64 } });
+      const file = Buffer.from('G1 X1 ; ' + title);
+      const { data: item } = await hub.call('/api/print-requests', { cookie, body: { title, notes: '', fileName, file } });
       await hub.call(`/api/print-requests/${item.id}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1, enqueue: false, cost: { pending: true } } });
       return item.id;
     };

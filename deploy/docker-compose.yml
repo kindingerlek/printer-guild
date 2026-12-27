@@ -10,6 +10,7 @@ services:
     image: ghcr.io/kindingerlek/printer-guild:${HUB_VERSION:-latest}
     container_name: printer-guild
     restart: unless-stopped
+    mem_limit: ${HUB_MEMORY:-2g} # the most it can use, not what it needs
     labels:
       dockhand.changelog.url: https://github.com/kindingerlek/printer-guild/blob/main/CHANGELOG.md
     ports:
