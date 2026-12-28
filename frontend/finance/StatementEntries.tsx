@@ -22,7 +22,7 @@ import { expenseText, sourceLabel, translate } from './labels';
 import { noNames } from './names';
 import type { Names } from './names';
 import { StatementAmount } from './StatementAmount';
-import type { Entry } from './types';
+import { money, Entry } from './types';
 import { pageSize } from './types';
 
 export function Pagination({
@@ -342,6 +342,17 @@ export function EntryDetails({ row, names = noNames }: { row: Entry; names?: Nam
                 {i18n.t('Original entry')} · {expenseText(d)} · <StatementAmount debtCents={d.cents} /> ·{' '}
                 <FullDate value={d.created} />
                 <small className="finance-entry-id">{d.id}</small>
+              </p>
+            </>
+          )}
+          {d.type === 'adjustment' && (
+            <>
+              <p>
+                {i18n.t('Consumer')} · {row.username} · {i18n.t('Spool owner')} · {d.owner}
+              </p>
+              <p>
+                {i18n.t('Price of the spool')} · {d.oldCents == null ? i18n.t('Not recorded') : money(d.oldCents)} →{' '}
+                {money(d.newCents)}
               </p>
             </>
           )}

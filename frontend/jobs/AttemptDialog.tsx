@@ -308,7 +308,7 @@ export function AttemptDialog({ job, close }: { job: Job; close: () => void }) {
   const tabs: [Tab, string][] = [['summary', 'Summary']];
   if (data?.may.link) tabs.push(['assignment', 'Assignment']);
   if (data?.may.reconcile) tabs.push(['usage', 'Filament']);
-  if (data && data.outcome !== 'printing' && may('costs:assets')) tabs.push(['closing', 'Cost']);
+  if (data && data.outcome !== 'printing' && may('costs:spools')) tabs.push(['closing', 'Cost']);
   const tab = tabs.some(([id]) => id === chosen) ? chosen : 'summary';
   async function open(next: Tab) {
     if (next === tab || busy) return;

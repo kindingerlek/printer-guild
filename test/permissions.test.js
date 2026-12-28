@@ -502,8 +502,8 @@ test('editing the Spoolman stock takes both the inventory and the ownership perm
       return list;
     };
     assert.deepEqual(await statuses('stock', { 'inventory:manage': 'all' }), [403, 403, 403]);
-    assert.deepEqual(await statuses('assets', { 'costs:view': 'all', 'costs:assets': 'all' }), [403, 403, 403]);
-    const both = await statuses('both', { 'inventory:manage': 'all', 'costs:view': 'all', 'costs:assets': 'all' });
+    assert.deepEqual(await statuses('assets', { 'costs:view': 'all', 'costs:spools': 'all' }), [403, 403, 403]);
+    const both = await statuses('both', { 'inventory:manage': 'all', 'costs:view': 'all', 'costs:spools': 'all' });
     assert.ok(!both.includes(403), String(both));
   } finally {
     await hub.stop();

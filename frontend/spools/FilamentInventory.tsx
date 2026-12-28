@@ -65,8 +65,8 @@ export function FilamentInventory({
               >
                 {title}
               </button>
-              {saved && (
-                <Button size="small" disabled={!add} aria-label={i18n.t('Add spool')} onClick={() => add?.(filament)}>
+              {add && (
+                <Button size="small" aria-label={i18n.t('Add spool')} onClick={() => add(filament)}>
                   + <span>{i18n.t('Add spool')}</span>
                 </Button>
               )}

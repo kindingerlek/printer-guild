@@ -149,7 +149,7 @@ const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.u
 library.alsoUsed = (owner) => printRequests.usage(owner);
 // Whether another account could do what `claim` allows in someone's place.
 const othersCan = (userId, ...claims) => auth.users.some((u) => u.id !== userId && claims.every((claim) => can(u, claim)));
-const ownCharge = (consumer, actor) => consumer === actor && othersCan(actor, 'costs:assets');
+const ownCharge = (consumer, actor) => consumer === actor && othersCan(actor, 'costs:spools');
 expenses.spools.ownCharge = ownCharge;
 const requestCosts = new RequestCosts(expenses.db, printRequests, spoolman);
 const dispatch = new Dispatch(expenses.db, printRequests, {
@@ -356,8 +356,49 @@ function libraryInfo(user) {
     space: spaceOf(user.id),
   };
 }
+// ---- Private spools ----
+// A spool nobody marked is public. A private one is for its buyer, those with a
+// share of it and whoever manages the ownership of spools.
+const spoolRecords = expenses.spools.records;
+const managesSpools = (user) => can(user, 'costs:spools');
+const knowsSpool = (user, id) => !!user && (managesSpools(user) || spoolRecords.belongsTo(user.id, id));
+const seesSpool = (user, id) => !spoolRecords.isPrivate(id) || knowsSpool(user, id);
+// Someone's request may be printed with their own private spool, whoever starts it.
+const mayPrintWith = (user, id, requester) => seesSpool(user, id) || (!!requester && seesSpool(auth.getUser(requester), id));
+// A loaded roll as someone may see it: anyone sees what is in a slot, not what it cost.
+function rollFor(user, roll, requester) {
+  if (!roll?.spoolmanId) return roll;
+  const seen = { ...roll, private: spoolRecords.isPrivate(roll.spoolmanId), usable: mayPrintWith(user, roll.spoolmanId, requester) };
+  if (!knowsSpool(user, roll.spoolmanId)) {
+    for (const key of ['spoolPrice', 'filamentPrice']) delete seen[key];
+    if (seen.spoolmanSnapshot) {
+      const { spoolPrice, filamentPrice, ...snapshot } = seen.spoolmanSnapshot;
+      seen.spoolmanSnapshot = snapshot;
+    }
+  }
+  return seen;
+}
+// Whether a print used it, also one whose consumption wasn't recorded yet.
+const spoolUsed = (id) =>
+  spoolRecords.used(id) || jobs.jobs.some((job) => job.filament?.length && filamentAssessment.usesSpool(job, id));
+// A spool of the inventory. Its price, place of purchase and notes are for who it belongs to.
+function spoolFor(user, spool) {
+  const knows = knowsSpool(user, spool.id), full = describePurchase(spool);
+  // Older spools only have their buyer in Spoolman.
+  const buyer = spoolRecords.get(spool.id)?.buyer;
+  const mine = buyer ? buyer === user.id : full.buyers.some((b) => b.id === user.id);
+  return {
+    ...(knows || mine ? full : { ...spoolOutline(spool), location: spool.location, buyers: full.buyers }),
+    private: spoolRecords.isPrivate(spool.id), free: spool.price === 0,
+    may: {
+      edit: managesSpools(user) && can(user, 'inventory:manage'),
+      visibility: managesSpools(user) || mine,
+      price: managesSpools(user) || (mine && !spoolUsed(spool.id)),
+    },
+  };
+}
 const spoolsFor = (user, list = spools.list()) =>
-  can(user, 'spools:view') ? (allPrinters(user) ? list : list.filter((s) => onVisiblePrinter(user, s))) : [];
+  can(user, 'spools:view') ? (allPrinters(user) ? list : list.filter((s) => onVisiblePrinter(user, s))).map((s) => rollFor(user, s)) : [];
 // Rolls in printer slots this user may see, saying where each one is.
 const loadedRolls = (user) =>
   spoolsFor(user).map((s) => ({ ...s, printerName: printers.get(s.printerId)?.state.name || s.printerId }));
@@ -389,7 +430,7 @@ const EVENTS = {
   spools: (user, list) => (can(user, 'spools:view') ? spoolsFor(user, list) : undefined),
   timelapses: (user, list) => (can(user, 'timelapses:view') ? timelapsesFor(user, list) : undefined),
   'spoolman-change': (user, data) =>
-    canAny(user, ['spools:view', 'inventory:manage', 'print:start']) ? data : undefined,
+    canAny(user, ['spools:view', 'spools:register', 'inventory:manage', 'print:start', 'costs:view']) ? data : undefined,
   // Only says that something changed; the page asks for what it may see.
   maintenance: (user) => (can(user, 'maintenance:view') ? {} : undefined),
   queue: (user) => (can(user, 'queue:view') ? {} : undefined),
@@ -1273,10 +1314,12 @@ function nameCharges(usage, user, all) {
   }
 }
 
-// The rolls behind the costs someone sees.
+// The spools someone may see. A private one behind their own costs comes only to be
+// named there, as `hidden`: their charges stay, but it isn't on their list.
 async function seenRolls(user, costViewer) {
-  const seen = expenses.spools.spoolIds(can(user, 'costs:expenses') ? null : costViewer);
-  return (await spoolman.list()).filter((s) => seen.has(s.id)).map(spoolOutline);
+  const charged = expenses.spools.spoolIds(costViewer);
+  return (await spoolman.list()).flatMap((s) =>
+    seesSpool(user, s.id) ? [spoolFor(user, s)] : charged.has(s.id) ? [{ ...spoolOutline(s), hidden: true }] : []);
 }
 
 // The same names of prints and rolls that the statement page gets for its entries.
@@ -1902,7 +1945,7 @@ const STATIC = {
 };
 
 // Combine the file's slicer metadata with the current printer and Hub slots.
-async function printOptionsWithRolls(printer, filename, known = library.findByName(filename, printer.state.id)) {
+async function printOptionsWithRolls(printer, filename, known = library.findByName(filename, printer.state.id), user = null, requester = null) {
   const result = await printer.printOptions(filename);
   let colors = result.colors || [];
   if (!colors.length && known?.colors?.length) {
@@ -1925,7 +1968,7 @@ async function printOptionsWithRolls(printer, filename, known = library.findByNa
       ? printer.state.slots
       : [{ index: 0, ready: true, type: '', color: null }];
   const rolls = spools.list().filter((roll) => roll.printerId === printer.state.id);
-  const slots = sourceSlots.map((slot) => ({ ...slot, roll: rolls.find((roll) => roll.slot === slot.index) || null }));
+  const slots = sourceSlots.map((slot) => ({ ...slot, roll: rollFor(user, rolls.find((roll) => roll.slot === slot.index), requester) || null }));
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
   return { ...result, colors, slots, unknownPrinter, content: library.sentHash(known, printer.state.id, filename) };
@@ -1940,7 +1983,7 @@ function requestToPrint(user, { id, version }) {
   // Slices made here also know their printer and colors.
   const own = library.items.find((i) => i.kind === 'print' && i.sha256 === asked.sha256);
   if (own) Object.assign(asked.known, { slicedFor: own.slicedFor, ...(own.colors?.length ? { colors: own.colors } : {}) });
-  return asked;
+  return { ...asked, ownerId: item.ownerId };
 }
 async function sendRequestFile(asked, printer, run = (work) => work()) {
   assertFits(asked.known, printer);
@@ -1957,16 +2000,18 @@ function assertReadyToStart(p) {
 
 // Checks the file, the slots and the rolls as they are now. Returns the print
 // options and which roll each color uses, with its balance when it was read.
-async function checkStart(p, file, body, known) {
+async function checkStart(p, file, body, known, user, requester) {
   // Files the library knows are checked here; drivers check what the printer
   // itself reports (e.g. the Kobra X's per-file printer_model).
   if (known && known.kind !== 'model') assertFits(known, p);
-  const opts = await printOptionsWithRolls(p, file, known);
+  const opts = await printOptionsWithRolls(p, file, known, user, requester);
   validatePrint(opts, body.mapping);
   for (const color of opts.colors) {
     const slot = opts.slots.find((entry) => entry.index === Number(body.mapping[color.index]));
     if (!slot?.roll?.id || body.confirmedRolls?.[color.index] !== slot.roll.id)
       throw new Error('Rolls changed. Review and confirm them again.');
+    if (slot.roll.usable === false)
+      throw Object.assign(new Error('This spool is private. Only those it belongs to can print with it.'), { status: 403 });
   }
   // Read balances directly at dispatch; a delayed cache must not permit an
   // overdraw or reuse a confirmation for an outdated Spoolman balance.
@@ -1994,7 +2039,8 @@ async function checkStart(p, file, body, known) {
   );
   assertReadyToStart(p);
   for (const slot of opts.slots.filter((entry) => selected.has(entry.index))) {
-    if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id)
+    // It may also have become private while the balances were read.
+    if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id || (slot.roll?.spoolmanId && !mayPrintWith(user, slot.roll.spoolmanId, requester)))
       throw new Error('Rolls changed. Review and confirm them again.');
   }
   validatePrint(opts, body.mapping);
@@ -2043,7 +2089,7 @@ async function startPrint(p, body, user) {
         assertSame();
         // Sent again even if the dialog did: another file may have taken its name.
         if (asked) await sendRequestFile(asked, p);
-        const { opts, plan } = await checkStart(p, file, body, known);
+        const { opts, plan } = await checkStart(p, file, body, known, user, asked?.ownerId);
         // Remember grams per slot for this start so the job can charge the right rolls.
         p.hubStart = { file, at: Date.now(), perSlot: withLibraryGrams(file, opts.colors, known).map((c) => ({
           index: c.index, slot: Number(body.mapping[c.index]), grams: c.grams || 0,
@@ -2122,15 +2168,10 @@ function printedFile(user, item) {
   });
 }
 const commentsOnFile = (user, item) => comments.isOpen(item.id) || printedFile(user, item);
-// The rolls the Spools page shows someone: the whole stock, or those behind their costs.
-const seesSpool = (user, id) =>
-  can(user, 'costs:view') &&
-  (can(user, 'inventory:manage') ||
-    expenses.spools.spoolIds(seesAllCosts(user) || can(user, 'costs:expenses') ? null : user.id).has(Number(id)));
 // Private comments are for their author and the file's owner, admins included.
 const seesComment = (user, comment, item) => {
   if (comment.kind === 'filament') return can(user, 'costs:view');
-  if (comment.kind === 'spool') return seesSpool(user, comment.target);
+  if (comment.kind === 'spool') return can(user, 'costs:view') && seesSpool(user, comment.target);
   return comment.author === user.id || (!!item && ownsItem(user, item)) || (comment.everyone && !!item && seesItem(user, item));
 };
 const commentFor = (user) => ({ kind, target, author, ...comment }) => ({
@@ -2142,6 +2183,79 @@ const commentFor = (user) => ({ kind, target, author, ...comment }) => ({
 });
 const commentList = (user, kind, target, item) =>
   comments.list(kind, target).filter((c) => seesComment(user, c, item)).map(commentFor(user));
+
+// PATCH /api/spoolman/spools/:id. One kind of change at a time: who can see it, its
+// price, its buyer, or anything else about it.
+const pricing = new Set(); // spools whose price is being changed
+async function editSpool(req, res, id, user) {
+  const denied = () => json(res, 403, { error: 'Permission denied' });
+  const body = await readBody(req);
+  if (!Number.isSafeInteger(id) || id <= 0) return json(res, 400, { error: 'Invalid spool details' });
+  if (!seesSpool(user, id)) return json(res, 404, { error: 'Not found' });
+  const only = (...keys) => Object.keys(body).every((key) => keys.includes(key));
+  const owning = body.private !== undefined || (body.price !== undefined && !body.original);
+  if (!owning && !(managesSpools(user) && can(user, 'inventory:manage'))) return denied();
+  let changing = false;
+  try {
+    if (!owning) {
+      if (body.buyerId !== undefined || body.buyerIds !== undefined) {
+        const buyer = resolveBuyer(body);
+        if (!buyer) return json(res, 400, { error: 'Select a buyer' });
+        const updated = await spoolman.updateSpoolBuyers(id, [buyer]);
+        spoolRecords.set(id, { buyer: buyer.id }, user.id);
+        broadcast('spools', spools.list());
+        return json(res, 200, spoolFor(user, updated));
+      }
+      // The price has its own way, as it changes what prints cost.
+      return json(res, 200, spoolFor(user, await spoolman.updateSpool(id, { ...body, price: body.original?.price })));
+    }
+    const spool = await spoolman.spool(id);
+    if (spool?.id !== id) throw new Error('Invalid Spoolman response');
+    const { may, buyers } = spoolFor(user, spool);
+    // Older spools only have their buyer in Spoolman.
+    const buyer = spoolRecords.get(id)?.buyer ?? auth.getUser(buyers.length === 1 ? buyers[0].id : null)?.id ?? null;
+    if (body.private !== undefined) {
+      if (typeof body.private !== 'boolean' || !only('private')) return json(res, 400, { error: 'Invalid spool details' });
+      if (!may.visibility) return denied();
+      spoolRecords.set(id, { private: body.private, buyer }, user.id);
+      broadcast('spools', spools.list());
+      broadcast('spoolman-change', {});
+      return json(res, 200, spoolFor(user, spool));
+    }
+    if (!only('price', 'preview', 'expected')) return json(res, 400, { error: 'Invalid spool details' });
+    if (!may.price)
+      return may.visibility
+        ? json(res, 403, { error: 'Prints were already made with this spool. Only people who manage the ownership of spools can change its price.' })
+        : denied();
+    const price = body.price === '' || body.price == null ? NaN : Number(body.price);
+    if (!Number.isFinite(price) || price < 0 || price > 1000000) return json(res, 400, { error: 'Invalid price' });
+    const cents = (value) => (value == null ? null : Math.round(value * 100));
+    const net = Math.round((spool.initial_weight || spool.filament?.weight || 0) * 1000);
+    const plan = () => spoolRecords.plan(id, cents(spool.price), cents(price), net, buyer && isPartner(buyer) ? buyer : null).summary;
+    if (body.preview === true) return json(res, 200, { preview: plan() });
+    if (JSON.stringify(plan()) !== JSON.stringify(body.expected))
+      return json(res, 409, { error: 'The prints of this spool changed. Review the new price again.' });
+    if (pricing.has(id)) return json(res, 409, { error: 'The price of this spool is already being changed. Try again.' });
+    pricing.add(id);
+    changing = true;
+    const updated = await spoolman.updateSpoolPrice(id, cents(price) / 100);
+    try {
+      spoolRecords.reprice(id, cents(spool.price), cents(price), net, buyer && isPartner(buyer) ? buyer : null, user.id, body.expected);
+    } catch (err) {
+      await spoolman.updateSpoolPrice(id, spool.price ?? null); // both or neither
+      throw err;
+    }
+    spools.refreshExternal(spoolman).catch(() => {});
+    broadcast('spoolman-change', {});
+    return json(res, 200, spoolFor(user, updated));
+  } catch (err) {
+    if ([400, 409].includes(err.status) && !/^Spoolman returned/.test(err.message)) return json(res, err.status, { error: err.message });
+    if (/^(Invalid (?!Spoolman)|Select a filament|The spool needs)/.test(err.message)) return json(res, 400, { error: err.message });
+    return json(res, 502, { error: 'Could not update spool' });
+  } finally {
+    if (changing) pricing.delete(id);
+  }
+}
 
 // Where someone is reading or writing comments: a file, a filament, a
 // spool or their own
@@ -2621,7 +2735,7 @@ async function handle(req, res) {
       if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST') {
         const body = await readBody(req);
         assertPhotos(actor, body.photos);
-        const saveCost = await requestCosts.prepare(item.id, body, loadedRolls(actor));
+        const saveCost = await requestCosts.prepare(item.id, body, loadedRolls(actor), (id) => mayPrintWith(actor, id, item.ownerId));
         const save = (...args) => {
           saveCost(...args);
           comments.attach(body.photos, 'decision', `${item.id}:${body.version}`, actor.id);
@@ -2634,7 +2748,7 @@ async function handle(req, res) {
       }
       if (parts.length === 4 && parts[3] === 'cost-options' && req.method === 'GET') {
         if (!can(actor, 'print:review')) return json(res, 403, { error: 'Permission denied' });
-        return json(res, 200, await requestCosts.options(item, loadedRolls(actor)));
+        return json(res, 200, await requestCosts.options(item, loadedRolls(actor), (id) => mayPrintWith(actor, id, item.ownerId)));
       }
       if (parts.length === 4 && parts[3] === 'enqueue' && req.method === 'POST')
         return json(res, 200, noted(printRequests.enqueue(item.id, actor, await readBody(req)), actor.id));
@@ -2763,18 +2877,18 @@ async function handle(req, res) {
       try {
         const body = await readBody(req);
         // A paid sale moves the asset and records its payment.
-        const transferring = (mode) => ['costs:assets', ...(mode === 'paid' ? ['costs:payments'] : [])];
+        const transferring = ({ kind, mode }) => [kind === 'printer' ? 'costs:printers' : 'costs:spools', ...(mode === 'paid' ? ['costs:payments'] : [])];
         // Answering a proposal is up to those it's between, whatever else they may do.
         const answering = ['accept', 'refuse', 'withdraw'].includes(body.action);
-        const needed = answering ? [] : body.action === 'pay' ? ['costs:payments'] : transferring(body.mode);
+        const needed = answering ? [] : body.action === 'pay' ? ['costs:payments'] : transferring(body);
         if (!needed.every((claim) => can(user, claim))) return json(res, 403, { error: 'Permission denied' });
         if (answering && expenses.spools.proposals.get(body.id)) {
-          expenses.spools.proposals.answer(body.action, body.id, user.id, isPartner, (id) => can(auth.getUser(id), 'costs:assets'));
+          expenses.spools.proposals.answer(body.action, body.id, user.id, isPartner, (id) => can(auth.getUser(id), 'costs:spools'));
           tell(() => notifier.contributionProposed(body.id));
           return json(res, 200, { ok: true });
         }
-        expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name, (id, { mode }) =>
-          transferring(mode).every((claim) => can(auth.getUser(id), claim)));
+        expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name, (id, input) =>
+          transferring(input).every((claim) => can(auth.getUser(id), claim)));
         if (answering) notifications.resolve(`proposal:${body.id}`);
         tell(() => {
           if (body.action === 'transfer') notifier.transferProposed(body.id);
@@ -2809,7 +2923,7 @@ async function handle(req, res) {
     if (req.method === 'POST') {
       try {
         const body = await readBody(req);
-        const needed = body.action === 'cost' ? 'costs:expenses' : 'costs:assets';
+        const needed = body.action === 'cost' ? 'costs:expenses' : 'costs:printers';
         if (!can(user, needed)) return json(res, 403, { error: 'Permission denied' });
         if (!expensePrinters(user).some((p) => p.id === body.printer)) return json(res, 404, { error: 'Unknown printer' });
         const exists = isPartner;
@@ -2848,7 +2962,12 @@ async function handle(req, res) {
       const result = expenses.spools.report(costViewer, memberName);
       nameCharges(result.usage, user, allCosts);
       // Pending usage and request titles are only for the person assigning them.
-      if (can(user, 'costs:assets')) {
+      if (!managesSpools(user)) {
+        const shown = (row) => seesSpool(user, row.spool);
+        result.reserves = result.reserves.filter(shown);
+        if (result.contributions) result.contributions = result.contributions.filter(shown);
+      }
+      if (managesSpools(user)) {
         result.requests = result.requests.filter((r) => isPartner(r.owner_id));
         for (const p of result.pending) p.print = printSummary(p);
         for (const p of result.pending) if (!p.consumer) p.matches = requestsLike(p.job);
@@ -2870,6 +2989,10 @@ async function handle(req, res) {
     if (req.method === 'POST') {
       try {
         const body = await readBody(req);
+        if (['register', 'contribute'].includes(body.action) && spoolman.url && Number.isSafeInteger(body.spool)) {
+          const { price } = await spoolman.spool(body.spool).catch(() => { throw Object.assign(new Error('Spoolman is unavailable'), { status: 503 }); });
+          if (price === 0) throw new Error('A spool that is free to use has no shares. Change its price first.');
+        }
         const result = expenses.spools.save(body, ctx.user.id, isPartner);
         if (result?.proposed) tell(() => notifier.contributionProposed(result.proposed));
         if (body.action === 'close')
@@ -2885,8 +3008,12 @@ async function handle(req, res) {
     return json(res, 200, expenses.shared.history(costViewer, memberName));
   }
   if (parts.length === 2 && ['expenses', 'expense-options', 'expense-categories'].includes(parts[1])) {
+    const expenseOptions = () => {
+      const options = expenses.shared.options(partners(), expensePrinters(user));
+      return { ...options, assets: options.assets.filter((asset) => asset.kind !== 'spool' || seesSpool(user, asset.id)) };
+    };
     if (parts[1] === 'expense-options' && req.method === 'GET')
-      return json(res, 200, expenses.shared.options(partners(), expensePrinters(user)));
+      return json(res, 200, expenseOptions());
     if (req.method === 'POST') {
       try {
         const body = await readBody(req);
@@ -2895,6 +3022,7 @@ async function handle(req, res) {
           return json(res, 200, { created, categories: expenses.shared.categories() });
         }
         if (parts[1] === 'expenses') {
+          if (body.kind === 'spool' && !seesSpool(user, body.asset)) return json(res, 404, { error: 'Not found' });
           const result = expenses.shared.create(body, ctx.user.id, partners(), expensePrinters(user));
           if (result.created) tell(() => notifier.expenseShared(result.expense, user.id));
           return json(res, result.created ? 201 : 200, result.expense);
@@ -3300,14 +3428,14 @@ async function handle(req, res) {
 
   if (parts[1] === 'spoolman' && parts.length === 2 && req.method === 'GET') {
     try {
-      return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? (await spoolman.list()).map(describePurchase) : [] });
+      return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? (await spoolman.list()).filter((s) => seesSpool(user, s.id)).map((s) => spoolFor(user, s)) : [] });
     } catch {
       return json(res, 503, { error: 'Spoolman is unavailable' });
     }
   }
 
   if (parts[1] === 'spoolman' && parts[2] === 'vendors' && parts.length === 3 && req.method === 'GET') {
-    if (!can(user, 'costs:assets')) return json(res, 403, { error: 'Permission denied' });
+    if (!managesSpools(user)) return json(res, 403, { error: 'Permission denied' });
     try {
       return json(res, 200, await spoolman.listResource('vendor'));
     } catch {
@@ -3315,7 +3443,7 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 4 && req.method === 'PATCH') {
-    if (!can(user, 'costs:assets')) return json(res, 403, { error: 'Permission denied' });
+    if (!managesSpools(user)) return json(res, 403, { error: 'Permission denied' });
     const body = await readBody(req);
     try {
       const id = Number(parts[3]);
@@ -3366,28 +3494,19 @@ async function handle(req, res) {
       return json(res, 502, { error: 'Could not import filament. Check the Spoolman catalog before trying again.' });
     }
   }
-  if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 4 && req.method === 'PATCH') {
-    if (!can(user, 'costs:assets')) return json(res, 403, { error: 'Permission denied' });
-    const body = await readBody(req);
-    try {
-      const id = Number(parts[3]);
-      if (body.buyerId !== undefined || body.buyerIds !== undefined) {
-        const buyer = resolveBuyer(body);
-        if (!buyer) return json(res, 400, { error: 'Select a buyer' });
-        return json(res, 200, describePurchase(await spoolman.updateSpoolBuyers(id, [buyer])));
-      }
-      return json(res, 200, describePurchase(await spoolman.updateSpool(id, body)));
-    } catch (err) {
-      if (/^(Invalid |Select a filament)/.test(err.message)) return json(res, 400, { error: err.message });
-      return json(res, 502, { error: 'Could not update spool' });
-    }
-  }
+  if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 4 && req.method === 'PATCH')
+    return editSpool(req, res, Number(parts[3]), user);
   if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 3 && req.method === 'POST') {
     const body = await readBody(req);
     const buyer = resolveBuyer(body);
     if (!buyer) return json(res, 400, { error: 'Select a buyer' });
+    if (typeof body.private !== 'boolean') return json(res, 400, { error: 'Choose who can see this spool' });
+    if (body.price == null || body.price === '') return json(res, 400, { error: 'Enter the price, or 0 if it is free to use' });
     try {
-      return json(res, 201, await spoolman.createSpool(body, [buyer]));
+      const created = await spoolman.createSpool(body, [buyer]);
+      spoolRecords.set(created.id, { private: body.private, buyer: buyer.id }, user.id);
+      broadcast('spoolman-change', {}); // Spoolman may have told the others before it was private
+      return json(res, 201, created);
     } catch (err) {
       if (
         /^(Select a filament|Invalid initial weight|Invalid remaining weight|Invalid price|Invalid location|Invalid spool details)$/.test(
@@ -3417,10 +3536,11 @@ async function handle(req, res) {
             throw new Error('Invalid roll assignments');
           const spool = await spoolman.spool(entry.spoolmanId);
           if (spool.id !== Number(entry.spoolmanId)) throw new Error('Invalid Spoolman response');
+          if (!seesSpool(user, spool.id)) throw new Error('Unknown roll');
           return { slot: entry.slot, expectedRollId: entry.expectedRollId, spool };
         })
       );
-      return json(res, 200, spools.replaceBindings(body.printerId, assignments));
+      return json(res, 200, spoolsFor(user, spools.replaceBindings(body.printerId, assignments)));
     } catch (err) {
       return json(res, 400, { error: err.message });
     }
@@ -3436,6 +3556,7 @@ async function handle(req, res) {
         if (body.spoolmanId != null) {
           const external = await spoolman.spool(body.spoolmanId);
           if (external.id !== Number(body.spoolmanId)) throw new Error('Invalid Spoolman response');
+          if (!seesSpool(user, external.id)) throw new Error('Unknown roll');
           if (external.archived) throw new Error('Spoolman spool is archived');
           return json(res, 200, spools.bind(body.printerId, body.slot, external));
         }
@@ -3784,10 +3905,10 @@ async function handle(req, res) {
       if (resource === 'files') return json(res, 200, await printer.listFiles());
       if (resource === 'print-options') {
         const request = url.searchParams.get('request');
-        const { name, known } = request
+        const { name, known, ownerId } = request
           ? requestToPrint(user, { id: request, version: Number(url.searchParams.get('version')) })
           : { name: String(url.searchParams.get('file') || '') };
-        return json(res, 200, await printOptionsWithRolls(printer, name, known));
+        return json(res, 200, await printOptionsWithRolls(printer, name, known, user, ownerId));
       }
       // The last start, while it's unclear whether it went through.
       if (resource === 'dispatch') {

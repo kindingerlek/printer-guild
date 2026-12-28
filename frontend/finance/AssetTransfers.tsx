@@ -72,7 +72,8 @@ type Report = {
 type Printer = { id: string; name: string; owners: Party[]; revision: number };
 type Props = {
   me: string;
-  admin: boolean;
+  printers: boolean; // whose ownership this person manages
+  spools: boolean;
   canPay: boolean;
   users: User[];
   revision: number;
@@ -99,7 +100,17 @@ export function shares(owners: Party[]) {
     </span>
   ));
 }
-export function AssetTransfers({ me, admin, canPay, users, revision, reload, creating, close }: Props) {
+export function AssetTransfers({
+  me,
+  printers: managesPrinters,
+  spools: managesSpools,
+  canPay,
+  users,
+  revision,
+  reload,
+  creating,
+  close,
+}: Props) {
   const [report, setReport] = useState<Report>();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [printerNames, setPrinterNames] = useState<Record<string, string>>({});
@@ -111,11 +122,8 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
       const data = await api<Report>('/api/asset-transfers');
       const list: Asset[] = [];
       const printers =
-        admin || data.history.length ? (await api<{ assets: Printer[] }>('/api/printer-assets')).assets : [];
-      if (admin) {
-        const spools = await api<{
-          reserves: { spool: number; owner: string; ownerName: string; remaining: number }[];
-        }>('/api/spool-accounts');
+        managesPrinters || data.history.length ? (await api<{ assets: Printer[] }>('/api/printer-assets')).assets : [];
+      if (managesPrinters)
         for (const p of printers)
           if (p.owners.length)
             list.push({
@@ -125,6 +133,10 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
               revision: p.revision,
               owners: p.owners,
             });
+      if (managesSpools) {
+        const spools = await api<{
+          reserves: { spool: number; owner: string; ownerName: string; remaining: number }[];
+        }>('/api/spool-accounts');
         for (const r of spools.reserves) {
           const asset = String(r.spool);
           let entry = list.find((a) => a.kind === 'spool' && a.asset === asset);
@@ -157,7 +169,7 @@ export function AssetTransfers({ me, admin, canPay, users, revision, reload, cre
     return () => {
       active = false;
     };
-  }, [admin, revision]);
+  }, [managesPrinters, managesSpools, revision]);
   const names = useNames({
     spools:
       !!report?.contributions.length ||

@@ -99,7 +99,7 @@ test('signing in to one account doesn’t allow more guesses at another', async 
 
 test('the rolls of one’s own print can’t be charged to someone else', async (t) => {
   const hub = await hubWith(t);
-  const oper = await hub.add('oper', operator('costs:assets')), ana = await hub.add('ana', { role: 'member', partner: true });
+  const oper = await hub.add('oper', operator('costs:spools')), ana = await hub.add('ana', { role: 'member', partner: true });
   const owner = await hub.add('owner', { role: 'member', partner: true });
   await hub.as('/api/spool-accounts', { action: 'register', spool: 7, grams: 1000, owners: [{ id: owner.id, paid: 10000 }] });
   const job = await hub.print('mine.gcode');
@@ -169,7 +169,7 @@ test('undoing one’s own finished print sends the request back to review', asyn
 
 test('taking someone’s filament or printer share needs their yes', async (t) => {
   const hub = await hubWith(t);
-  const tess = await hub.add('tess', operator('costs:assets')), ana = await hub.add('ana', { role: 'member', partner: true });
+  const tess = await hub.add('tess', operator('costs:spools', 'costs:printers')), ana = await hub.add('ana', { role: 'member', partner: true });
   const bia = await hub.add('bia', { role: 'member', partner: true });
   await hub.as('/api/spool-accounts', { action: 'register', spool: 7, grams: 1000, owners: [{ id: ana.id, paid: 10000 }] });
   const send = (user, body) => user.call('/api/asset-transfers', body);
@@ -254,7 +254,7 @@ test('a sign-in name stays on its line of the log', async (t) => {
 
 test('a contribution of one’s own that takes others’ filament needs the yes of each', async (t) => {
   const hub = await hubWith(t);
-  const tess = await hub.add('tess', operator('costs:assets')), ana = await hub.add('ana', { role: 'member', partner: true });
+  const tess = await hub.add('tess', operator('costs:spools')), ana = await hub.add('ana', { role: 'member', partner: true });
   const bia = await hub.add('bia', { role: 'member', partner: true }), leo = await hub.add('leo', { role: 'member', partner: true });
   await hub.as('/api/spool-accounts', { action: 'register', spool: 7, grams: 1000, owners: [{ id: ana.id, paid: 5000 }, { id: bia.id, paid: 5000 }] });
   const reserves = async () => Object.fromEntries((await hub.as('/api/spool-accounts')).data.reserves.map((r) => [r.owner, r.remaining]));

@@ -6,6 +6,30 @@ status bar, with a link to its release.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## Unreleased
+
+Back up first: permissions and spools are upgraded the first time this version starts.
+
+### Added
+- **Spools are public or private.** Whoever registers one chooses. Everyone who opens the
+  Spools page sees the public ones, without their price or place of purchase. A private one is
+  only for its buyer, those with a share of it and people who manage spool ownership. Loaded in
+  a printer, others see its material, color and what is left, but can't print with it, except
+  to print a request of someone it belongs to. Spools you already have are public.
+- **Free spools.** With a price of 0, a spool has no shares and nobody owes anything for its
+  filament. It keeps its prints and details like any other.
+- **A new price changes what earlier prints cost.** The hub first says how many prints and
+  people are affected, and by how much. Charges stay as they were, and the difference enters
+  the statement as a **Price adjustment**. Amounts someone typed when closing a print don't change.
+
+### Changed
+- **Registering a spool takes a price.**
+- **Register filaments and spools** is a permission of its own, enough for the Spools page and
+  for a printer slot. Whoever could manage the inventory has it.
+- **Manage ownership** is now two permissions, one for printers and one for spools. Whoever had
+  it has both.
+- The buyer of a spool can change its price until the first print, and who sees it at any time.
+
 ## 0.31.1 — 2026-12-27
 
 ### Added
