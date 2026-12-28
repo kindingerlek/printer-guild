@@ -30,6 +30,17 @@ export interface Entry {
         cents: number;
       }
     | {
+        type: 'adjustment';
+        actorId?: string;
+        actor: string;
+        job: string;
+        spool: number;
+        ownerId?: string;
+        owner: string;
+        oldCents: number | null;
+        newCents: number;
+      }
+    | {
         type: 'filament';
         actorId?: string;
         actor: string;

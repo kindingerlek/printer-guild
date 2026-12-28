@@ -29,6 +29,7 @@ interface Slot {
     spoolmanId?: number;
     spoolmanMissing?: boolean;
     spoolmanArchived?: boolean;
+    usable?: boolean; // false: private, and not of who prints or asked for it
     remainingGrams: number | null;
     spoolmanUpdatedAt?: number;
   } | null;
@@ -75,6 +76,7 @@ const validSlot = (color: Color, slot?: Slot) => {
     !!expected &&
     !!slot?.ready &&
     !!slot.roll &&
+    slot.roll.usable !== false &&
     !slot.roll.spoolmanMissing &&
     !slot.roll.spoolmanArchived &&
     family(slot.roll.material) === expected &&
@@ -130,6 +132,10 @@ export function startBlock({
   const slotOf = (color: Color) => options.slots.find((slot) => String(slot.index) === mapping[color.index]);
   if (options.colors.some((color) => !slotOf(color))) return i18n.t('Pick a slot for every color.');
   const wrong = options.colors.find((color) => !validSlot(color, slotOf(color)));
+  if (wrong && slotOf(wrong)?.roll?.usable === false)
+    return i18n.t('The spool in slot {{number}} is private. Pick another slot or change the roll.', {
+      number: slotOf(wrong)!.index + 1,
+    });
   if (wrong) return i18n.t('Fix the slot of color {{number}} first.', { number: wrong.index + 1 });
   const loaded = options.slots.flatMap((slot) => (slot.roll?.spoolmanId ? [slot.roll.spoolmanId] : []));
   if (new Set(loaded).size !== loaded.length) return i18n.t('A roll cannot be assigned to more than one slot');
@@ -315,10 +321,12 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
       const previous = latestOptions.current;
       const rolls = window.ControlBridge?.spools();
       if (!previous || !rolls) return;
-      const slots: Slot[] = previous.slots.map((slot) => ({
-        ...slot,
-        roll: rolls.find((roll) => roll.printerId === request.printerId && roll.slot === slot.index) || null,
-      }));
+      const slots: Slot[] = previous.slots.map((slot) => {
+        const roll = rolls.find((entry) => entry.printerId === request.printerId && entry.slot === slot.index);
+        // Only the print options know whether the person who asked for the print may use it.
+        const usable = roll && roll.id === slot.roll?.id ? slot.roll.usable : roll?.usable;
+        return { ...slot, roll: roll ? { ...roll, usable } : null };
+      });
       const signature = (items: Slot[]) =>
         JSON.stringify(
           items.map((slot) => ({

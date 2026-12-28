@@ -847,7 +847,7 @@ test('shared expense values are entered in currency units with exact cents', () 
 
 test('spool details show filament data, distinguish empty stock and omit missing fields', () => {
   const { renderSpoolDetails, renderSpoolStock } = componentModule.exports;
-  const spool = { id: 42, filament: { id: 7, name: 'Ocean', material: 'PLA', diameter: 1.75, weight: 750 } };
+  const spool = { id: 42, may: { edit: true, visibility: true, price: true }, filament: { id: 7, name: 'Ocean', material: 'PLA', diameter: 1.75, weight: 750 } };
   const empty = renderSpoolDetails({ ...spool, remaining_weight: 0 });
   assert.match(empty, /<section id="spool-details"/);
   assert.doesNotMatch(empty, /<dialog/);

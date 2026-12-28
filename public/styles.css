@@ -2153,10 +2153,17 @@ button.gcode-line:hover { background: var(--surface-2); }
 .inline-contributions .btn { margin-top: 0; }
 .contribution-preview { display: grid; gap: var(--s-6); }
 
-.purchase-summary { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: var(--s-16); padding-bottom: var(--s-12); border-bottom: 1px solid var(--border); }
+.purchase-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--s-16); padding-bottom: var(--s-12); border-bottom: 1px solid var(--border); }
 .purchase-summary > div > span { display: block; font-size: var(--t-12); color: var(--muted); margin-bottom: var(--s-4); }
 .purchase-summary .filament-field, .purchase-summary > div > strong, .person-picker { display: block; font-size: var(--t-16); font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .purchase-summary .filament-value { padding: 0; }
+.purchase-summary .spool-visibility { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-8); }
+.purchase-summary .spool-visibility .btn { margin: 0; }
+.spool-badges { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.spool-access { display: grid; gap: var(--space-inline); min-width: 0; margin: 0; padding: 0; border: 0; }
+.spool-access legend { padding: 0; margin-bottom: var(--space-label); font-size: var(--t-12); color: var(--muted); }
+.spool-access input[type="radio"] { flex: none; width: auto; }
+.spool-access small { display: block; font-size: var(--t-13); color: var(--muted); }
 .person-picker { text-align: left; border: 0; background: transparent; color: var(--text); padding: 0; cursor: pointer; max-width: 100%; }
 .person-picker:hover, .person-picker[aria-expanded=true], .purchase-summary .filament-value:hover { color: var(--accent); }
 .person-picker::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 var(--s-4) var(--s-4) var(--s-10); border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }

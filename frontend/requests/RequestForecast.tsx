@@ -63,6 +63,7 @@ export interface FinalCost {
   sharedCents?: number;
   sharedGrams?: number;
   otherCents?: number;
+  adjustedCents?: number; // by later changes of a spool's price
   forecastCents?: number | null;
 }
 // What each print of the request was charged, next to what was expected.
@@ -71,13 +72,14 @@ export function FinalCosts({ list }: { list: FinalCost[] }) {
   return (
     <>
       {list.map((entry, index) => {
-        const total = (entry.sharedCents || 0) + (entry.otherCents || 0);
+        const total = (entry.sharedCents || 0) + (entry.otherCents || 0) + (entry.adjustedCents || 0);
         const parts = [
           `${i18n.t('Version')} ${entry.version}`,
           ...(entry.state === 'closed'
             ? [
                 entry.sharedCents && `${i18n.t('Owed to the owners of the roll')}: ${formatMoney(entry.sharedCents)}`,
                 entry.otherCents && `${i18n.t('Energy and other material')}: ${formatMoney(entry.otherCents)}`,
+                entry.adjustedCents && `${i18n.t('Price adjustment')}: ${formatMoney(entry.adjustedCents)}`,
                 entry.forecastCents != null && `${i18n.t('Expected cost')}: ${formatMoney(entry.forecastCents)}`,
               ]
             : []),

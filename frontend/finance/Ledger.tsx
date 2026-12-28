@@ -127,7 +127,7 @@ export function Ledger({
     };
   }, [general, selected, kinds, offset, revision, by, desc, language, attempt]);
   const details = data?.entries.map((row) => row.detail) || [];
-  const hasFilament = details.some((d) => d && 'type' in d && d.type === 'filament');
+  const hasFilament = details.some((d) => d && 'type' in d && (d.type === 'filament' || d.type === 'adjustment'));
   const names = useNames({
     prints: hasFilament,
     spools:

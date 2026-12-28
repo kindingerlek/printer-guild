@@ -10,6 +10,7 @@ import { SpoolUsage } from './SpoolUsage';
 import { SpoolDetails, SpoolStock, SpoolSummary } from './SpoolDetails';
 import { ExpenseDialog } from '../finance/ExpenseDialog';
 import { ExpenseHistory } from '../finance/ExpenseHistory';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { SectionTabs } from '../components/SettingsTabs';
 import { SpoolDialog, type InventorySpool } from './SpoolDialog';
@@ -86,8 +87,9 @@ const spoolFromHash = () => {
 };
 
 export function SpoolsPage() {
-  const admin = may('costs:assets'),
+  const admin = may('costs:spools'),
     stock = admin && may('inventory:manage'),
+    canRegister = may('spools:register'),
     canExpense = may('costs:expenses');
   const [view, setView] = useState(everySpool);
   const [order, setOrder] = useStored<InventoryOrder>('spoolOrder', 'name', (value) => value in inventoryOrders);
@@ -121,9 +123,10 @@ export function SpoolsPage() {
   const reload = () => setRevision((value) => value + 1);
   const [usersError, setUsersError] = useState('');
   useEffect(() => {
-    if (!admin) return;
+    if (!admin && !canRegister) return;
     let active = true;
-    api<User[]>('/api/members')
+    // Without the ownership of spools there are no shares to give, only a buyer to name.
+    api<User[]>(admin ? '/api/members' : '/api/spoolman/buyers')
       .then((list) => {
         if (active) setBuyers(list);
       })
@@ -133,7 +136,7 @@ export function SpoolsPage() {
     return () => {
       active = false;
     };
-  }, [admin]);
+  }, [admin, canRegister]);
   const [dialog, setDialog] = useState<{ preset?: InventorySpool['filament'] }>();
   const [inventory, setInventory] = useState<InventorySpool[]>([]);
   const [rolls, setRolls] = useState<InventorySpool[]>([]);
@@ -144,11 +147,11 @@ export function SpoolsPage() {
     let version = 0;
     function refresh() {
       const current = ++version;
-      api<{ configured: boolean; spools: InventorySpool[] }>(stock ? '/api/spoolman' : '/api/spool-accounts/spools')
+      api<{ configured: boolean; spools: InventorySpool[] }>('/api/spool-accounts/spools')
         .then((result) => {
           if (!active || current !== version) return;
           setRolls(result.spools);
-          setInventory(result.spools.filter((s) => !s.archived));
+          setInventory(result.spools.filter((s) => !s.archived && !s.hidden));
           setInventoryLoaded(result.configured);
           setInventoryError(result.configured ? '' : i18n.t('Spoolman is not configured'));
         })
@@ -162,7 +165,7 @@ export function SpoolsPage() {
       window.removeEventListener('hub:spoolman-change', refresh);
       active = false;
     };
-  }, [stock, revision]);
+  }, [revision]);
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -184,7 +187,12 @@ export function SpoolsPage() {
   }, [revision]);
   function details(id: number, data: Report, spool?: InventorySpool) {
     const addExpense = canExpense ? () => setExpense(String(id)) : undefined;
-    if (!stock || !spool) return <SpoolSummary id={id} report={data} addExpense={addExpense} />;
+    const saved = (updated: InventorySpool) =>
+      setInventory((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+    if (!stock || !spool)
+      return (
+        <SpoolSummary id={id} report={data} addExpense={addExpense} spool={spool} saved={saved} repriced={reload} />
+      );
     return (
       <SpoolDetails
         spool={spool}
@@ -193,7 +201,7 @@ export function SpoolsPage() {
         users={users}
         reload={reload}
         addExpense={addExpense}
-        saved={(updated) => setInventory((list) => list.map((item) => (item.id === updated.id ? updated : item)))}
+        saved={saved}
       />
     );
   }
@@ -251,7 +259,7 @@ export function SpoolsPage() {
         title={i18n.t('Spools')}
         description={i18n.t('Track filament reserves, consumption and charges by owner.')}
         actions={
-          stock && (
+          canRegister && (
             <Button
               variant="primary"
               disabled={busy || !!inventoryError || !buyers.length}
@@ -279,7 +287,7 @@ export function SpoolsPage() {
       {usersError && <p role="alert">{usersError}</p>}
       {!report && !error && <p role="status">{i18n.t('Loading…')}</p>}
       {error && <p role="alert">{error}</p>}
-      {stock && dialog && (
+      {canRegister && dialog && (
         <SpoolDialog
           {...dialog}
           users={users}
@@ -299,9 +307,7 @@ export function SpoolsPage() {
       )}
       {inventoryError && <p role="alert">{inventoryError}</p>}
       {tab === 'filaments' && report && inventoryLoaded && !inventoryError && !inventory.length && !others.length && (
-        <p className="finance-caption">
-          {stock ? i18n.t('No spools in stock yet.') : i18n.t('You have no filament reserves.')}
-        </p>
+        <p className="finance-caption">{i18n.t('No spools in stock yet.')}</p>
       )}
       {tab === 'filaments' && report && inventory.length > 1 && (
         <FilterBar
@@ -349,7 +355,7 @@ export function SpoolsPage() {
                     )
                 : undefined
             }
-            add={buyers.length ? (preset) => setDialog({ preset }) : undefined}
+            add={canRegister && buyers.length ? (preset) => setDialog({ preset }) : undefined}
           >
             {(s) => {
               const row = 'spool-' + s.id;
@@ -372,6 +378,12 @@ export function SpoolsPage() {
                       <strong>{i18n.t('Spool number', { id: s.id })}</strong>
                       {s.location && <small className="finance-caption">{s.location}</small>}
                     </button>
+                    {(s.private || s.free) && (
+                      <span className="spool-badges">
+                        {s.private && <Badge>{i18n.t('Private')}</Badge>}
+                        {s.free && <Badge tone="ok">{i18n.t('Free to use')}</Badge>}
+                      </span>
+                    )}
                     <SpoolStock spool={s} />
                   </div>
                   {expanded === row && details(s.id, report, s)}

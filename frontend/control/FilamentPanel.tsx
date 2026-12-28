@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Hint } from '../components/Tooltip';
 import { formatDate, formatFullDate } from '../dates';
@@ -67,6 +68,7 @@ export function FilamentPanel({
                     : roll?.material || slot.type || (slot.single ? i18n.t('Spool') : i18n.t('Unknown'))}
                 </span>
               </Hint>
+              {roll?.private && <Badge>{i18n.t('Private')}</Badge>}
               <span className="spool-meta">
                 {roll?.spoolmanId
                   ? `Spoolman #${roll.spoolmanId} · ${roll.spoolmanMissing || roll.spoolmanArchived ? i18n.t('Unavailable') : roll.stale ? i18n.t('Out of date') : formatDate(roll.spoolmanUpdatedAt)}`

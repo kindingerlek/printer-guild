@@ -217,6 +217,7 @@ test('comments on a filament and the prints made with it', async (t) => {
   assert.equal((await as('admin')('/api/comments/filament/4')).data.comments.length, 1); // apart from the filament's
   assert.equal((await as('admin')('/api/comments/spool/9', 'POST', { text: 'x' })).status, 404);
   const { id: written } = wrote.data.comments[0];
+  db.exec("INSERT INTO spool_records(spool, private, actor, updated) VALUES (7, 1, 'x', 1)"); // only for its owners
   assert.equal((await as('ana')('/api/comments/spool/7')).status, 404);
   assert.equal(await status('ana', `/api/photos/${image}`), 404);
   assert.equal((await as('ana')(`/api/comments/${written}`, 'DELETE')).status, 404);

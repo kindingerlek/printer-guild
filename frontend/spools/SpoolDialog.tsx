@@ -18,6 +18,9 @@ import { FilamentColor } from './FilamentInventory';
 import type { User } from '../types';
 import { formatMoney as money, moneyInput } from '../currency';
 import { RichText } from '../richtext/RichText';
+import { PersonSelect } from '../components/PersonSelect';
+import { SpoolAccess, type Access } from './SpoolAccess';
+import { FieldErrors } from '../components/Field';
 
 export type Vendor = { id: number; name: string; comment?: string; empty_spool_weight?: number };
 export type Filament = {
@@ -47,6 +50,10 @@ export type InventorySpool = {
   first_used?: string;
   last_used?: string;
   archived: boolean;
+  private?: boolean;
+  free?: boolean; // costs nothing to print with
+  hidden?: boolean; // private, and here only to name someone's own charges
+  may?: { edit: boolean; visibility: boolean; price: boolean };
 };
 export { filamentName };
 export function spoolFields(s?: InventorySpool) {
@@ -121,13 +128,16 @@ export function SpoolDialog({
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [byShares, setByShares] = useState(existing?.shares != null);
   const [quotas, setQuotas] = useState<Record<string, string>>({});
+  const [access, setAccess] = useState<Access>('');
   const [initial] = useState({ fields, custom, buyerId });
-  const values = byShares ? quotas : amounts;
+  // Free to use: nobody owes anything for printing with it, so there is nothing to share.
+  const free = !link && fields.price !== '' && Number(fields.price) === 0;
+  const values = free ? {} : byShares ? quotas : amounts;
   const contributing = Object.values(values).some(Boolean);
   // Once the spool is saved, only its contributions can still be lost.
   const dirty =
     contributing ||
-    (!created && (fields !== initial.fields || custom !== initial.custom || buyerId !== initial.buyerId));
+    (!created && (fields !== initial.fields || custom !== initial.custom || buyerId !== initial.buyerId || !!access));
   useLeaveGuard(!!link && dirty, busy);
   const owners = users
     .filter((u) => Number(values[u.id]) > 0)
@@ -135,6 +145,8 @@ export function SpoolDialog({
   const total = byShares
     ? Math.round(Number(fields.price) * 100)
     : owners.reduce((sum, o) => sum + Math.round(Number(o.weight) * 100), 0);
+  // By amount, the price is what the partners paid together.
+  const summed = !link && !byShares && contributing;
   const purchasePrice = owners.length && (!byShares || fields.price !== '') ? total / 100 : fields.price;
   const grams = Number(Number(fields.remainingWeight).toFixed(3));
   const weights = byShares
@@ -229,6 +241,7 @@ export function SpoolDialog({
           ...fields,
           filamentId,
           buyerId,
+          private: access === 'private',
           price: purchasePrice,
         });
         spool = result.id;
@@ -287,7 +300,47 @@ export function SpoolDialog({
           </Field>
         )}
         {created && <p role="status">{t('Spool saved. Retry contributions only.')}</p>}
-        {!!candidates.length && (
+        {!link && !created && (
+          <>
+            <FieldErrors.Consumer>
+              {(errors) => <SpoolAccess value={access} pick={setAccess} error={errors.access} />}
+            </FieldErrors.Consumer>
+            <Field
+              label={t('Price')}
+              help={t(
+                summed
+                  ? 'The sum of what the partners paid.'
+                  : 'Use 0 for a spool that is free to use: nobody owes anything for printing with it, and it has no shares.'
+              )}
+            >
+              <input
+                name="price"
+                type="number"
+                className="short"
+                step="0.01"
+                min="0"
+                max="1000000"
+                required
+                readOnly={summed}
+                value={summed ? String(total / 100) : fields.price}
+                onChange={(e) => setFields({ ...fields, price: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
+        {(free || (!link && !users.length)) && !created && (
+          <Field label={t('Buyer')}>
+            <PersonSelect
+              name="buyerId"
+              required
+              placeholder={t('Select a buyer')}
+              people={candidates}
+              value={buyerId}
+              pick={setBuyerId}
+            />
+          </Field>
+        )}
+        {!free && (!!link || !!users.length) && !!candidates.length && (
           <fieldset className="finance-members contribution-fields">
             <div className="contribution-top">
               <strong>{t(existing ? 'New contribution' : 'Owner contributions')}</strong>
@@ -342,16 +395,14 @@ export function SpoolDialog({
                   />
                 </Field>
               )}
-              {byShares && (
-                <>
-                  {field('price', existing ? 'New contribution (optional)' : 'Purchase price (optional)', 'number', {
-                    min: 0,
-                    max: 1000000,
-                    step: '0.01',
-                    readOnly: !!created,
-                  })}
-                </>
-              )}
+              {byShares &&
+                link &&
+                field('price', existing ? 'New contribution (optional)' : 'Price', 'number', {
+                  min: existing ? 0 : 0.01,
+                  max: 1000000,
+                  step: '0.01',
+                  required: !existing,
+                })}
             </div>
             {!link && (
               <p className="finance-caption">
@@ -360,11 +411,7 @@ export function SpoolDialog({
             )}
             {link && byShares && (
               <p className="finance-caption">
-                {t(
-                  existing
-                    ? 'Enter the amount for the new shares only.'
-                    : 'Use 1 each for equal shares. Without a price, reserves have zero cost.'
-                )}
+                {t(existing ? 'Enter the amount for the new shares only.' : 'Use 1 each for equal shares.')}
               </p>
             )}
             {existing && (
@@ -445,24 +492,7 @@ export function SpoolDialog({
                     ' ' +
                     t('Shares').toLowerCase()}
               </span>
-              {!link && !byShares && !owners.length ? (
-                <Checked name="price">
-                  <input
-                    aria-label={t('Purchase price (optional)')}
-                    name="price"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100000000"
-                    value={fields.price}
-                    readOnly={!!created}
-                    placeholder={moneyInput(0)}
-                    onChange={(e) => setFields({ ...fields, price: e.target.value })}
-                  />
-                </Checked>
-              ) : (
-                <strong aria-live="polite">{money(total)}</strong>
-              )}
+              <strong aria-live="polite">{money(total)}</strong>
             </div>
           </fieldset>
         )}

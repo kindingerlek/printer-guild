@@ -1,3 +1,4 @@
+import { SpoolAccess, type Access } from '../spools/SpoolAccess';
 import { PersonSelect } from '../components/PersonSelect';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
@@ -44,6 +45,7 @@ const names = [
   'spoolWeight',
   'amount',
   'buyerId',
+  'access',
   'price',
   'location',
   'lotNumber',
@@ -93,6 +95,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [customFilamentId, setCustomFilamentId] = useState<number | null>(null);
   const [selection, setSelection] = useState('');
+  const [access, setAccess] = useState<Access>('');
   const [pickerOpen, setPickerOpen] = useState(true);
   const [selectedCatalog, setSelectedCatalog] = useState<CatalogFilament | null>(null);
   const [amountMode, setAmountMode] = useState('full');
@@ -110,7 +113,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
           setExternal(result.spools);
           setConfigured(result.configured);
           setSpoolmanStatus(result.configured ? 'ready' : 'unconfigured');
-          if (result.configured && may('inventory:manage')) {
+          if (result.configured && may('spools:register')) {
             api<typeof buyers>('/api/spoolman/buyers')
               .then((items) => {
                 if (active && current === sequence) setBuyers(items);
@@ -286,6 +289,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                         initialWeight: data.get('initialWeight'),
                         remainingWeight: remaining,
                         buyerId: data.get('buyerId'),
+                        private: access === 'private',
                         spoolWeight: data.get('spoolWeight'),
                         lotNumber: data.get('lotNumber'),
                         firstUsed: data.get('firstUsed'),
@@ -358,7 +362,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                               remaining: item.remaining_weight,
                             }))
                           : []),
-                        ...(configured && may('inventory:manage')
+                        ...(configured && may('spools:register')
                           ? [
                               {
                                 value: 'create',
@@ -391,7 +395,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                         i18nKey="Local rolls are tracked only in Printer Guild and are not synced with Spoolman. We recommend using <spoolman>Spoolman</spoolman> to manage inventory."
                         components={{
                           spoolman:
-                            configured && may('inventory:manage') ? (
+                            configured && may('spools:register') ? (
                               <a
                                 href="#roll-filament-heading"
                                 onClick={(event) => {
@@ -710,10 +714,15 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                               placeholder={i18n.t('Select a buyer')}
                             />
                           </Field>
-                          <Field label={i18n.t('Price (optional)')} error={errors.price}>
-                            <input name="price" type="number" min="0" max="100000000" step="any" />
+                          <Field
+                            label={i18n.t('Price')}
+                            help={i18n.t('Use 0 for a spool that is free to use.')}
+                            error={errors.price}
+                          >
+                            <input name="price" type="number" min="0" max="1000000" step="0.01" required />
                           </Field>
                         </div>
+                        <SpoolAccess value={access} pick={setAccess} error={errors.access} />
                       </section>
                       <section className="roll-section" aria-labelledby="roll-details-heading">
                         <h4 id="roll-details-heading">{i18n.t('Storage and details')}</h4>

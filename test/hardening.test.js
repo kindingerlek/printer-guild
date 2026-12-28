@@ -524,8 +524,9 @@ test('spool accounts restrict registration and expose only the member’s own re
     assert.equal(JSON.stringify(report).includes(users[1].id), false);
     const rolls = await hub.call(url + '/spools', { cookie });
     assert.equal(rolls.status, 200);
-    assert.deepEqual(rolls.data.spools.map((r) => r.id), [1]);
-    assert.doesNotMatch(JSON.stringify(rolls.data), /private note|Shelf|price/);
+    // Nobody said they are private. Only who owns a part of one sees what it cost and its notes.
+    assert.deepEqual(rolls.data.spools.map((r) => [r.id, r.price]), [[1, 99], [2, undefined], [3, undefined]]);
+    assert.doesNotMatch(JSON.stringify(rolls.data.spools.slice(1)), /private note|99/);
     assert.equal((await hub.call(url + '/spools')).status, 401);
     const closed = await hub.call(url, { cookie: hub.admin, body: { action: 'close', job: job.id, spool: 1, request: askedToo, version: 1 } });
     assert.equal(closed.status, 200);

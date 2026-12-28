@@ -52,6 +52,8 @@ export interface Spool {
   brand?: string;
   percent?: number | null;
   spoolmanId?: number;
+  private?: boolean;
+  usable?: boolean; // false: private, and someone else's
   spoolmanMissing?: boolean;
   spoolmanArchived?: boolean;
   spoolmanUpdatedAt?: number;
