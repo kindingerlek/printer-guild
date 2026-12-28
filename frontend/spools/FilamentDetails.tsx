@@ -11,9 +11,11 @@ import type { Filament } from './SpoolDialog';
 
 export function FilamentDetails({
   filament: f,
+  materials = [],
   saved,
 }: {
   filament: Filament;
+  materials?: (string | undefined)[]; // those in the inventory
   saved?: (filament: Filament) => void; // without it, only to read
 }) {
   const [pendingColor, setPendingColor] = useState<string>();
@@ -25,7 +27,7 @@ export function FilamentDetails({
   const original = {
     diameter: String(f.diameter ?? ''),
     density: String(f.density ?? ''),
-    vendor_id: String(f.vendor?.id ?? ''),
+    manufacturer: f.vendor?.name ?? '',
     article_number: f.article_number ?? '',
     name: f.name ?? '',
     material: f.material ?? '',
@@ -33,12 +35,7 @@ export function FilamentDetails({
   const { editable: edit, busy } = useInlineFields(
     original,
     async (key, value) => {
-      const data =
-        key === 'diameter' || key === 'density'
-          ? Number(value)
-          : key === 'vendor_id'
-            ? Number(value) || null
-            : value.trim() || null;
+      const data = key === 'diameter' || key === 'density' ? Number(value) : value.trim() || null;
       saved?.(await api<Filament>('/api/spoolman/filaments/' + f.id, 'PATCH', { [key]: data }));
     },
     !!pendingColor
@@ -108,11 +105,11 @@ export function FilamentDetails({
       <dl className="filament-properties">
         <div>
           <dt>{i18n.t('Material')}</dt>
-          <dd>{editable('material', 'Material', f.material)}</dd>
+          <dd>{editable('material', 'Material', f.material, 'text', { known: materials })}</dd>
         </div>
         <div>
           <dt>{i18n.t('Manufacturer')}</dt>
-          <dd>{editable('vendor_id', 'Manufacturer', f.vendor?.name)}</dd>
+          <dd>{editable('manufacturer', 'Manufacturer', f.vendor?.name)}</dd>
         </div>
         {(saved || f.article_number) && (
           <div>

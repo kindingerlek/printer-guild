@@ -19,6 +19,7 @@ import type { User } from '../types';
 import { formatMoney as money, moneyInput } from '../currency';
 import { RichText } from '../richtext/RichText';
 import { PersonSelect } from '../components/PersonSelect';
+import { MaterialSelect, NameSelect } from './NameSelect';
 import { SpoolAccess, type Access } from './SpoolAccess';
 import { FieldErrors } from '../components/Field';
 
@@ -108,6 +109,7 @@ export function SpoolDialog({
   });
   const [custom, setCustom] = useState({
     name: '',
+    manufacturer: '',
     material: 'PLA',
     density: '1.24',
     diameter: '1.75',
@@ -213,7 +215,11 @@ export function SpoolDialog({
   }
   const weight = { min: 0, max: 100000, step: 'any' };
   const chosen = (
-    <strong>{isCustom ? custom.material + ' · ' + custom.name : selected && filamentName(selected)}</strong>
+    <strong>
+      {isCustom
+        ? [custom.manufacturer, custom.material, custom.name].filter(Boolean).join(' · ')
+        : selected && filamentName(selected)}
+    </strong>
   );
   function checkPurchase() {
     if (!link && !created && !buyerId) return t('Select a buyer');
@@ -536,6 +542,14 @@ export function SpoolDialog({
               </Field>
               {isCustom && (
                 <div className="spool-fields">
+                  <Field label={t('Manufacturer (optional)')}>
+                    <NameSelect
+                      name="manufacturer"
+                      known={filaments.map((f) => f.vendor?.name)}
+                      value={custom.manufacturer}
+                      pick={(manufacturer) => setCustom({ ...custom, manufacturer })}
+                    />
+                  </Field>
                   {(
                     [
                       ['name', 'Name', 'text'],
@@ -546,18 +560,28 @@ export function SpoolDialog({
                     ] as const
                   ).map(([key, label, type]) => (
                     <Field key={key} label={t(label)}>
-                      <input
-                        required
-                        type={type}
-                        name={key}
-                        maxLength={64}
-                        pattern={type === 'text' ? '.*\\S.*' : undefined}
-                        min="0.001"
-                        max={key === 'density' ? 100 : 10}
-                        step="any"
-                        value={custom[key]}
-                        onChange={(e) => setCustom({ ...custom, [key]: e.target.value })}
-                      />
+                      {key === 'material' ? (
+                        <MaterialSelect
+                          required
+                          name={key}
+                          known={filaments.map((f) => f.material)}
+                          value={custom.material}
+                          pick={(material) => setCustom({ ...custom, material })}
+                        />
+                      ) : (
+                        <input
+                          required
+                          type={type}
+                          name={key}
+                          maxLength={64}
+                          pattern={type === 'text' ? '.*\\S.*' : undefined}
+                          min="0.001"
+                          max={key === 'density' ? 100 : 10}
+                          step="any"
+                          value={custom[key]}
+                          onChange={(e) => setCustom({ ...custom, [key]: e.target.value })}
+                        />
+                      )}
                     </Field>
                   ))}
                 </div>

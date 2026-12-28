@@ -1,4 +1,5 @@
 import { SpoolAccess, type Access } from '../spools/SpoolAccess';
+import { MaterialSelect, NameSelect } from '../spools/NameSelect';
 import { PersonSelect } from '../components/PersonSelect';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
@@ -94,6 +95,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   const [catalogError, setCatalogError] = useState('');
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [customFilamentId, setCustomFilamentId] = useState<number | null>(null);
+  const [manufacturer, setManufacturer] = useState(''); // of a custom filament
   const [selection, setSelection] = useState('');
   const [access, setAccess] = useState<Access>('');
   const [pickerOpen, setPickerOpen] = useState(true);
@@ -216,7 +218,9 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
               const description =
                 externalId === 'create'
                   ? selection === 'custom'
-                    ? `${data.get('customName') || i18n.t('Custom filament')} · ${data.get('customMaterial') || ''}`
+                    ? [manufacturer, data.get('customName') || i18n.t('Custom filament'), data.get('customMaterial')]
+                        .filter(Boolean)
+                        .join(' · ')
                     : selectedCatalog
                       ? `${selectedCatalog.manufacturer} · ${selectedCatalog.name} · ${selectedCatalog.material}`
                       : `${selectedLocal?.vendor?.name || ''} · ${selectedLocal?.name || selectedLocal?.material || ''}`
@@ -264,6 +268,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                       try {
                         const custom = await api<{ id: number }>('/api/spoolman/custom-filament', 'POST', {
                           name: data.get('customName'),
+                          manufacturer,
                           material: data.get('customMaterial'),
                           density: data.get('customDensity'),
                           diameter: data.get('customDiameter'),
@@ -630,12 +635,23 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                         </div>
                         {selection === 'custom' && !customFilamentId && (
                           <div className="roll-custom-fields">
+                            <Field label={i18n.t('Manufacturer (optional)')}>
+                              <NameSelect
+                                known={filaments.map((item) => item.vendor?.name)}
+                                value={manufacturer}
+                                pick={setManufacturer}
+                              />
+                            </Field>
                             <div className="form-row">
                               <Field label={i18n.t('Filament name')} error={errors.customName}>
                                 <input name="customName" maxLength={64} required />
                               </Field>
                               <Field label={i18n.t('Material')} error={errors.customMaterial}>
-                                <input name="customMaterial" maxLength={64} placeholder="PLA" required />
+                                <MaterialSelect
+                                  name="customMaterial"
+                                  known={filaments.map((item) => item.material)}
+                                  required
+                                />
                               </Field>
                             </div>
                             <div className="form-row three">
@@ -764,10 +780,10 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                   </div>
                   <div className="form-row">
                     <Field label={i18n.t('Material')} error={errors.material}>
-                      <input
+                      <MaterialSelect
                         name="material"
                         maxLength={40}
-                        placeholder="PLA"
+                        known={filaments.map((item) => item.material)}
                         defaultValue={slot.type || roll?.material || ''}
                       />
                     </Field>

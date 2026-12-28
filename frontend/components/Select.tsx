@@ -35,6 +35,8 @@ export type SelectProps<T extends string> = {
   placeholder?: string; // while nothing is chosen
   searchable?: boolean; // by default, from 8 options
   searchPlaceholder?: string;
+  // Offers what was searched as a new option, last in the menu. Once picked, `options` must have it.
+  create?: (typed: string) => SelectOption<T> | undefined;
   none?: string; // shown when nothing matches the search
   active?: boolean; // points out a filter in use
   detailed?: boolean; // the button also shows the detail and the end of the row
@@ -118,6 +120,7 @@ export function Select<T extends string>({
   placeholder = i18n.t('Select an option'),
   searchable = options.length >= SEARCH_FROM,
   searchPlaceholder = i18n.t('Search'),
+  create,
   none = i18n.t('Nothing found'),
   active = false,
   detailed = false,
@@ -144,10 +147,12 @@ export function Select<T extends string>({
   // What is shown is what the form sends, also when the value isn't in the list.
   const chosen = options.find((option) => option.id === wanted) ?? options.find((option) => !option.id);
   const current = chosen?.id ?? '';
-  const matches =
+  const found =
     searchable && query
       ? search(options, query, (option) => [option.text, option.detail].filter(Boolean).join(' '))
       : options;
+  const fresh = searchable && query.trim() ? create?.(query.trim()) : undefined;
+  const matches = fresh ? [...found, fresh] : found;
   const at = marked < 0 ? step(matches, -1, 'ArrowDown') : Math.min(marked, matches.length - 1);
   const title = label || labelled || undefined;
   const hint = useTooltip([chosen?.text, detailed && chosen?.detail].filter(Boolean).join(' · ') || null);

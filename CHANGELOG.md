@@ -21,6 +21,9 @@ Back up first: permissions and spools are upgraded the first time this version s
 - **A new price changes what earlier prints cost.** The hub first says how many prints and
   people are affected, and by how much. Charges stay as they were, and the difference enters
   the statement as a **Price adjustment**. Amounts someone typed when closing a print don't change.
+- **New manufacturers and materials.** A custom filament now has a manufacturer. Search for one
+  or type a new name, there or in the filament's details, and the hub registers it in Spoolman.
+  Materials are chosen the same way.
 
 ### Changed
 - **Registering a spool takes a price.**

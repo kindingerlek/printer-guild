@@ -68,6 +68,35 @@ test('manufacturer and article changes target the filament and reject spool data
   assert.deepEqual(changes, [{ vendor_id: 7 }, { article_number: 'P-42' }, { vendor_id: null }]);
 });
 
+test('a manufacturer given by name is reused, or registered when it is new', async () => {
+  const vendors = [{ id: 7, name: 'Acme' }], sent = [];
+  const client = new Spoolman('http://inventory', async (url, init) => {
+    const { pathname } = new URL(url), body = init.body && JSON.parse(init.body);
+    if (body) sent.push([pathname.slice(7), body]);
+    if (pathname.endsWith('/vendor') && !body) return Response.json(vendors);
+    if (pathname.endsWith('/vendor')) vendors.push({ id: 8, ...body });
+    return Response.json({ id: pathname.endsWith('/vendor') ? 8 : 2 });
+  });
+  await client.updateFilament(2, { manufacturer: ' acme ' });
+  await client.updateFilament(2, { manufacturer: 'Nova' });
+  await client.updateFilament(2, { manufacturer: null });
+  const custom = { name: 'Blue', material: 'PLA', density: 1.24, diameter: 1.75, weight: 1000, color: '#123abc' };
+  await client.createCustomFilament({ ...custom, manufacturer: 'nova' });
+  assert.deepEqual(sent.slice(0, 4), [
+    ['/filament/2', { vendor_id: 7 }],
+    ['/vendor', { name: 'Nova' }],
+    ['/filament/2', { vendor_id: 8 }],
+    ['/filament/2', { vendor_id: null }],
+  ]);
+  assert.equal(sent[4][1].vendor_id, 8);
+  for (const manufacturer of ['', ' ', 5, 'x'.repeat(65)])
+    await assert.rejects(client.updateFilament(2, { manufacturer }), /Invalid filament details/);
+  // Nothing is registered for a filament that is refused.
+  await assert.rejects(client.createCustomFilament({ ...custom, density: 0, manufacturer: 'Other' }), /Invalid custom/);
+  await assert.rejects(client.createCustomFilament({ ...custom, manufacturer: 'x'.repeat(65) }), /Invalid custom/);
+  assert.equal(sent.length, 5);
+});
+
 // A Spoolman that, like the real one, rejects values for undefined fields.
 function fakeSpoolman(spool) {
   const fake = { spool, fields: [], definitions: 0 };
