@@ -1,5 +1,6 @@
 import { SpoolAccess, type Access } from '../spools/SpoolAccess';
 import { MaterialSelect, NameSelect } from '../spools/NameSelect';
+import { BED, EXTRUDER } from '../spools/temperatures';
 import { PersonSelect } from '../components/PersonSelect';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
@@ -37,11 +38,13 @@ const sizes: [grams: number, label: string][] = [
   [3000, '3 kg'],
 ];
 const names = [
-  'customName',
+  'customColor',
   'customMaterial',
+  'customName',
+  'customExtruderTemp',
+  'customBedTemp',
   'customDensity',
   'customDiameter',
-  'customColor',
   'initialWeight',
   'spoolWeight',
   'amount',
@@ -49,9 +52,9 @@ const names = [
   'access',
   'price',
   'location',
-  'lotNumber',
   'firstUsed',
   'lastUsed',
+  'lotNumber',
   'comment',
   'capacity',
   'remaining',
@@ -71,6 +74,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
     {
       id: number;
       remaining_weight: number | null;
+      location?: string;
       filament?: { name?: string; material?: string; color_hex?: string | null; vendor?: { name?: string } | null };
     }[]
   >([]);
@@ -274,6 +278,8 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                           diameter: data.get('customDiameter'),
                           weight: data.get('initialWeight'),
                           color: data.get('customColor'),
+                          extruder_temp: data.get('customExtruderTemp'),
+                          bed_temp: data.get('customBedTemp'),
                         });
                         filamentId = custom.id;
                         setCustomFilamentId(custom.id);
@@ -635,17 +641,19 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                         </div>
                         {selection === 'custom' && !customFilamentId && (
                           <div className="roll-custom-fields">
-                            <Field label={i18n.t('Manufacturer (optional)')}>
-                              <NameSelect
-                                known={filaments.map((item) => item.vendor?.name)}
-                                value={manufacturer}
-                                pick={setManufacturer}
-                              />
-                            </Field>
                             <div className="form-row">
-                              <Field label={i18n.t('Filament name')} error={errors.customName}>
-                                <input name="customName" maxLength={64} required />
+                              <Field label={i18n.t('Color')} error={errors.customColor}>
+                                <input name="customColor" type="color" defaultValue="#cccccc" required />
                               </Field>
+                              <Field label={i18n.t('Manufacturer (optional)')}>
+                                <NameSelect
+                                  known={filaments.map((item) => item.vendor?.name)}
+                                  value={manufacturer}
+                                  pick={setManufacturer}
+                                />
+                              </Field>
+                            </div>
+                            <div className="form-row">
                               <Field label={i18n.t('Material')} error={errors.customMaterial}>
                                 <MaterialSelect
                                   name="customMaterial"
@@ -653,8 +661,22 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                                   required
                                 />
                               </Field>
+                              <Field label={i18n.t('Filament name')} error={errors.customName}>
+                                <input name="customName" maxLength={64} required />
+                              </Field>
                             </div>
-                            <div className="form-row three">
+                            <div className="form-row">
+                              <Field
+                                label={i18n.t('Extruder temperature (°C), optional')}
+                                error={errors.customExtruderTemp}
+                              >
+                                <input name="customExtruderTemp" type="number" {...EXTRUDER} />
+                              </Field>
+                              <Field label={i18n.t('Bed temperature (°C), optional')} error={errors.customBedTemp}>
+                                <input name="customBedTemp" type="number" {...BED} />
+                              </Field>
+                            </div>
+                            <div className="form-row">
                               <Field label={i18n.t('Density (g/cm³)')} error={errors.customDensity}>
                                 <input name="customDensity" type="number" min="0.01" max="100" step="any" required />
                               </Field>
@@ -668,9 +690,6 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                                   defaultValue="1.75"
                                   required
                                 />
-                              </Field>
-                              <Field label={i18n.t('Color')} error={errors.customColor}>
-                                <input name="customColor" type="color" defaultValue="#cccccc" required />
                               </Field>
                             </div>
                           </div>
@@ -743,12 +762,9 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                       <section className="roll-section" aria-labelledby="roll-details-heading">
                         <h4 id="roll-details-heading">{i18n.t('Storage and details')}</h4>
                         <Field label={i18n.t('Location (optional)')} error={errors.location}>
-                          <input name="location" maxLength={64} />
+                          <NameSelect name="location" known={external.map((item) => item.location)} />
                         </Field>
-                        <div className="form-row three">
-                          <Field label={i18n.t('Lot number')} error={errors.lotNumber}>
-                            <input name="lotNumber" maxLength={64} />
-                          </Field>
+                        <div className="form-row">
                           <Field label={i18n.t('First used')} error={errors.firstUsed}>
                             <input name="firstUsed" type="date" />
                           </Field>
@@ -756,6 +772,9 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                             <input name="lastUsed" type="date" />
                           </Field>
                         </div>
+                        <Field label={i18n.t('Lot number')} error={errors.lotNumber}>
+                          <input name="lotNumber" maxLength={64} />
+                        </Field>
                         <Field label={i18n.t('Comment')} error={errors.comment}>
                           <RichText name="comment" maxLength={850} />
                         </Field>

@@ -23,10 +23,13 @@ Back up first: permissions and spools are upgraded the first time this version s
   the statement as a **Price adjustment**. Amounts someone typed when closing a print don't change.
 - **New manufacturers and materials.** A custom filament now has a manufacturer. Search for one
   or type a new name, there or in the filament's details, and the hub registers it in Spoolman.
-  Materials are chosen the same way.
+  Materials and spool locations are chosen the same way.
+- **Print temperatures of a filament.** Set the extruder and the bed when registering it or in its
+  details. They are kept in Spoolman, and slicers connected to the hub receive them.
 
 ### Changed
-- **Registering a spool takes a price.**
+- **Registering a spool takes a price.** With partners, it is the sum of what they paid. A
+  checkbox makes the spool free to use instead.
 - **Register filaments and spools** is a permission of its own, enough for the Spools page and
   for a printer slot. Whoever could manage the inventory has it.
 - **Manage ownership** is now two permissions, one for printers and one for spools. Whoever had

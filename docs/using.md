@@ -133,8 +133,8 @@ no roll recorded aren't listed.
 
 Its buyer can change this at any time. People with access to Spoolman itself see every spool there.
 
-**Price:** required, and 0 makes the spool free to use: it has no shares, and its filament is
-never charged. The buyer can change the price until the first print; after that it takes **Manage
+**Price:** the sum of what the partners paid, entered as their contributions. Without partners,
+it's a field of its own. Mark **Free to use** below the contributions, or enter 0 as the price: the spool has no shares and its filament is never charged. The buyer can change the price until the first print; after that it takes **Manage
 ownership (spools)**. A new price also changes the cost of prints already charged, so the hub
 shows how many and by how much before saving. The original charges stay, and the difference
 appears in the statement as a **Price adjustment**. What each owner paid changes in the same

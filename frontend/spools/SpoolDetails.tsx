@@ -240,11 +240,13 @@ export function SpoolDetails({
   saved,
   users,
   buyers = users,
+  locations = [],
   reload,
   addExpense,
 }: ContributionProps & {
   addExpense?: () => void;
   buyers?: User[];
+  locations?: (string | undefined)[]; // those in the inventory
   saved: (updated: InventorySpool) => void;
 }) {
   const f = spool.filament;
@@ -261,9 +263,9 @@ export function SpoolDetails({
     ['remainingWeight', 'Remaining weight (g)', 'number', remaining],
     ['spoolWeight', 'Empty spool weight (g)', 'number', spool.spool_weight ?? f.spool_weight],
     ['location', 'Location', 'text', spool.location],
-    ['lotNumber', 'Lot number', 'text', spool.lot_nr],
     ['firstUsed', 'First used', 'date', spool.first_used],
     ['lastUsed', 'Last used', 'date', spool.last_used],
+    ['lotNumber', 'Lot number', 'text', spool.lot_nr],
     ['purchase', 'Where it was bought', 'text', spool.purchase],
     ['comment', 'Notes', 'textarea', spool.comment],
   ] as const;
@@ -297,7 +299,7 @@ export function SpoolDetails({
                   value
                 ),
                 type,
-                key === 'purchase' ? { maxLength: 1000 } : undefined
+                key === 'purchase' ? { maxLength: 1000 } : key === 'location' ? { known: locations } : undefined
               )}
               {key === 'purchase' && <PurchasePlace text={spool.purchase} />}
             </dd>

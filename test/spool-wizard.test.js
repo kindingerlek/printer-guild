@@ -97,6 +97,26 @@ test('a manufacturer given by name is reused, or registered when it is new', asy
   assert.equal(sent.length, 5);
 });
 
+test('print temperatures are whole degrees within limits, and can be cleared', async () => {
+  const sent = [];
+  const client = new Spoolman('http://inventory', async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return Response.json({ id: 2 });
+  });
+  await client.updateFilament(2, { extruder_temp: 215 });
+  await client.updateFilament(2, { bed_temp: 0 });
+  await client.updateFilament(2, { bed_temp: null });
+  assert.deepEqual(sent, [{ settings_extruder_temp: 215 }, { settings_bed_temp: 0 }, { settings_bed_temp: null }]);
+  for (const body of [{ extruder_temp: 0 }, { extruder_temp: 501 }, { extruder_temp: '215' }, { bed_temp: 60.5 }, { bed_temp: 201 }])
+    await assert.rejects(client.updateFilament(2, body), /Invalid filament details/);
+  const custom = { name: 'Blue', material: 'PLA', density: 1.24, diameter: 1.75, weight: 1000, color: '#123abc' };
+  await client.createCustomFilament({ ...custom, extruder_temp: '215', bed_temp: '' });
+  assert.equal(sent[3].settings_extruder_temp, 215);
+  assert.ok(!('settings_bed_temp' in sent[3]));
+  await assert.rejects(client.createCustomFilament({ ...custom, bed_temp: '300' }), /Invalid custom/);
+  assert.equal(sent.length, 4);
+});
+
 // A Spoolman that, like the real one, rejects values for undefined fields.
 function fakeSpoolman(spool) {
   const fake = { spool, fields: [], definitions: 0 };

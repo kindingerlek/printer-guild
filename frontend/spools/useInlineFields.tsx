@@ -9,11 +9,13 @@ import { RichText } from '../richtext/RichText';
 
 type InputOptions = {
   required?: boolean;
+  min?: string;
+  step?: string;
   max?: string;
   maxLength?: number;
   inputMode?: 'decimal';
   pattern?: string;
-  known?: (string | undefined)[]; // the materials to choose from
+  known?: (string | undefined)[]; // the names to choose from
 };
 
 export function useInlineFields<Field extends string>(
@@ -58,6 +60,8 @@ export function useInlineFields<Field extends string>(
     const name = i18n.t(label);
     const editing = active === key;
     const long = type === 'textarea';
+    const names = key === 'manufacturer' ? (choices ?? []).map((item) => item.name) : known;
+    const Names = key === 'material' ? MaterialSelect : NameSelect;
     const measurement = key === 'diameter' || key === 'density';
     const props = { 'aria-label': name, value: editing ? draft : original[key], disabled: !editing || busy };
     return (
@@ -115,16 +119,8 @@ export function useInlineFields<Field extends string>(
             }
           }}
         >
-          {key === 'manufacturer' ? (
-            <NameSelect
-              label={name}
-              value={props.value}
-              disabled={props.disabled}
-              pick={setDraft}
-              known={(choices ?? []).map((item) => item.name)}
-            />
-          ) : known ? (
-            <MaterialSelect label={name} value={props.value} disabled={props.disabled} pick={setDraft} known={known} />
+          {names ? (
+            <Names label={name} value={props.value} disabled={props.disabled} pick={setDraft} known={names} />
           ) : long ? (
             // Only once it's open: each one brings an editor.
             editing && (

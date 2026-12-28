@@ -856,7 +856,7 @@ test('spool details show filament data, distinguish empty stock and omit missing
   assert.match(renderSpoolStock({ ...spool, remaining_weight: 0 }), /<progress[^>]+value="0" max="750".*0 \/ 750 g/);
   assert.match(empty, /Edit · Location/);
   assert.equal((empty.match(/<form hidden="" noValidate="" class="filament-editor"/g) || []).length, 10);
-  assert.match(empty, /<input[^>]+aria-label="Location"[^>]+disabled/);
+  assert.match(empty, /<button[^>]+data-select=""[^>]+aria-label="Location"[^>]+disabled/);
   assert.match(empty, /filament-costs-heading.*Add contributions/);
   assert.match(empty, /No contributions or spending yet/);
   assert.doesNotMatch(empty, /undefined/);
