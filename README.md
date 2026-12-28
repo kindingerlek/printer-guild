@@ -100,7 +100,7 @@ is closed, whoever it was for is charged for the filament they used of other peo
 - **G-code player and camera timeline:** follow a print layer by layer
 - **Power and automations:** turn a printer's smart plug on and off through Home Assistant
 - **Made for phones too:** its own layout, and it can be added to the home screen
-- **Themes, density and language:** Catppuccin light and dark by default, six more themes, compact or comfortable, in English and Brazilian Portuguese
+- **Themes, density and language:** Catppuccin light and dark by default, seven more themes, compact or comfortable, in English and Brazilian Portuguese
 - **New frontend in React and TypeScript:** the pages were rewritten with shared components and one [design guide](docs/design-patterns.md)
 
 ### From Printer Hub
@@ -299,6 +299,7 @@ project. Product names are trademarks of their owners.
 ## License
 
 [MIT](LICENSE), as is [Printer Hub](https://github.com/Shawman511/printer-hub), which this project is a fork of. The licenses of the libraries in the browser app are at
-`/build/licenses.txt` on your hub. The slicer image downloads [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
+`/build/licenses.txt` on your hub, and the Guild theme's fonts, Metamorphous and Alegreya Sans, are under the
+[SIL Open Font License](public/themes/guild/OFL.txt). The slicer image downloads [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
 (AGPL-3.0) and installs [Open CASCADE Technology](https://dev.opencascade.org/)
 (LGPL-2.1) from Ubuntu at build time; neither is included in this repository.

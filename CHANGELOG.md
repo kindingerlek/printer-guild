@@ -6,6 +6,13 @@ status bar, with a link to its release.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## Unreleased
+
+### Added
+- **Guild theme:** a craftsman's workshop, light only. Walnut and brass frames,
+  stitched leather buttons and fields drawn in ink, on parchment with studies of 3D printing
+  that change each time the page loads.
+
 ## 0.31.1 — 2026-12-27
 
 ### Added
