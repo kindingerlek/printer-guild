@@ -122,6 +122,13 @@ spool, and **Comments**, with how many there are.
 log shows. A roll nobody confirmed yet is marked **Not confirmed**, and older prints with
 no roll recorded aren't listed.
 
+**Consumption and shares** of a spool shows a column per owner. Each color has its own amount:
+what is left, what the owner used from it and what others used from it. Click a color for
+its details, such as the prints behind it. For an owner that is everything they printed with
+the spool, also from the shares of others. A spool that is free to use has no shares, so its bar
+shows how much each person printed, then what is left as **Free**. People who see only their own
+costs get everyone else's as one amount, **Other people**.
+
 **Who can see a spool** is chosen when it's registered:
 
 - **Public:** everyone who opens the page sees it, and whoever can print can use it. Its price,

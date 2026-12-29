@@ -14,7 +14,7 @@ function setup(t, contributions = [5000, 5000], grams = 1000) {
   });
   const save = (input) =>
     store.spools.save({ spool: 1, ...input }, 'operator', (id) => ['a', 'b', 'c', 'd'].includes(id));
-  const register = { action: 'register', grams, owners: contributions.map((paid, i) => ({ id: 'abc'[i], paid })) };
+  const register = { action: 'register', grams, owners: contributions.map((paid, i) => ({ id: 'abcd'[i], paid })) };
   save(register);
   const debit = (job, weight, status = 'applied', spool = 1) =>
     store.db
@@ -39,6 +39,15 @@ function setup(t, contributions = [5000, 5000], grams = 1000) {
     },
   };
 }
+
+test('someone who prints more than their share owes the other owners for the rest', (t) => {
+  const { use, report, store } = setup(t, [500, 500, 500, 500]);
+  use('planters', 700, 'a');
+  assert.deepEqual(report().reserves.map((r) => [r.owner, r.remaining]), [['a', 0], ['b', 100000], ['c', 100000], ['d', 100000]]);
+  assert.deepEqual(report().usage.map((r) => [r.owner, r.mg]), [['a', 250000], ['b', 150000], ['c', 150000], ['d', 150000]]);
+  assert.deepEqual(store.debts().transfers, ['b', 'c', 'd'].map((to) => ({ from: 'a', to, cents: 300 })));
+  assert.deepEqual([store.balance('a'), store.statement('a').map((r) => r.cents)], [900, [300, 300, 300]]);
+});
 
 test('shared kilogram keeps personal reserves and original debts across restart and net settlement', (t) => {
   const { use, report, save, reopen } = setup(t);

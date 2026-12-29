@@ -2961,6 +2961,11 @@ async function handle(req, res) {
     if (req.method === 'GET') {
       const result = expenses.spools.report(costViewer, memberName);
       nameCharges(result.usage, user, allCosts);
+      // Free spools have no shares, so what was printed with them comes on its own.
+      const rolls = spoolman.url ? await spoolman.list().catch(() => []) : [];
+      const free = new Set(rolls.filter((s) => s.price === 0 && seesSpool(user, s.id)).map((s) => s.id));
+      result.consumed = expenses.spools.consumed(free, costViewer, memberName);
+      nameCharges(result.consumed, user, allCosts);
       // Pending usage and request titles are only for the person assigning them.
       if (!managesSpools(user)) {
         const shown = (row) => seesSpool(user, row.spool);

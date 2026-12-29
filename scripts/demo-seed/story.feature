@@ -53,6 +53,9 @@ Feature: The demo's story
       | Leaf Green PLA     | Voltic 3D        | PLA      | $19.99 | #43A047 | VOL-PLA-002 | 1.24    | 205    | 60  |
       | Black PETG         | Voltic 3D        | PETG     | $23.99 | #252525 | VOL-PTG-001 | 1.27    | 240    | 75  |
       | Natural ABS        | Voltic 3D        | ABS      | $22.99 | #E8DFC8 | VOL-ABS-004 | 1.04    | 245    | 100 |
+      | Slate Violet PLA   | Voltic 3D        | PLA      | $20.00 | #6C6A9C | VOL-PLA-009 | 1.24    | 210    | 60  |
+      | Copper Brown PLA   | Aurora Filaments | PLA      | $20.00 | #A5673F | AUR-PLA-021 | 1.24    | 210    | 60  |
+      | Recycled Gray PLA  | PolyPrint Labs   | PLA      | $15.99 | #7D8079 | POL-RPL-001 | 1.24    | 205    | 60  |
 
     Given it is 14:00 on day 2
     When these rolls are bought:
@@ -421,6 +424,66 @@ Feature: The demo's story
       | Admin | Sunset Orange PLA | 0     | $21.99 | Shelf B  | P7410    | Kept for the label |              |
     And Admin archives the empty "Sunset Orange PLA" roll
     And Alice signs in from a phone
+
+  Scenario: Rolls for four, and one for everyone
+    # Four shares of 250 g, and Chloe alone prints 700 g: all of hers and 150 g of each
+    # of the others, who keep 100 g. She owes $3.00 to each of them.
+    Given it is 11:00 on day 45
+    When these rolls are bought:
+      | buyer | filament         | grams | price  | location | lot      | comment | paid by                                          |
+      | Admin | Copper Brown PLA | 1000  | $20.00 | Kobra X  | A2612-19 |         | Admin $5.00, Alice $5.00, Ben $5.00, Chloe $5.00 |
+    And Admin loads "Copper Brown PLA" into slot 1 of the Kobra X
+    And Chloe requests "Balcony planters (x4)", noting "I’ll pay for what goes over my share.":
+      | file                   | looks like | grams | time | printer | filament         |
+      | balcony_planters.gcode | vase       | 700   | 20 h | Kobra X | Copper Brown PLA |
+    And Admin approves "Balcony planters (x4)" at 2.00 kWh and puts it in the queue
+    And Admin starts printing "Balcony planters (x4)"
+    And the print finishes and Admin clears the plate
+    And Admin closes its cost
+
+    # Four equal shares. Nobody is charged for these prints, so each one comes out of
+    # every share: all keep 105.7 g, used by others, by the owner or by both.
+    Given it is 08:00 on day 46
+    When these rolls are bought:
+      | buyer | filament          | grams | price  | location      | lot      | comment                        | paid by                                          |
+      | Admin | Slate Violet PLA  | 1000  | $20.00 | Kobra X       | V0112    |                                | Admin $5.00, Alice $5.00, Ben $5.00, Chloe $5.00 |
+      | Alice | Recycled Gray PLA | 1000  | $0.00  | Adventurer 5M | P7455    | A sample from the shop.        |                                                  |
+    And Admin loads "Slate Violet PLA" into slot 1 of the Kobra X
+    And Alice loads "Recycled Gray PLA" into the Adventurer 5M
+    And Ben requests "Cable clips for the workshop":
+      | file              | looks like | grams | time   | printer | filament         |
+      | cable_clips.gcode | box        | 12    | 40 min | Kobra X | Slate Violet PLA |
+    And Chloe requests "Stage lantern", noting "For the open day.":
+      | file                | looks like | grams | time | printer | filament         |
+      | stage_lantern.gcode | vase       | 565.2 | 19 h | Kobra X | Slate Violet PLA |
+    Given it is 09:00 on day 46
+    When Admin approves "Cable clips for the workshop" at 0.07 kWh and puts it in the queue
+    And Admin approves "Stage lantern" at 1.90 kWh and puts it in the queue
+    And Admin starts printing "Cable clips for the workshop"
+    And the print finishes and Admin clears the plate
+    And Admin closes its cost, charging nobody: "The whole workshop uses them"
+    And Admin starts printing "Stage lantern"
+    And the print finishes and Admin clears the plate
+    And Admin closes its cost, charging nobody: "Made for the open day"
+    And Admin loads "Snow White PLA" into slot 1 of the Kobra X
+
+    # A free roll has no shares: 500 g went to one person, 50 g to another.
+    Given it is 08:00 on day 47
+    When Alice requests "Garden planter":
+      | file                 | looks like | grams | time | printer       | filament          |
+      | garden_planter.gcode | vase       | 500   | 16 h | Adventurer 5M | Recycled Gray PLA |
+    And Ben requests "Spool holder":
+      | file               | looks like | grams | time | printer       | filament          |
+      | spool_holder.gcode | hex        | 50    | 2 h  | Adventurer 5M | Recycled Gray PLA |
+    And Admin approves "Garden planter" at 1.60 kWh and puts it in the queue
+    And Admin approves "Spool holder" at 0.22 kWh and puts it in the queue
+    And Admin starts printing "Spool holder"
+    And the print finishes and Admin clears the plate
+    And Admin closes its cost
+    And Admin starts printing "Garden planter"
+    And the print finishes and Admin clears the plate
+    And Admin closes its cost
+    And Admin loads "Sunset Orange PLA" into the Adventurer 5M
 
   Scenario: A busy last week
     Given it is 09:00 on day 48
