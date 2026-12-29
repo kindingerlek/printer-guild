@@ -139,6 +139,30 @@ test('the buyer changes the price until the first print; then it takes who manag
   assert.match(register.data.error, /no shares/);
 });
 
+test('a free spool says who used it to who sees all costs, and only the total of the others to a member', async (t) => {
+  const { add, spool, admin, database } = await hubWith(t);
+  const ana = await add('ana', { role: 'member', partner: true }), bia = await add('bia', { role: 'member', partner: true });
+  await admin('/api/spoolman/spools', spool(ana, { price: 0 }));
+  await admin('/api/spoolman/spools', spool(ana)); // paid for, so nobody else is told who used it
+  await admin('/api/spoolman/spools', spool(ana, { price: 0, private: true }));
+  database((db) => {
+    const print = (job, id, grams, owner, status = 'applied') => {
+      db.prepare("INSERT INTO spool_debits VALUES (?,?,?,?,'x',1,'',1,'')").run(job, id, grams, status);
+      db.prepare("INSERT OR IGNORE INTO print_attempts(job_id,outcome,certainty,owner_id) VALUES (?,'completed',?,?)").run(job, owner ? 'confirmed' : 'external', owner);
+    };
+    print('j1', 1, 500, ana.id);
+    print('j2', 1, 50, bia.id);
+    print('j3', 1, 7, null);
+    print('j4', 1, 9, ana.id, 'prepared'); // not taken off the spool yet
+    print('j5', 2, 10, bia.id);
+    print('j6', 3, 20, ana.id);
+  });
+  const seen = async (call) => (await call('/api/spool-accounts')).data.consumed.map((r) => [r.spool, r.others ? 'others' : (r.consumerName ?? null), r.mg]);
+  assert.deepEqual(await seen(admin), [[1, 'ana', 500000], [1, 'bia', 50000], [1, null, 7000], [3, 'ana', 20000]]);
+  assert.deepEqual(await seen(ana.call), [[1, 'ana', 500000], [3, 'ana', 20000], [1, 'others', 57000]]);
+  assert.deepEqual(await seen(bia.call), [[1, 'bia', 50000], [1, 'others', 507000]]);
+});
+
 test('each kind of ownership has its permission, and saved ones are upgraded once', async (t) => {
   const { add } = await hubWith(t);
   const claims = (id) => ({ role: 'operator', permissions: { claims: { 'costs:view': 'all', [id]: 'all' }, printers: 'all' } });

@@ -1,12 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Avatar, Person } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { formatMoney } from '../currency';
 import i18n from '../i18n';
+import { FreeUse } from './FreeUse';
+import { ChartSection, grams, SectionPrints, useEnlarged, type SectionPrint, type Tone } from './SectionChart';
+import type { InventorySpool } from './SpoolDialog';
 import type { Report } from './SpoolsPage';
 
-type Figures = Pick<Report, 'reserves'> & Partial<Pick<Report, 'usage'>>;
-const grams = (mg: number) => (mg / 1000).toLocaleString(i18n.language, { maximumFractionDigits: 1 }) + ' g';
+type Figures = Pick<Report, 'reserves'> & Partial<Pick<Report, 'usage' | 'consumed'>>;
 
 // What each owner has left of a spool, what they printed from it and what other
 // people's prints took, in milligrams. Together they are the owner's area.
@@ -31,37 +33,117 @@ export function reserveShares(id: number, report: Figures) {
     .sort((a, b) => b.total - a.total);
 }
 
-export function SpoolReserves({ id, report, addExpense }: { id: number; report: Figures; addExpense?: () => void }) {
+const sections: { tone: Tone; label: string; size: (s: Share) => number }[] = [
+  { tone: 'left', label: 'Available balance', size: (s) => s.remaining },
+  { tone: 'own', label: 'From own share', size: (s) => s.own },
+  { tone: 'others', label: 'Used by others', size: (s) => s.taken },
+];
+type Share = ReturnType<typeof reserveShares>[number];
+
+// Everything someone printed with a spool, from their own share and from those of others.
+export function usedBy(person: string, spool: number, usage: Report['usage']) {
+  const prints = new Map<string, SectionPrint>();
+  let total = 0;
+  for (const u of usage) {
+    if (u.spool !== spool || u.consumer !== person) continue;
+    total += u.mg;
+    const print = prints.get(u.job);
+    prints.set(u.job, { ...u, mg: u.mg + (print?.mg ?? 0) });
+  }
+  return { total, prints: [...prints.values()] };
+}
+
+function Fact({ label, mg, children }: { label: string; mg: number; children?: ReactNode }) {
+  return (
+    <span>
+      {i18n.t(label)} <strong>{grams(mg)}</strong>
+      {children}
+    </span>
+  );
+}
+
+function Detail({
+  id,
+  share,
+  tone,
+  left,
+  usage,
+}: {
+  id: string;
+  share: Share;
+  tone: Tone;
+  left: number;
+  usage: Report['usage'];
+}) {
+  const used = usedBy(share.owner, share.spool, usage);
+  const taken = usage
+    .filter((u) => u.spool === share.spool && u.owner === share.owner && u.consumer !== u.owner)
+    .map((u) => ({ ...u, who: u.consumerName }));
+  return (
+    <div className="section-detail" id={id}>
+      <p className="section-facts">
+        <Person name={share.ownerName} id={share.owner} />
+        {tone === 'left' && (
+          <>
+            <Fact label="Available balance" mg={share.remaining}>
+              {left > share.remaining && ` (${Math.round((100 * share.remaining) / left)}%)`}
+            </Fact>
+            <Fact label="Initial share" mg={share.initial} />
+            <span>
+              {i18n.t('Contribution')} {formatMoney(share.paid)}
+            </span>
+          </>
+        )}
+        {tone === 'own' && (
+          <>
+            <Fact label="Total usage" mg={used.total} />
+            <Fact label="Initial share" mg={share.initial} />
+          </>
+        )}
+        {tone === 'others' && (
+          <>
+            <Fact label="Used by others" mg={share.taken} />
+            {share.others.size > 1 &&
+              Array.from(share.others, ([key, o]) => (
+                <span key={key}>
+                  {o.name} {grams(o.mg)}
+                </span>
+              ))}
+          </>
+        )}
+      </p>
+      {tone !== 'left' && <SectionPrints prints={tone === 'own' ? used.prints : taken} />}
+    </div>
+  );
+}
+
+export function SpoolReserves({
+  id,
+  report,
+  addExpense,
+  spool,
+}: {
+  id: number;
+  report: Figures;
+  addExpense?: () => void;
+  spool?: InventorySpool;
+}) {
   const shares = reserveShares(id, report);
   const shown = shares.filter((s) => s.total > 0);
   const empty = shares.filter((s) => !(s.total > 0));
-  const [selected, setSelected] = useState<string>();
-  const [enlarged, setEnlarged] = useState(false);
+  const [selected, setSelected] = useState<{ owner: string; tone: Tone }>();
+  const detailId = useId();
   const chart = useRef<HTMLUListElement>(null);
-  const sizes = shown.map((s) => s.total).join();
-  // Small areas get a minimum size in CSS. Say so when that changes the proportions.
-  useLayoutEffect(() => {
-    const list = chart.current;
-    if (!list) return;
-    const totals = sizes.split(',').map(Number);
-    const sum = totals.reduce((a, b) => a + b, 0);
-    const measure = () => {
-      const areas = Array.from(list.children, (el) => el.clientWidth * el.clientHeight);
-      const area = areas.reduce((a, b) => a + b, 0);
-      if (area) setEnlarged(areas.some((a, i) => Math.abs(a / area - totals[i] / sum) > 0.02));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [sizes]);
+  const enlarged = useEnlarged(chart, shown.map((s) => [s.remaining, s.own, s.taken].join()).join());
   const left = shares.reduce((sum, s) => sum + s.remaining, 0);
-  const detail = shown.find((s) => s.owner === selected);
+  const biggest = shown[0]?.total ?? 0;
+  const detail = shown.find((s) => s.owner === selected?.owner);
+  const free = !!spool?.free && !shares.length;
   return (
     <div className="spool-reserves">
       <div className="filament-costs-heading">
         <strong>
-          {i18n.t('Filament reserves')}
+          {i18n.t(free ? 'Consumption by person' : 'Filament reserves')}
           {shares.length > 0 && ' · ' + grams(left)}
         </strong>
         {addExpense && (
@@ -70,68 +152,57 @@ export function SpoolReserves({ id, report, addExpense }: { id: number; report: 
           </Button>
         )}
       </div>
-      {!shares.length && <p className="finance-caption">{i18n.t('No reserves on this spool.')}</p>}
+      {free && <FreeUse spool={spool} consumed={report.consumed} />}
+      {!free && !shares.length && <p className="finance-caption">{i18n.t('No reserves on this spool.')}</p>}
       {shown.length > 0 && (
         <>
           <ul className="reserve-chart" ref={chart}>
             {shown.map((s) => (
               <li key={s.owner} style={{ flexGrow: s.total }}>
-                <button
-                  type="button"
-                  aria-expanded={selected === s.owner}
-                  aria-label={[
-                    s.ownerName,
-                    i18n.t('Available balance') + ' ' + grams(s.remaining),
-                    i18n.t('Own usage') + ' ' + grams(s.own),
-                    i18n.t('Used by others') + ' ' + grams(s.taken),
-                  ].join(', ')}
-                  onClick={() => setSelected(selected === s.owner ? undefined : s.owner)}
-                >
-                  {s.own > 0 && <span className="reserve-fill reserve-own" style={{ flexGrow: s.own }} />}
-                  {s.taken > 0 && <span className="reserve-fill reserve-others" style={{ flexGrow: s.taken }} />}
-                  {s.remaining > 0 && <span className="reserve-fill" style={{ flexGrow: s.remaining }} />}
-                  <span className="reserve-label">
-                    <span className="reserve-owner">
-                      <Avatar name={s.ownerName} id={s.owner} />
-                      <span className="reserve-extra">{s.ownerName}</span>
-                    </span>
-                    <strong>{grams(s.remaining)}</strong>
-                    {s.own > 0 && <span className="reserve-extra">{i18n.t('Own use', { amount: grams(s.own) })}</span>}
-                    {s.taken > 0 && (
-                      <span className="reserve-extra reserve-taken">
-                        {i18n.t('Taken by others', { amount: grams(s.taken) })}
-                      </span>
-                    )}
-                  </span>
-                </button>
+                <span className="reserve-owner">
+                  <Avatar name={s.ownerName} id={s.owner} />
+                  <span className="chart-name">{s.ownerName}</span>
+                </span>
+                <div className="reserve-bar" style={{ '--part': s.total / biggest } as CSSProperties}>
+                  {sections.map(({ tone, label, size }) => {
+                    const open = selected?.owner === s.owner && selected.tone === tone;
+                    return (
+                      size(s) > 0 && (
+                        <ChartSection
+                          key={tone}
+                          tone={tone}
+                          mg={size(s)}
+                          name={`${s.ownerName}, ${i18n.t(label)}`}
+                          open={open}
+                          controls={detailId}
+                          toggle={() => setSelected(open ? undefined : { owner: s.owner, tone })}
+                        >
+                          <strong>{grams(size(s))}</strong>
+                          <span className="chart-label">{i18n.t(label)}</span>
+                        </ChartSection>
+                      )
+                    );
+                  })}
+                </div>
               </li>
             ))}
           </ul>
-          {detail && (
-            <div className="reserve-detail" role="status">
-              <Person name={detail.ownerName} id={detail.owner} />
-              <span>
-                {i18n.t('Available balance')} {grams(detail.remaining)}
-                {shares.length > 1 && left > 0 && ` (${Math.round((100 * detail.remaining) / left)}%)`}
-              </span>
-              <span>
-                {i18n.t('Initial share')} {grams(detail.initial)}
-              </span>
-              <span>
-                {i18n.t('Contribution')} {formatMoney(detail.paid)}
-              </span>
-              {detail.own > 0 && <span>{i18n.t('Own use', { amount: grams(detail.own) })}</span>}
-              {Array.from(detail.others, ([key, o]) => (
-                <span className="reserve-taken" key={key}>
-                  −{grams(o.mg)} · {o.name}
-                </span>
-              ))}
-            </div>
+          {detail && selected && sections.some((x) => x.tone === selected.tone && x.size(detail) > 0) && (
+            <Detail
+              key={selected.owner + selected.tone}
+              id={detailId}
+              share={detail}
+              tone={selected.tone}
+              left={left}
+              usage={report.usage ?? []}
+            />
           )}
           <p className="reserve-legend">
-            <span className="reserve-key">{i18n.t('Available balance')}</span>
-            <span className="reserve-key reserve-own">{i18n.t('Own usage')}</span>
-            <span className="reserve-key reserve-others">{i18n.t('Used by others')}</span>
+            {sections.map(({ tone, label }) => (
+              <span key={tone} className={`reserve-key chart-${tone}`}>
+                {i18n.t(label)}
+              </span>
+            ))}
           </p>
           {enlarged && <p className="finance-caption">{i18n.t('Small areas are enlarged for reading.')}</p>}
         </>

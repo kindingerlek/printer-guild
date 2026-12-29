@@ -23,7 +23,8 @@ When('these rolls are bought:', async (table) => {
     const by = REGISTER.includes(who) ? who : 'admin';
     const size = grams === 1000 ? 'a 1 kg roll' : `an opened roll with ${grams} g`;
     const shop = row['bought at'] || undefined; // a link or an address
-    const text = grams === 0 ? `${name(who)} registered an empty roll of ${filament}, bought long ago for ${money(price)}.`
+    const text = price === 0 ? `${name(who)} brought in ${size} of ${filament} that is free to use${by === who ? '' : `, and ${name(by)} registered it`}.`
+      : grams === 0 ? `${name(who)} registered an empty roll of ${filament}, bought long ago for ${money(price)}.`
       : `${name(who)} bought ${size} of ${filament} for ${money(price)}${shop ? ` at ${shop}` : ''}${by === who ? '' : `, and ${name(by)} registered it`}.`;
     await event(text, async () => {
       const { id } = await post(by, '/api/spoolman/spools', { filamentId: story.filaments[filament].id, initialWeight: 1000, remainingWeight: grams, price: price / 100, private: false,
@@ -44,7 +45,11 @@ const load = (who, filament, printer, slot, where) =>
 When('{person} loads {string} into slot {int} of the {printer}', (who, filament, slot, printer) => load(who, filament, printer, slot - 1, `slot ${slot} of the ${PRINTERS[printer]}`));
 When('{person} loads {string} into the {printer}', (who, filament, printer) => load(who, filament, printer, 0, `the ${PRINTERS[printer]}`));
 When('Admin archives the empty {string} roll', (filament) =>
-  event(`Admin archived the empty ${filament} roll.`, () => spoolman('PATCH', `/spool/${roll(filament).id}`, { archived: true })));
+  event(`Admin archived the empty ${filament} roll.`, async () => {
+    const empty = roll(filament);
+    await spoolman('PATCH', `/spool/${empty.id}`, { archived: true });
+    empty.archived = true;
+  }));
 
 // ---- Shares of a roll --------------------------------------------------------------------
 
