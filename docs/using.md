@@ -11,7 +11,7 @@ Pick one under your name in the top right, on the **Account** page. The default,
 [Catppuccin](https://catppuccin.com) colors: Latte when it's light, Mocha when
 it's dark. You can also keep one of the two, or pick Pancake (the
 colors of PancakeSlicer), Graphite, Paper, Blueprint,
-Terminal or Original. It's saved in that browser, so each device can have its own.
+Terminal, Guild (parchment, walnut and brass) or Original. It's saved in that browser, so each device can have its own.
 
 ## Fullscreen camera
 

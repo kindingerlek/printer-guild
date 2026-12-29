@@ -9,6 +9,9 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 ## Unreleased
 
 ### Added
+- **Guild theme:** a craftsman's workshop, light only. Walnut and brass frames,
+  stitched leather buttons and fields drawn in ink, on parchment with studies of 3D printing
+  and coffee stains that change each time the page loads.
 - **Who used a free spool.** Its details show how much each person printed with it and what is
   left. People who see only their own costs get everyone else's as one amount.
 
