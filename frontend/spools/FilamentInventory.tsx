@@ -71,7 +71,14 @@ export function FilamentInventory({
                 </Button>
               )}
             </header>
-            {open === id && <FilamentDetails key={id} filament={filament} saved={saved} />}
+            {open === id && (
+              <FilamentDetails
+                key={id}
+                filament={filament}
+                materials={inventory.map((s) => s.filament.material)}
+                saved={saved}
+              />
+            )}
             <ul className="spool-thread">
               {spools.map((s) => (
                 <li key={s.id}>{children(s)}</li>

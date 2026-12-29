@@ -2196,6 +2196,8 @@ button.gcode-line:hover { background: var(--surface-2); }
 .contribution-top .contribution-toggle { margin: 0; }
 .contribution-options:not(:empty) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: var(--s-12); margin: var(--s-12) 0; align-items: end; }
 .contribution-options input { min-width: 0; }
+.contribution-free { margin-top: var(--s-12); }
+.contribution-fields input[type=number]:disabled { opacity: .5; cursor: not-allowed; }
 .contribution-grid { margin-top: var(--s-12); font-variant-numeric: tabular-nums; }
 .contribution-columns, .spool-dialog .form .spool-owner { display: grid; grid-template-columns: minmax(0,1fr) minmax(80px, 24%) minmax(85px, 24%); gap: var(--s-12); align-items: center; padding: var(--s-8) 0; font-size: var(--t-14); color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
 .contribution-columns { font-size: var(--t-12); color: var(--muted); font-weight: 600; }

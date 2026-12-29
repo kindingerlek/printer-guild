@@ -199,6 +199,7 @@ export function SpoolsPage() {
         report={data}
         buyers={users.length ? users : buyers.filter((u) => u.role !== 'viewer')}
         users={users}
+        locations={inventory.map((s) => s.location)}
         reload={reload}
         addExpense={addExpense}
         saved={saved}
@@ -292,6 +293,7 @@ export function SpoolsPage() {
           {...dialog}
           users={users}
           buyers={buyers}
+          locations={inventory.map((s) => s.location)}
           close={() => setDialog(undefined)}
           registered={(id) => {
             if (id) {
