@@ -21,10 +21,14 @@ export type Group = {
   joined?: Uint32Array; // where in `lines` each joined line starts, and the end
   box?: number[]; // min x, y, z, max x, y, z
 };
+// `joined` as in a group, only looser, and what to do with each of those lines.
+export type Rough = { joined: Uint32Array; marks: Uint8Array };
 export type Layout = {
   groups: Group[];
   // For each line of plastic in its group: see cover.ts. Comes later for a new file.
   cover?: Uint8Array[];
+  rough?: Rough[]; // for each group: see rough.ts. Comes with the cover.
+
   ms: Float32Array; // when each line ends, without acceleration
   shares: { feature: [number, number][]; tool: [number, number][] };
   skipped: number;
@@ -84,7 +88,9 @@ function boxOf(ir: ToolpathIR, lines: Uint32Array) {
 }
 
 // Neighbouring lines of one type that nearly make a straight one.
-export function join(ir: ToolpathIR, lines: Uint32Array, tolerance = TOLERANCE) {
+// The ones `loose` picks may be further off.
+type Loose = { picks: (line: number) => boolean; tolerance: number; maxTurn: number };
+export function join(ir: ToolpathIR, lines: Uint32Array, loose?: Loose) {
   const { feature, tool, layer, x0, y0, z0, x1, y1, z1 } = ir.segments;
   const swaps = new Set(ir.colorChanges.map((change) => change.segIndex));
   const starts = new Uint32Array(lines.length + 1);
@@ -95,6 +101,7 @@ export function join(ir: ToolpathIR, lines: Uint32Array, tolerance = TOLERANCE) 
     const i = lines[at],
       x = x0[i],
       y = y0[i];
+    const { tolerance, maxTurn } = loose?.picks(i) ? loose : { tolerance: TOLERANCE, maxTurn: MAX_TURN };
     let end = at + 1; // one past the last line joined
     if (z1[i] === z0[i])
       for (; end < lines.length && end - at < MAX_JOINED; end++) {
@@ -125,7 +132,7 @@ export function join(ir: ToolpathIR, lines: Uint32Array, tolerance = TOLERANCE) 
           fits =
             Math.abs(dx * uy - dy * ux) <= tolerance &&
             along >= before - 1e-3 &&
-            (own < TINY || along - before >= own * MAX_TURN);
+            (own < TINY || along - before >= own * maxTurn);
           before = along;
         }
         if (!fits) break;

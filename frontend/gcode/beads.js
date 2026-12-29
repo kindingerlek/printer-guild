@@ -7,29 +7,44 @@
 // short ones that look like one from afar (layout.ts). Groups of lines at a cut are
 // drawn whole.
 //
+// While the camera moves, touch screens and slow devices draw a lighter print still
+// (rough.ts), and get the details back once it stops.
+//
 // It plugs into ChestnutLabs' viewer by replacing some internal methods, so the
 // version in package.json is exact and test/gcode-preview.test.js checks the fit.
 import * as THREE from 'three';
 import { FeatureRole } from '@chestnutlabs/toolpath-core';
 import { ToolpathRenderer } from '@chestnutlabs/gcode-renderer-three';
-import { beadWidth, layerHeight } from './bead';
+import { beadWidth, layerHeight, layersAtOnce } from './bead';
 import { TOLERANCE, layOut } from './layout';
 import { TRAVEL, WIPE } from './lineTypes';
+import { LEFT_OUT, TALL } from './rough';
+import { tuning } from './tuning';
 
 const MOVES = { travel: TRAVEL, wipe: WIPE };
 const COLORS = 64;
+const TALL_BIT = 128; // added to the type of a line that stands for several layers
+const SLOWEST = 0.4; // of the resolution, the least the viewer goes down to when frames are late
+const EASY = 0.6; // of the resolution, for a whole gesture on a touch screen or slow device
+const PAUSE = 500; // ms without a finger before those get the details back, which takes them a while
+const HUGE = 1000000; // lines; those start at less
+const DEEP = 6; // mm from a cut where the inside still shows during a gesture
+const TALL_WIDTH = 1.4; // times a line's, to cover the ones it stands for
+const LATE = 24; // ms; a frame over this missed its turn
+const HEAVY = 200000; // lines; lighter prints turn well anywhere
 
 const vertexShader = `
 attribute vec2 corner;
 attribute vec3 start; // 0 to 1 in the group's box
 attribute vec3 end;
-attribute vec2 ids; // its type + 256 * its tool, and the filament changes before it
+attribute vec2 ids; // its type (+ 128 if tall) + 256 * its tool, and the filament changes before it
 uniform vec3 origin;
 uniform vec3 span;
 uniform vec3 colors[COLORS];
 uniform int colorBy; // 0 one color, 1 type, 2 tool, 3 filament changes
 uniform int hidden; // a bit per type
 uniform vec2 size;
+uniform float layersAtOnce;
 uniform ivec2 shown;
 uniform vec3 eye;
 uniform float viewHeight;
@@ -43,6 +58,10 @@ varying vec3 vEye;
 varying vec3 vSquash;
 void main() {
   int role = int(mod(ids.x, 256.0));
+  bool tall = role >= TALL_BIT;
+  float height = tall ? size.y * layersAtOnce : size.y;
+  float width = tall ? size.x * TALL_WIDTH : size.x;
+  role = role % TALL_BIT;
   if (gl_InstanceID < shown.x || gl_InstanceID >= shown.y || ((hidden >> role) & 1) == 1) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -56,9 +75,9 @@ void main() {
   vec3 side = cross(along, normalize(eye - at));
   float turned = length(side);
   side = turned > 1e-4 ? side / turned : vec3(1.0, 0.0, 0.0);
-  float halfWidth = 0.5 * length(vec2(size.x * length(side.xy), size.y * side.z));
+  float halfWidth = 0.5 * length(vec2(width * length(side.xy), height * side.z));
   vec3 p = at + side * corner.x * halfWidth + along * corner.y * min(size.x * 0.25, len);
-  p.z -= size.y * 0.5; // the nozzle is at the top of the bead
+  p.z -= height * 0.5; // the nozzle is at the top of the bead
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   // Layers thinner than a couple of pixels would shimmer. Those are shaded as the
   // surface they make up: upright for walls, level for the rest.
@@ -114,6 +133,8 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
     this.situation = situation; // what's shown of the print: see situationOf
     this.cover = null;
     this.near = false;
+    this.lines = null; // of the lighter print: see rough.ts
+    this.rough = false;
     this.shown = new Int32Array(2);
     this.wanted = [0, group.lines.length];
     const [x0, y0, z0, x1, y1, z1] = group.box;
@@ -130,27 +151,66 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
     this.wanted = [start, start + count];
     this.refresh();
   }
-  setCover(cover) {
+  setCover(cover, lines) {
     this.cover = cover;
-    this.far = this.close = null;
+    this.lines = lines ?? null;
+    this.far = this.close = this.light = this.lightAll = null;
+    if (this.rough) this.prepare();
     this.refresh();
   }
   setNear(near) {
     this.near = near;
+    if (this.rough)
+      this.detail(); // for when it stops
+    else this.refresh();
+  }
+  setRough(rough) {
+    this.rough = rough;
     this.refresh();
+  }
+  // Which lighter print suits what's shown: with the buried lines left out, with them,
+  // as something is missing that would cover them, or none, to be cut at the right line.
+  suits() {
+    const { cut, hides, whole } = this.situation();
+    if (!this.lines || (cut && !whole)) return null;
+    return hides || cut ? 'lightAll' : 'light';
+  }
+  // Puts it at hand, ahead of the gesture.
+  lacks() {
+    const suits = this.suits();
+    return !!suits && !this[suits];
+  }
+  prepare() {
+    if (!this.lacks()) return;
+    const { joined, marks } = this.lines;
+    const suits = this.suits();
+    this[suits] = this.pack(joined, suits === 'light' ? this.cover : null, marks);
+  }
+  // What it takes to show the details of a whole group.
+  detail() {
+    return this.near
+      ? (this.close ??= this.pack(null, this.cover))
+      : (this.far ??= this.pack(this.group.joined, this.cover));
   }
   refresh() {
     const [start, end] = this.wanted;
-    const { bare, whole } = this.situation();
+    const { cut, hides, whole, open } = this.situation();
+    const bare = cut || hides;
+    const suits = this.suits();
+    const light = this.rough && suits && this[suits];
+    if (light && start <= 0 && end >= this.group.lines.length) {
+      // From a cut, the inside is only seen near it.
+      this.use(light, 0, whole || !open ? light.outside : light.count);
+      return;
+    }
+    if (suits !== 'lightAll') this.lightAll = null;
     if (bare || start > 0 || end < this.group.lines.length) {
       this.use((this.all ??= this.pack(null, null)), start, end);
       return;
     }
     this.all = null;
     if (!this.near) this.close = null;
-    const set = this.near
-      ? (this.close ??= this.pack(null, this.cover))
-      : (this.far ??= this.pack(this.group.joined, this.cover));
+    const set = this.detail();
     this.use(set, 0, whole ? set.outside : set.count);
   }
   use(set, start, end) {
@@ -164,12 +224,13 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
   }
   // Puts lines in the form the graphics card takes: joined ones or all, without the
   // buried ones, and last those only seen once the print is cut.
-  pack(joined, cover) {
+  pack(joined, cover, marks) {
     const { lines } = this.group;
     const { x0, y0, z0, x1, y1, z1, feature, tool } = this.ir.segments;
     const { colorChanges } = this.ir;
     const total = joined ? joined.length - 1 : lines.length;
     const degree = (n) => {
+      if (marks?.[n] === LEFT_OUT) return 2;
       if (!cover) return 0;
       if (!joined) return cover[n];
       let least = 2;
@@ -199,7 +260,7 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
       data[at + 3] = (x1[b] - origin.x) * sx + 0.5;
       data[at + 4] = (y1[b] - origin.y) * sy + 0.5;
       data[at + 5] = (z1[b] - origin.z) * sz + 0.5;
-      data[at + 6] = feature[a] + 256 * Math.min(tool[a], 255);
+      data[at + 6] = feature[a] + (marks?.[n] === TALL ? TALL_BIT : 0) + 256 * Math.min(tool[a], 255);
       data[at + 7] = swaps;
     }
     const buffer = new THREE.InstancedInterleavedBuffer(data, 8);
@@ -227,13 +288,14 @@ function beadMesh(ir, group, paint, situation) {
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    defines: { COLORS, PERIMETER: FeatureRole.Perimeter, OUTER: FeatureRole.ExternalPerimeter },
+    defines: { COLORS, TALL_BIT, TALL_WIDTH, PERIMETER: FeatureRole.Perimeter, OUTER: FeatureRole.ExternalPerimeter },
     side: THREE.DoubleSide,
     uniforms: {
       ...paint, // shared, so one change recolors every group
       origin: { value: geometry.origin },
       span: { value: geometry.span },
       size: { value: new THREE.Vector2(beadWidth(height), height) },
+      layersAtOnce: { value: layersAtOnce(height) },
       shown: { value: geometry.shown },
       eye: { value: eye },
       viewHeight: { value: 1 },
@@ -243,6 +305,7 @@ function beadMesh(ir, group, paint, situation) {
   mesh.userData.drawUnitsPerSegment = 1;
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
+    material.uniforms.layersAtOnce.value = layersAtOnce(height);
     material.uniforms.viewHeight.value = renderer.getDrawingBufferSize(seen).y;
     material.uniformsNeedUpdate = true;
   };
@@ -264,7 +327,7 @@ function draws() {
       { segments, layers: [], colorChanges: [] },
       { lines: [0], joined: [0, 1], box: [-1, 0, 0, 1, 0, 0] },
       newPaint(),
-      () => ({ bare: false, whole: true })
+      () => ({ cut: false, hides: false, whole: true, open: false })
     );
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 10);
     camera.position.z = 2;
@@ -281,17 +344,22 @@ function draws() {
   }
 }
 
-// Whether a group shows all its lines (a type is hidden, or it has one of the first
-// or last layers shown: nothing covers the outermost, and the next ones show through
-// its gaps, or through a last layer that isn't whole), and whether the print is whole.
+// Whether a group shows all its lines, as a type is hidden (hides) or it has one of the
+// first or last layers shown (cut: nothing covers the outermost, and the next ones show
+// through its gaps, or through a last layer that isn't whole), whether the print is whole,
+// and if not, whether the group is near where it opens.
 function situationOf({ ir, startLayer, endLayer, scrubSegIndex, hiddenFeatureRoles }, group) {
   const end = ir.layers.length - 1;
   const cut = scrubSegIndex !== null && scrubSegIndex < ir.segments.count - 1;
   const last = Math.min(endLayer, end, cut ? ir.segments.layer[Math.max(0, scrubSegIndex)] : Infinity);
   const has = (layer) => group.layerStart <= layer && layer <= group.layerEnd;
   return {
-    bare: hiddenFeatureRoles.size > 0 || [startLayer, startLayer + 1, last - 2, last - 1, last].some(has),
+    hides: hiddenFeatureRoles.size > 0,
+    cut: [startLayer, startLayer + 1, last - 2, last - 1, last].some(has),
     whole: startLayer <= 0 && last === end && !cut,
+    open:
+      ((last < end || cut) && ir.layers[last]?.z - ir.layers[group.layerEnd].z < DEEP) ||
+      (startLayer > 0 && ir.layers[group.layerStart].z - ir.layers[startLayer]?.z < DEEP),
   };
 }
 
@@ -300,10 +368,11 @@ const beadsOf = (viewer) => (viewer?.chunkMeshes ?? []).filter((mesh) => mesh.ge
 const SLICE = 6;
 
 // Takes in which lines are hidden, for a file that was just read.
-export async function setCover(viewer, cover) {
+export async function setCover(viewer, cover, rough) {
   const { ir } = viewer ?? {};
   if (!ir?.layout) return;
   ir.layout.cover = cover;
+  ir.layout.rough = rough;
   let pause = performance.now() + SLICE;
   for (const { geometry } of beadsOf(viewer)) {
     if (performance.now() > pause) {
@@ -311,18 +380,107 @@ export async function setCover(viewer, cover) {
       pause = performance.now() + SLICE;
       if (viewer.disposed || viewer.ir !== ir || ir.layout.cover !== cover) return;
     }
-    geometry.setCover(cover[ir.layout.groups.indexOf(geometry.group)]);
+    const place = ir.layout.groups.indexOf(geometry.group);
+    geometry.setCover(cover[place], rough?.[place]);
+  }
+  viewer.render();
+}
+
+const states = new WeakMap(); // of each viewer, for the file it shows
+function stateOf(viewer) {
+  let state = states.get(viewer);
+  if (!state) states.set(viewer, (state = { playing: false, slow: false, rough: false, waiting: false }));
+  return state;
+}
+const touch = () => matchMedia('(pointer: coarse)').matches;
+// Whether moving the camera takes the lighter print. A device found to be slow stays
+// so: the lighter print would make it look fast again, and it'd go back and forth.
+function eases(viewer) {
+  const state = stateOf(viewer);
+  const quality = viewer.stage?.interactionQuality;
+  if (quality?.interacting && quality.factor <= SLOWEST) state.slow = true;
+  return viewer.ir?.segments.count > HEAVY && (state.slow || (touch() && !state.playing));
+}
+
+// Before each drawing: the lighter print while the camera moves, if it takes it, and
+// the details once it stops.
+function chooseDetail(viewer, renderer, camera) {
+  const state = stateOf(viewer);
+  if (state.warming) return;
+  const rough = eases(viewer) && viewer.stage.interactionQuality.interacting;
+  const swap = rough !== state.rough;
+  state.rough = rough;
+  if (rough) {
+    // Usually ready since the last pause. If not, a few groups per frame.
+    const stop = performance.now() + SLICE;
+    for (const { geometry } of beadsOf(viewer)) {
+      const lacks = geometry.lacks();
+      if (lacks && performance.now() < stop) geometry.prepare();
+      if (swap || lacks) geometry.setRough(true);
+    }
+    return;
+  }
+  if (swap) for (const { geometry } of beadsOf(viewer)) geometry.setRough(false);
+  if (state.waiting) return;
+  if (refine(viewer, renderer, camera)) return void requestAnimationFrame(() => warm(viewer, renderer, camera));
+  // The rest in the next frames, and then drawn once.
+  state.waiting = true;
+  const goOn = () => {
+    if (viewer.disposed || states.get(viewer) !== state) return;
+    if (!state.rough && !refine(viewer, renderer, camera)) return void requestAnimationFrame(goOn);
+    state.waiting = false;
+    if (!state.rough) viewer.render(); // and then warms up
+  };
+  requestAnimationFrame(goOn);
+}
+
+// Draws the lighter print where nobody sees it, once, so that the graphics card has it
+// before the first gesture.
+const speck = new THREE.WebGLRenderTarget(1, 1);
+function warm(viewer, renderer, camera) {
+  const state = stateOf(viewer);
+  if (viewer.disposed || state.rough || !eases(viewer)) return;
+  const beads = beadsOf(viewer);
+  const cold = beads.filter(({ geometry }) => {
+    const suits = geometry.suits();
+    return suits && geometry[suits] && !geometry[suits].warm;
+  });
+  if (!cold.length) return;
+  let scene = viewer.root;
+  while (scene.parent) scene = scene.parent;
+  const shown = new Map(beads.map((mesh) => [mesh, mesh.visible]));
+  state.warming = true;
+  try {
+    for (const mesh of beads) mesh.visible = false;
+    for (const mesh of cold) {
+      mesh.visible = true;
+      mesh.frustumCulled = false;
+      mesh.geometry.setRough(true);
+      mesh.geometry[mesh.geometry.suits()].warm = true;
+    }
+    renderer.setRenderTarget(speck);
+    renderer.render(scene, camera);
+  } finally {
+    renderer.setRenderTarget(null);
+    for (const mesh of cold) {
+      mesh.frustumCulled = true;
+      mesh.geometry.setRough(false);
+    }
+    for (const [mesh, visible] of shown) mesh.visible = visible;
+    state.warming = false;
   }
 }
 
-// Before each drawing: groups near enough to tell joined lines from the real ones
-// get the real ones.
+// Groups near enough to tell joined lines from the real ones get the real ones, and
+// every group its lighter print. Does what fits in a few ms and says if that was all.
 const eye = new THREE.Vector3();
-function chooseDetail(viewer, renderer, camera) {
+function refine(viewer, renderer, camera) {
   const canvas = renderer.domElement;
   // Not the drawing's own height, which drops while the camera moves.
   const height = canvas.clientHeight * devicePixelRatio || canvas.height;
-  const scale = 2 / (camera.projectionMatrix.elements[5] * height);
+  const ready = eases(viewer);
+  // Half a pixel off shows on a big screen, but not on a phone's small ones.
+  const scale = (ready ? 4 : 2) / (camera.projectionMatrix.elements[5] * height);
   const stop = performance.now() + SLICE;
   for (const mesh of beadsOf(viewer)) {
     const { geometry } = mesh;
@@ -330,19 +488,98 @@ function chooseDetail(viewer, renderer, camera) {
     mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
     const pixel = camera.isPerspectiveCamera ? scale * geometry.boundingBox.distanceToPoint(eye) : scale;
     const near = pixel < TOLERANCE * (geometry.near ? 2.6 : 2); // not back and forth at the limit
-    if (near === geometry.near) continue;
-    if (performance.now() > stop) {
-      requestAnimationFrame(() => viewer.disposed || viewer.render()); // the rest
-      return;
-    }
-    geometry.setNear(near);
+    const lacks = ready && geometry.lacks();
+    if (near === geometry.near && !lacks) continue;
+    if (performance.now() > stop) return false;
+    if (near !== geometry.near) geometry.setNear(near);
+    if (lacks) geometry.prepare();
   }
+  return true;
+}
+
+// Makes gestures even. Fingers can move several times per frame, and the viewer would
+// draw the print for each. One that can't keep up draws at an even 30 per second, as
+// frames that pile up in the graphics card stop it for longer. It also changes the resolution during a gesture and gives
+// the details back right after it, and each of those holds a phone up for a moment.
+const smoothed = new WeakSet();
+// What this device was found to need, for the next files too.
+let factor = EASY,
+  pace = 0;
+function smooth(viewer) {
+  const { stage } = viewer;
+  const quality = stage?.interactionQuality;
+  if (!quality || smoothed.has(stage)) return;
+  const { onInteractionFrame, settleInteraction } = stage;
+  const { applyRatio, sample, settle } = quality;
+  if (![onInteractionFrame, settleInteraction, applyRatio, sample, settle].every((m) => typeof m === 'function'))
+    return;
+  smoothed.add(stage);
+
+  let waiting = false,
+    ended = false,
+    drawn = 0;
+  const paced = () => tuning.fps || (pace && eases(viewer) ? pace : 0);
+  stage.onInteractionFrame = () => {
+    ended = false;
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(function draw(now) {
+      if (paced() && now - drawn < 1000 / paced() - 4) return void requestAnimationFrame(draw);
+      drawn = now;
+      waiting = false;
+      onInteractionFrame.call(stage);
+      if (ended) settleInteraction.call(stage);
+    });
+  };
+  stage.settleInteraction = () => {
+    if (waiting) ended = true;
+    else settleInteraction.call(stage);
+  };
+
+  // One resolution per gesture. If many of its frames are late it goes at an even pace,
+  // and if they still are, at a lower resolution from the next one on.
+  let frames = 0,
+    late = 0;
+  quality.applyRatio = (ratio) =>
+    applyRatio.call(
+      quality,
+      quality.interacting && eases(viewer)
+        ? quality.basePixelRatio * (tuning.ratio || Math.min(factor, viewer.ir.segments.count > HUGE ? EASY - 0.1 : 1))
+        : ratio
+    );
+  quality.sample = (ms) => {
+    if (!eases(viewer)) return sample.call(quality, ms);
+    frames++;
+    if (ms > LATE) late++;
+    if (pace || frames < 20 || late <= frames / 3) return;
+    pace = 30;
+    frames = late = 0;
+  };
+  quality.settle = () => {
+    if (!quality.interacting || !eases(viewer)) return settle.call(quality);
+    if (pace && frames > 10 && late > frames / 3) factor = Math.max(SLOWEST, factor - 0.1);
+    frames = late = 0;
+    // The viewer clears this timer when the camera moves again.
+    const wait = (ms, next) => {
+      quality.clearTimer();
+      quality.settleTimer = setTimeout(next, ms);
+    };
+    const finish = () => {
+      quality.settleTimer = null;
+      if (refine(viewer, stage.gl, stage.activeCamera)) quality.restore();
+      else wait(10, finish);
+    };
+    wait(PAUSE, finish);
+  };
+  // A finger that is down but still is about to move. Lifting it starts the wait again.
+  stage.controls?.addEventListener('start', () => quality.interacting && quality.clearTimer());
 }
 
 // Runs changes to what the viewer shows, each of which draws the print, and draws
 // it once. With `moving`, at the lower resolution it uses while turning.
 export function drawOnce(viewer, moving, change) {
   if (!viewer) return change();
+  stateOf(viewer).playing = moving;
   viewer.render = () => {};
   try {
     change();
@@ -406,6 +643,8 @@ export function installBeads() {
     if (this.requestedQuality !== 'tubes' || this.qualityMode !== 'full') return startBuild.call(this, ir);
     ir.layout ??= layOut(ir);
     startBuild.call(this, nothing);
+    states.delete(this);
+    smooth(this);
     const chunks = ir.layout.groups.map((group) => chunkOf(ir, group));
     this.buildResult = {
       chunks,
@@ -429,7 +668,10 @@ export function installBeads() {
     }
     const { layout } = this.ir;
     const mesh = beadMesh(this.ir, chunk.group, paints.get(this), () => situationOf(this, chunk.group));
-    if (layout.cover) mesh.geometry.setCover(layout.cover[layout.groups.indexOf(chunk.group)]);
+    if (layout.cover) {
+      const place = layout.groups.indexOf(chunk.group);
+      mesh.geometry.setCover(layout.cover[place], layout.rough?.[place]);
+    }
     return mesh;
   };
   viewer.applyFeatureVisibilityToMesh = function (mesh, chunk) {

@@ -1907,6 +1907,9 @@ button.gcode-line:hover { background: var(--surface-2); }
 .gcode-notes { z-index: 1; place-self: start; max-width: min(340px, 60%); margin: var(--edge); font-size: 13px; pointer-events: none; }
 .gcode-notes p { margin: 0 0 6px; padding: 6px 10px; border-radius: 6px; background: var(--surface); color: var(--muted); }
 
+.gcode-perf { display: grid; gap: var(--s-8); margin-top: var(--s-12); }
+.gcode-perf p { margin: 0; }
+
 /* A boat printed layer by layer. Only transforms, so it keeps moving while the page is busy. */
 .print-loading { padding: var(--s-16); color: var(--muted); font-size: var(--t-14); text-align: center; opacity: 0; animation: print-loading-show 0.2s 0.25s forwards; }
 .print-loading p { min-height: 3em; margin: var(--s-14) 0 0; }

@@ -11,13 +11,14 @@ import type {
 import { createBatteriesHandlerOptions } from '../../node_modules/@chestnutlabs/gcode-parser/dist/batteries.js';
 import { findCover } from './cover';
 import { layOut } from './layout';
-import type { PreviewIR } from './layout';
+import type { PreviewIR, Rough } from './layout';
+import { findRough } from './rough';
 import { keep, keptEtag, readKept } from './previewCache';
 import type { Parts } from './previewCache';
 
 export type Source = { url: string; name: string };
 // Comes after the lines, as working it out takes a while: see cover.ts.
-export type CoverMessage = { type: 'cover'; cover: Uint8Array[] };
+export type CoverMessage = { type: 'cover'; cover: Uint8Array[]; rough?: Rough[] };
 const WORTH_KEEPING = 8e6; // bytes of G-code; smaller files are read in a moment
 const TAIL = 16 * 1024;
 
@@ -39,8 +40,13 @@ const handle = createWorkerHandler((message, transfer) => {
   ir.sourceIndex = { byteOffsets: new Uint32Array(0), segmentIndices: new Uint32Array(0) };
   const copy = structuredClone(ir); // the page takes the original, which costs it nothing
   scope.postMessage(message, buffersOf(ir));
-  const send = (cover: Uint8Array[]) => scope.postMessage({ type: 'cover', cover });
-  const cover = findCover(copy, copy.layout!, send);
+  let rough: Rough[] | undefined;
+  const send = (cover: Uint8Array[]) => scope.postMessage({ type: 'cover', cover, rough });
+  const cover = findCover(copy, copy.layout!, (buried) => {
+    rough = findRough(copy, copy.layout!, buried);
+    send(buried);
+  });
+  rough ??= findRough(copy, copy.layout!, cover);
   send(cover);
   if (!keepAs) return;
   const { layout: groups, ...rest } = copy;
@@ -48,14 +54,19 @@ const handle = createWorkerHandler((message, transfer) => {
   const bytes = buffersOf(copy).reduce((sum, buffer) => sum + buffer.byteLength, 0);
   void keep(keepAs.url, keepAs.etag, bytes, {
     ...columns,
-    layout: { ...groups, cover },
+    layout: { ...groups, cover, rough },
     rest: { ir: { ...rest, segments: { count } }, stats, metadata },
   });
 }, createBatteriesHandlerOptions());
 
 function buffersOf(ir: PreviewIR) {
-  const { groups, ms, cover } = ir.layout!;
-  const views = [ms, ...(cover ?? []), ...groups.flatMap(({ lines, joined }) => (joined ? [lines, joined] : [lines]))];
+  const { groups, ms, cover, rough } = ir.layout!;
+  const views = [
+    ms,
+    ...(cover ?? []),
+    ...(rough ?? []).flatMap(({ joined, marks }) => [joined, marks]),
+    ...groups.flatMap(({ lines, joined }) => (joined ? [lines, joined] : [lines])),
+  ];
   return [...new Set([...irTransferList(ir), ...views.map((view) => view.buffer as ArrayBuffer)])];
 }
 
