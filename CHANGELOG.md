@@ -28,6 +28,7 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
   comes back by itself, only for the account that turned it on in that browser.
 - **Push could be lost right after turning it on** when the browser's push service took a few
   seconds to recognize it. The hub now tries again.
+- **Tabs in a spool's details on a phone.** Their names no longer run into each other.
 
 ## 0.31.2 — 2026-12-28
 
