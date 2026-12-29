@@ -11,6 +11,7 @@ const { MockDriver } = require('./drivers/mock');
 const { MoonrakerDriver } = require('./drivers/moonraker');
 const { OctoPrintDriver } = require('./drivers/octoprint');
 const { PrusaLinkDriver } = require('./drivers/prusalink');
+const { savePerf } = require('./lib/perf-log');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
 const { storageReport } = require('./lib/storage');
@@ -2693,6 +2694,14 @@ async function handle(req, res) {
     return json(res, err.status || 400, { error: err.message });
   }
   if (!ctx) return json(res, 401, { error: 'Sign in required' }, { 'Set-Cookie': clearCookie(req) });
+  if (development && url.pathname === '/api/dev/perf' && req.method === 'POST') {
+    try {
+      savePerf(dataDir, await readBody(req));
+      return json(res, 200, { ok: true });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
   if (!allowed(ctx.user, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: 'Permission denied' });
   const { user } = ctx;
   const allCosts = seesAllCosts(user);

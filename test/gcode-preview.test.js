@@ -11,8 +11,9 @@ const { startHub } = require('./start-hub');
 const page = `
 import { ToolpathRenderer, createDefaultGLRenderer } from '@chestnutlabs/gcode-renderer-three';
 import { parseInThread } from '@chestnutlabs/gcode-parser/in-thread';
-import { installBeads, setCover } from './frontend/gcode/beads.js';
+import { drawOnce, installBeads, setCover } from './frontend/gcode/beads.js';
 import { findCover } from './frontend/gcode/cover';
+import { findRough } from './frontend/gcode/rough';
 import { layOut } from './frontend/gcode/layout';
 import { cubeTransform } from './frontend/gcode/ViewCube';
 import { nozzleAt, showNozzle } from './frontend/gcode/nozzle.js';
@@ -114,6 +115,7 @@ window.checkCover = async () => {
   const { segments } = ir;
   ir.layout = layOut(ir, 1); // a group per layer, as in a big file
   const cover = findCover(ir, ir.layout);
+  window.box = { ir, cover };
   const flags = new Uint8Array(segments.count);
   ir.layout.groups.forEach(({ kind, lines }, g) => { if (kind === 'extrude') lines.forEach((i, n) => { flags[i] = cover[g][n]; }); });
   // The filling behind the window, and the one far from it.
@@ -171,6 +173,97 @@ window.checkCover = async () => {
   };
   return { joined: joined / segments.count, buried: share(2), inside: share(1),
     behind: filling((i) => segments.x0[i] > 7 && segments.x0[i] < 13 && segments.x1[i] === segments.x0[i]) };
+};
+
+// Turns the box as two fingers on a phone would.
+window.checkMoving = async () => {
+  const { ir, cover } = window.box;
+  const real = window.matchMedia;
+  window.matchMedia = (query) => (query === '(pointer: coarse)' ? { matches: true } : real.call(window, query));
+  const canvas = document.body.appendChild(document.createElement('canvas'));
+  const viewer = new ToolpathRenderer({ canvas, quality: 'tubes', qualityMode: 'full', geometryConcurrency: 'off', progressivePreview: 'hold', colorMode: typeColors, frameContent: 'object', interactionQuality: 'auto',
+    createRenderer: (c) => createDefaultGLRenderer(c, { preserveDrawingBuffer: true }) });
+  let built = false;
+  viewer.onEvent((e) => { if (e.type === 'buildComplete') built = true; });
+  viewer.resize(300, 300);
+  viewer.setIR(ir);
+  viewer.setKindVisible('travel', false);
+  for (let i = 0; i < 200 && !built; i++) await new Promise((r) => setTimeout(r, 20));
+  viewer.setView('iso');
+  const { count } = ir.segments;
+  ir.segments.count = 1e6; // small files are never made lighter
+  await setCover(viewer, cover, findRough({ ...ir, segments: { ...ir.segments, count } }, ir.layout, cover));
+  const gl = canvas.getContext('webgl2');
+  const draw = gl.drawElementsInstanced;
+  let lines = 0;
+  gl.drawElementsInstanced = (...args) => { lines += args[4]; draw.apply(gl, args); };
+  let draws = 0;
+  const { stage } = viewer;
+  const render = stage.render;
+  stage.render = () => { draws++; lines = 0; render.call(stage); };
+  const lit = () => {
+    const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return px.reduce((sum, value, k) => sum + (k % 4 === 0 && value > 60), 0) / (px.length / 4);
+  };
+  const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  stage.render();
+  const still = { lines, lit: lit() };
+  draws = 0;
+  stage.onInteractionFrame();
+  stage.onInteractionFrame();
+  await frame();
+  const moving = { lines, lit: lit(), draws, sizes: 0 };
+  const { width } = canvas;
+  for (let i = 0; i < 12; i++) {
+    stage.onInteractionFrame();
+    await frame();
+    if (canvas.width !== width) moving.sizes++;
+  }
+  // The lighter print is made a few groups per frame, so the first one can still have the rest.
+  Object.assign(moving, { lines, lit: lit(), first: moving.lines });
+  stage.onInteractionFrame(); // the finger leaves before this one is drawn
+  stage.settleInteraction();
+  await frame();
+  draws = 0;
+  await new Promise((r) => setTimeout(r, 200));
+  moving.pause = draws;
+  await new Promise((r) => setTimeout(r, 1000));
+  const after = { lines, lit: lit() };
+  moving.back = draws;
+  // One layer less opens the print, but its inside only shows near there.
+  viewer.setLayerRange(0, 22);
+  await new Promise((r) => setTimeout(r, 200));
+  stage.render();
+  const cut = { still: lines, stillLit: lit() };
+  stage.onInteractionFrame();
+  await frame();
+  await frame();
+  Object.assign(cut, { moving: lines, movingLit: lit() });
+  // However late the frames, it still draws on every one, at the same resolution.
+  for (let i = 0; i < 30; i++) stage.interactionQuality.sample(60);
+  draws = 0;
+  const late = { frames: 0, width, now: 0 };
+  for (; late.frames < 30; late.frames++) {
+    stage.onInteractionFrame();
+    await frame();
+  }
+  Object.assign(late, { draws, now: canvas.width });
+  // The layer slider draws as a gesture does, until it's let go.
+  dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7 }));
+  drawOnce(viewer, false, () => viewer.setLayerRange(0, 21), true);
+  await new Promise((r) => setTimeout(r, 200));
+  const slid = { moving: lines, lit: lit() };
+  await new Promise((r) => setTimeout(r, 700));
+  slid.held = lines;
+  dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 }));
+  await new Promise((r) => setTimeout(r, 900));
+  Object.assign(slid, { after: lines, afterLit: lit() });
+  viewer.dispose();
+  canvas.remove();
+  ir.segments.count = count;
+  window.matchMedia = real;
+  return { still, moving, after, cut, late, slid };
 };`;
 
 test('the G-code viewer shades every line, and hides, cuts and recolors them', { skip: process.env.CI || chrome ? false : 'Chrome not found', timeout: 60000 }, async () => {
@@ -212,6 +305,21 @@ test('the G-code viewer shades every line, and hides, cuts and recolors them', {
     assert.ok(cover.behind.length && cover.behind.every((flag) => flag === 0), `the filling behind the window is hidden: ${cover.behind}`);
     assert.ok(Math.min(...cover.lit) > 1000, `nothing was drawn: ${cover.lit}`);
     assert.ok(Math.max(...cover.changed) < 5, `lines left out were in sight: ${cover.changed}`);
+    // While it moves on a phone: fewer lines, no holes, one drawing per frame, and the details back at the end.
+    const { still, moving, after, cut, late, slid } = await run('checkMoving()');
+    const seenMoving = JSON.stringify({ still, moving, after, cut, late, slid });
+    assert.equal(moving.draws, 1, seenMoving);
+    assert.equal(moving.sizes, 0, `the resolution changed during the gesture: ${seenMoving}`);
+    assert.deepEqual([moving.pause, moving.back], [0, 1], `the details come once, after a pause: ${seenMoving}`);
+    assert.ok(moving.first > 0 && moving.first <= still.lines, seenMoving);
+    assert.ok(moving.lines > 0 && moving.lines < still.lines * 0.5, seenMoving);
+    assert.ok(Math.abs(moving.lit - still.lit) < still.lit * 0.05, seenMoving);
+    assert.deepEqual(after, still);
+    assert.ok(cut.moving > 0 && cut.moving < cut.still, seenMoving);
+    assert.ok(Math.abs(cut.movingLit - cut.stillLit) < cut.stillLit * 0.05, seenMoving);
+    assert.ok(slid.moving > 0 && slid.moving < slid.after && slid.held === slid.moving, seenMoving);
+    assert.ok(Math.abs(slid.lit - slid.afterLit) < slid.afterLit * 0.05, seenMoving);
+    assert.ok(late.draws >= late.frames - 1 && late.now === late.width, `late frames held it back: ${seenMoving}`);
   } finally {
     await browser.stop();
   }

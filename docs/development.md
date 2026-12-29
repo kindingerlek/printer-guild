@@ -126,3 +126,19 @@ publishes `ghcr.io/kindingerlek/printer-guild` (amd64 + arm64) and
 `printer-guild-slicer` (amd64), then runs `install.sh` on a clean machine
 against the new images. If all that works, it creates the GitHub release with that part of
 the changelog. To see the text first, run `node scripts/release-notes.js v0.11.0`.
+
+## Record the G-code preview on a phone
+
+Build with `HUB_DEV_TOOLS=1` (`HUB_DEV_TOOLS=1 npm run build:frontend`, or the build
+argument of the same name with Docker) and run the hub in development
+(`NODE_ENV=development`). Sign in, open the hub with `?perf=1` in the address, as in
+`http://192.168.1.20:3000/?perf=1#library`, and preview a file. A recorder shows below
+it, and compares a few ways to draw. **Record** does the rest: it turns, moves and
+zooms the print, waits for its details, and goes through the layers and along one, the
+same in each, so that only the way to draw changes.
+
+Each recording has the times of frames, drawings and touches, the routine's steps, and
+how much was drawn.
+It has no file names, and has the GPU and browser only if the person ticks that. The
+last 40 are in `perf/` in the hub's data folder. Other builds don't have the recorder's
+code, and other hubs refuse recordings.
