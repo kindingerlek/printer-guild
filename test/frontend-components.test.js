@@ -964,11 +964,28 @@ test('the app can be installed: the hub serves its manifest and every icon', () 
   const { icons } = JSON.parse(read('public/manifest.webmanifest'));
   const pages = [read('public/index.html').toString(), read('public/login.html').toString()];
   for (const page of pages) assert.match(page, /rel="manifest" href="\/manifest\.webmanifest"/);
-  for (const [src, size] of [...icons.map((i) => [i.src, parseInt(i.sizes)]), ['/icons/apple-touch-icon.png', 180]]) {
+  for (const [src, size] of [...icons.map((i) => [i.src, parseInt(i.sizes)]), ['/icons/apple-touch-icon.png', 180], ['/icons/badge-96.png', 96]]) {
     assert.ok(served.includes(`'${src}': ['public${src}', 'image/png']`), src);
     const png = read(`public${src}`);
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size], src);
   }
+});
+
+test('push notifications show the hub icon', async () => {
+  const code = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/sw.js'), 'utf8');
+  const handlers = {};
+  const shown = [];
+  const self = {
+    addEventListener: (type, handler) => { handlers[type] = handler; },
+    registration: { showNotification: async (title, options) => { shown.push({ title, ...options }); } },
+  };
+  require('node:vm').runInNewContext(code, { self });
+  await new Promise((resolve) => handlers.push({ data: { json: () => ({ id: 7, title: 'Done', body: 'Boat' }) }, waitUntil: (work) => resolve(work) }));
+  assert.equal(shown[0].title, 'Done');
+  assert.equal(shown[0].body, 'Boat');
+  assert.equal(shown[0].tag, 'hub-7');
+  assert.equal(shown[0].icon, '/icons/icon-192.png');
+  assert.equal(shown[0].badge, '/icons/badge-96.png');
 });
 
 test('navigation follows custom permissions rather than the role', () => {

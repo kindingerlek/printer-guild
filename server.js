@@ -1939,6 +1939,7 @@ const STATIC = {
   '/icons/icon-192.png': ['public/icons/icon-192.png', 'image/png'],
   '/icons/icon-512.png': ['public/icons/icon-512.png', 'image/png'],
   '/icons/icon-maskable-512.png': ['public/icons/icon-maskable-512.png', 'image/png'],
+  '/icons/badge-96.png': ['public/icons/badge-96.png', 'image/png'],
   '/icons/apple-touch-icon.png': ['public/icons/apple-touch-icon.png', 'image/png'],
   '/themes/guild/frame.svg': ['public/themes/guild/frame.svg', 'image/svg+xml'],
   '/themes/guild/ink.svg': ['public/themes/guild/ink.svg', 'image/svg+xml'],
