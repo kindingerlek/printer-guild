@@ -19,6 +19,8 @@ import { usePlayback } from './playback';
 import { ViewCube } from './ViewCube';
 import { nozzleAt, removeNozzle, showNozzle } from './nozzle';
 
+const SOON = 400; // ms between two layers to be going through them
+
 // Set when bundling: see scripts/build-app.js.
 declare const DEV_TOOLS: boolean | undefined;
 
@@ -112,16 +114,37 @@ export function GcodeViewer({ url, name }: Source) {
   const seconds = loaded?.metadata?.printEstimate?.seconds;
   const playback = usePlayback(loaded?.ir, seconds);
   const { first, last, step, steps, layer, layers, playing } = playback;
+  // Each layer ends somewhere else, so going through them would make the nozzle jump about.
+  const [passing, setPassing] = useState(false);
+  const shown = useRef({ last, at: '', time: 0 });
+  useEffect(() => {
+    if (playing) return setPassing(false);
+    if (shown.current.last === last) return;
+    const now = performance.now();
+    if (now - shown.current.time < SOON) setPassing(true);
+    Object.assign(shown.current, { last, time: now });
+    const timer = setTimeout(() => setPassing(false), SOON);
+    return () => clearTimeout(timer);
+  }, [last, playing]);
   useEffect(() => {
     if (!loaded || !layer) return;
     const line = step === null ? null : layer.segStart + step - 1;
     const viewer = preview.raw.renderer();
-    drawOnce(viewer, playing, () => {
-      preview.controls.setLayerRange(first - 1, last - 1);
-      preview.controls.setScrubPosition(line);
-      if (drawn) showNozzle(viewer, loaded.ir, nozzle && steps ? nozzleAt(loaded.ir, layer, line) : null);
-    });
-  }, [loaded, drawn, layer, first, last, step, steps, nozzle, playing, preview]);
+    const at = [first, last, step].join();
+    const sliding = drawn && !playing && shown.current.at !== '' && shown.current.at !== at;
+    shown.current.at = drawn ? at : '';
+    drawOnce(
+      viewer,
+      playing,
+      () => {
+        preview.controls.setLayerRange(first - 1, last - 1);
+        preview.controls.setScrubPosition(line);
+        const place = nozzle && steps && !passing ? nozzleAt(loaded.ir, layer, line) : null;
+        if (drawn) showNozzle(viewer, loaded.ir, place);
+      },
+      sliding
+    );
+  }, [loaded, drawn, layer, first, last, step, steps, nozzle, passing, playing, preview]);
   useEffect(() => {
     if (beads && drawn && cover) void setCover(preview.raw.renderer(), cover.cover, cover.rough);
   }, [beads, drawn, cover, preview]);
@@ -263,6 +286,7 @@ export function GcodeViewer({ url, name }: Source) {
       </div>
       {typeof DEV_TOOLS !== 'undefined' && DEV_TOOLS && drawn && wantsPerf() && (
         <PerfPanel
+          go={playback.go}
           viewer={() => preview.raw.renderer()}
           canvas={() => stage.current?.querySelector('canvas') ?? null}
         />

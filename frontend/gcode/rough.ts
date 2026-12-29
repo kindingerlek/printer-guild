@@ -19,13 +19,18 @@ export const AS_IS = 0,
   LEFT_OUT = 1,
   TALL = 2;
 
+export const isWall = ({ segments: { kind, feature, z0, z1 } }: ToolpathIR, i: number) =>
+  (kind[i] & MoveKind.Extrude) !== 0 &&
+  z0[i] === z1[i] &&
+  (feature[i] === FeatureRole.Perimeter || feature[i] === FeatureRole.ExternalPerimeter);
+
 // A wall is only left out if the one that stands for it passes over all of it and
 // can be seen (`cover`), so slopes and edges keep every layer.
 export function findRough(ir: ToolpathIR, layout: Layout, cover?: Uint8Array[]): Rough[] | undefined {
   const height = layerHeight(ir),
     every = layersAtOnce(height);
   if (every < 2) return undefined;
-  const { count, kind, feature, tool, layer, x0, y0, z0, x1, y1, z1 } = ir.segments;
+  const { count, feature, tool, layer, x0, y0, x1, y1 } = ir.segments;
   const { layers } = ir;
   let left = Infinity,
     front = Infinity,
@@ -46,10 +51,7 @@ export function findRough(ir: ToolpathIR, layout: Layout, cover?: Uint8Array[]):
   layout.groups.forEach(({ lines }, g) => {
     if (cover?.[g]?.length) lines.forEach((i, n) => (buried[i] = cover[g][n] === 2 ? 1 : 0));
   });
-  const wall = (i: number) =>
-    (kind[i] & MoveKind.Extrude) !== 0 &&
-    z0[i] === z1[i] &&
-    (feature[i] === FeatureRole.Perimeter || feature[i] === FeatureRole.ExternalPerimeter);
+  const wall = (i: number) => isWall(ir, i);
   // Which of the walls it is, so that one never stands for another's color.
   const bitOf = (i: number) => 1 << ((feature[i] === FeatureRole.Perimeter ? 0 : 1) + 2 * (tool[i] % 4));
   const along = (i: number, visit: (x: number, y: number) => boolean) => {

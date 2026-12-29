@@ -1,6 +1,7 @@
 // Notes how the preview draws while someone moves it, to find what makes a phone
 // stutter. Only in development builds, and only between start and stop. It takes no
 // file names nor where on the screen was touched.
+import { learned } from '../beads';
 import type { PreviewIR } from '../layout';
 
 type Mesh = { visible: boolean; geometry: { instanceCount?: number; rough?: boolean } };
@@ -8,6 +9,8 @@ type Stage = { render: () => void; gl: { getContext: () => WebGL2RenderingContex
 export type Viewer = {
   stage: Stage;
   chunkMeshes: Mesh[];
+  frame: () => void;
+  setView: (view: 'iso') => void;
   ir: PreviewIR;
   startLayer: number;
   endLayer: number;
@@ -23,6 +26,8 @@ export type Recording = {
   shown: { from: number; to: number; partial: boolean }; // layers
   device?: { gpu: string; browser: string };
   gpuTimed: boolean;
+  steps: [at: number, name: string][]; // of the routine
+  paces: [at: number, fps: number][]; // the limit it found the device to need; 0 for none
   // Times in ms since the start.
   frames: number[]; // when the screen could show a new one
   draws: [at: number, cpu: number, gpu: number | null, lines: number, width: number, lighter: 0 | 1][];
@@ -47,6 +52,8 @@ export function record(viewer: Viewer, canvas: HTMLCanvasElement, variant: strin
     file: { lines: viewer.ir.segments.count, layers: viewer.ir.layers.length },
     shown: { from: viewer.startLayer, to: viewer.endLayer, partial: viewer.scrubSegIndex !== null },
     gpuTimed: !!timer,
+    steps: [],
+    paces: [],
     frames: [],
     draws: [],
     touches: [],
@@ -86,6 +93,8 @@ export function record(viewer: Viewer, canvas: HTMLCanvasElement, variant: strin
     }
     const draw: Recording['draws'][number] = [at, cpu, null, lines, canvas.width, lighter];
     result.draws.push(draw);
+    const { pace } = learned();
+    if (pace !== result.paces[result.paces.length - 1]?.[1]) result.paces.push([at, pace]);
     if (query) waiting.push({ query, draw });
   };
 
@@ -114,7 +123,7 @@ export function record(viewer: Viewer, canvas: HTMLCanvasElement, variant: strin
     observer.observe({ entryTypes: ['longtask'] });
   }
 
-  return function stop(): Recording {
+  const stop = () => {
     cancelAnimationFrame(frame);
     collect();
     for (const { query } of waiting) gl.deleteQuery(query);
@@ -126,20 +135,16 @@ export function record(viewer: Viewer, canvas: HTMLCanvasElement, variant: strin
     result.seconds = round((performance.now() - start) / 1000);
     return result;
   };
+  return { recording: result, stop };
 }
 
-// How it went while a finger was down, or just lifted. A screen shows a frame every
+// How it went while something moved. A screen shows a frame every
 // 16 ms or less, so one that took 50 has skipped some.
-export function summarize({ frames, touches, draws }: Recording): Summary {
+export function summarize({ frames, draws, steps }: Recording): Summary {
   const moving = (at: number) => {
-    let fingers = 0,
-      lifted = -Infinity;
-    for (const [when, , count] of touches) {
-      if (when > at) break;
-      fingers = count;
-      lifted = when;
-    }
-    return touches.length > 0 && (fingers > 0 || at - lifted < 1000);
+    let now = 'rest';
+    for (const [when, name] of steps) if (when <= at) now = name;
+    return !['rest', 'detail', 'end'].includes(now);
   };
   const shown = draws.map(([at]) => at).filter(moving);
   let time = 0,
@@ -154,7 +159,7 @@ export function summarize({ frames, touches, draws }: Recording): Summary {
   }
   for (let i = 1; i < shown.length; i++) {
     const gap = shown[i] - shown[i - 1];
-    if (gap > 250) continue; // the finger was still
+    if (gap > 500) continue; // from one step to another
     time += gap;
     count++;
   }

@@ -133,9 +133,12 @@ Build with `HUB_DEV_TOOLS=1` (`HUB_DEV_TOOLS=1 npm run build:frontend`, or the b
 argument of the same name with Docker) and run the hub in development
 (`NODE_ENV=development`). Sign in, open the hub with `?perf=1` in the address, as in
 `http://192.168.1.20:3000/?perf=1#library`, and preview a file. A recorder shows below
-it, with a few ways to draw to compare.
+it, and compares a few ways to draw. **Record** does the rest: it turns, moves and
+zooms the print, waits for its details, and goes through the layers and along one, the
+same in each, so that only the way to draw changes.
 
-Each recording has the times of frames, drawings and touches, and how much was drawn.
+Each recording has the times of frames, drawings and touches, the routine's steps, and
+how much was drawn.
 It has no file names, and has the GPU and browser only if the person ticks that. The
 last 40 are in `perf/` in the hub's data folder. Other builds don't have the recorder's
 code, and other hubs refuse recordings.

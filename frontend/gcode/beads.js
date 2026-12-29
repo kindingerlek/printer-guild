@@ -18,12 +18,13 @@ import { ToolpathRenderer } from '@chestnutlabs/gcode-renderer-three';
 import { beadWidth, layerHeight, layersAtOnce } from './bead';
 import { TOLERANCE, layOut } from './layout';
 import { TRAVEL, WIPE } from './lineTypes';
-import { LEFT_OUT, TALL } from './rough';
+import { LEFT_OUT, TALL, isWall } from './rough';
 import { tuning } from './tuning';
 
 const MOVES = { travel: TRAVEL, wipe: WIPE };
 const COLORS = 64;
 const TALL_BIT = 128; // added to the type of a line that stands for several layers
+const STANDS_BIT = 64; // to one that does so only in the lighter print, where all lines are drawn at a cut
 const SLOWEST = 0.4; // of the resolution, the least the viewer goes down to when frames are late
 const EASY = 0.6; // of the resolution, for a whole gesture on a touch screen or slow device
 const PAUSE = 500; // ms without a finger before those get the details back, which takes them a while
@@ -45,6 +46,7 @@ uniform int colorBy; // 0 one color, 1 type, 2 tool, 3 filament changes
 uniform int hidden; // a bit per type
 uniform vec2 size;
 uniform float layersAtOnce;
+uniform bool lighter;
 uniform ivec2 shown;
 uniform vec3 eye;
 uniform float viewHeight;
@@ -58,10 +60,10 @@ varying vec3 vEye;
 varying vec3 vSquash;
 void main() {
   int role = int(mod(ids.x, 256.0));
-  bool tall = role >= TALL_BIT;
+  bool tall = role >= TALL_BIT || (lighter && role >= STANDS_BIT);
   float height = tall ? size.y * layersAtOnce : size.y;
   float width = tall ? size.x * TALL_WIDTH : size.x;
-  role = role % TALL_BIT;
+  role = role % STANDS_BIT;
   if (gl_InstanceID < shown.x || gl_InstanceID >= shown.y || ((hidden >> role) & 1) == 1) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -154,7 +156,7 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
   setCover(cover, lines) {
     this.cover = cover;
     this.lines = lines ?? null;
-    this.far = this.close = this.light = this.lightAll = null;
+    this.all = this.far = this.close = this.light = this.lightAll = null;
     if (this.rough) this.prepare();
     this.refresh();
   }
@@ -201,6 +203,7 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
     if (light && start <= 0 && end >= this.group.lines.length) {
       // From a cut, the inside is only seen near it.
       this.use(light, 0, whole || !open ? light.outside : light.count);
+      this.all = null;
       return;
     }
     if (suits !== 'lightAll') this.lightAll = null;
@@ -226,8 +229,9 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
   // buried ones, and last those only seen once the print is cut.
   pack(joined, cover, marks) {
     const { lines } = this.group;
-    const { x0, y0, z0, x1, y1, z1, feature, tool } = this.ir.segments;
+    const { x0, y0, z0, x1, y1, z1, feature, tool, layer } = this.ir.segments;
     const { colorChanges } = this.ir;
+    const every = layersAtOnce(layerHeight(this.ir));
     const total = joined ? joined.length - 1 : lines.length;
     const degree = (n) => {
       if (marks?.[n] === LEFT_OUT) return 2;
@@ -260,7 +264,11 @@ class BeadGeometry extends THREE.InstancedBufferGeometry {
       data[at + 3] = (x1[b] - origin.x) * sx + 0.5;
       data[at + 4] = (y1[b] - origin.y) * sy + 0.5;
       data[at + 5] = (z1[b] - origin.z) * sz + 0.5;
-      data[at + 6] = feature[a] + (marks?.[n] === TALL ? TALL_BIT : 0) + 256 * Math.min(tool[a], 255);
+      data[at + 6] =
+        feature[a] +
+        (marks?.[n] === TALL ? TALL_BIT : 0) +
+        (!joined && every > 1 && isWall(this.ir, a) && layer[a] % every === every - 1 ? STANDS_BIT : 0) +
+        256 * Math.min(tool[a], 255);
       data[at + 7] = swaps;
     }
     const buffer = new THREE.InstancedInterleavedBuffer(data, 8);
@@ -288,7 +296,14 @@ function beadMesh(ir, group, paint, situation) {
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    defines: { COLORS, TALL_BIT, TALL_WIDTH, PERIMETER: FeatureRole.Perimeter, OUTER: FeatureRole.ExternalPerimeter },
+    defines: {
+      COLORS,
+      TALL_BIT,
+      STANDS_BIT,
+      TALL_WIDTH,
+      PERIMETER: FeatureRole.Perimeter,
+      OUTER: FeatureRole.ExternalPerimeter,
+    },
     side: THREE.DoubleSide,
     uniforms: {
       ...paint, // shared, so one change recolors every group
@@ -296,6 +311,7 @@ function beadMesh(ir, group, paint, situation) {
       span: { value: geometry.span },
       size: { value: new THREE.Vector2(beadWidth(height), height) },
       layersAtOnce: { value: layersAtOnce(height) },
+      lighter: { value: false },
       shown: { value: geometry.shown },
       eye: { value: eye },
       viewHeight: { value: 1 },
@@ -306,6 +322,7 @@ function beadMesh(ir, group, paint, situation) {
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
     material.uniforms.layersAtOnce.value = layersAtOnce(height);
+    material.uniforms.lighter.value = geometry.rough;
     material.uniforms.viewHeight.value = renderer.getDrawingBufferSize(seen).y;
     material.uniformsNeedUpdate = true;
   };
@@ -389,7 +406,7 @@ export async function setCover(viewer, cover, rough) {
 const states = new WeakMap(); // of each viewer, for the file it shows
 function stateOf(viewer) {
   let state = states.get(viewer);
-  if (!state) states.set(viewer, (state = { playing: false, slow: false, rough: false, waiting: false }));
+  if (!state) states.set(viewer, (state = { slow: false, rough: false, waiting: false }));
   return state;
 }
 const touch = () => matchMedia('(pointer: coarse)').matches;
@@ -399,7 +416,7 @@ function eases(viewer) {
   const state = stateOf(viewer);
   const quality = viewer.stage?.interactionQuality;
   if (quality?.interacting && quality.factor <= SLOWEST) state.slow = true;
-  return viewer.ir?.segments.count > HEAVY && (state.slow || (touch() && !state.playing));
+  return viewer.ir?.segments.count > HEAVY && (state.slow || touch());
 }
 
 // Before each drawing: the lighter print while the camera moves, if it takes it, and
@@ -502,9 +519,21 @@ function refine(viewer, renderer, camera) {
 // frames that pile up in the graphics card stop it for longer. It also changes the resolution during a gesture and gives
 // the details back right after it, and each of those holds a phone up for a moment.
 const smoothed = new WeakSet();
+const pressed = new Set(); // fingers and buttons down anywhere on the page
+if (typeof window !== 'undefined') {
+  addEventListener('pointerdown', ({ pointerId }) => pressed.add(pointerId), true);
+  for (const type of ['pointerup', 'pointercancel'])
+    addEventListener(type, ({ pointerId }) => pressed.delete(pointerId), true);
+}
 // What this device was found to need, for the next files too.
 let factor = EASY,
   pace = 0;
+// For the recorder (perf/), to start every time from the same.
+export const learned = () => ({ pace, factor });
+export function forget() {
+  factor = EASY;
+  pace = 0;
+}
 function smooth(viewer) {
   const { stage } = viewer;
   const quality = stage?.interactionQuality;
@@ -566,6 +595,7 @@ function smooth(viewer) {
     };
     const finish = () => {
       quality.settleTimer = null;
+      if (pressed.size) return wait(100, finish); // a slider is still held
       if (refine(viewer, stage.gl, stage.activeCamera)) quality.restore();
       else wait(10, finish);
     };
@@ -576,18 +606,22 @@ function smooth(viewer) {
 }
 
 // Runs changes to what the viewer shows, each of which draws the print, and draws
-// it once. With `moving`, at the lower resolution it uses while turning.
-export function drawOnce(viewer, moving, change) {
+// it once. With `moving`, at the lower resolution it uses while turning. With `sliding`,
+// as a gesture on the devices that take the lighter print.
+export function drawOnce(viewer, moving, change, sliding = false) {
   if (!viewer) return change();
-  stateOf(viewer).playing = moving;
   viewer.render = () => {};
   try {
     change();
   } finally {
     delete viewer.render;
   }
-  const quality = viewer.stage?.interactionQuality;
-  if (moving && quality) quality.onFrame();
+  const { stage } = viewer;
+  const quality = stage?.interactionQuality;
+  if ((moving || sliding) && quality && eases(viewer)) {
+    stage.onInteractionFrame();
+    if (!moving) stage.settleInteraction();
+  } else if (moving && quality) quality.onFrame();
   else viewer.render();
 }
 // Back to full resolution.

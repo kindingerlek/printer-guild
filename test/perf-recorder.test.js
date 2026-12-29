@@ -12,10 +12,10 @@ const recording = { variant: 'now', frames: [0, 16], draws: [] };
 test('only a build for development has the recorder', async () => {
   const has = async (devTools) => {
     const { outputFiles } = await esbuild.build({ ...options(devTools), write: false });
-    return ['/api/dev/perf', 'EXT_disjoint_timer_query', 'Gravador de desempenho'].map((text) => outputFiles[0].text.includes(text));
+    return ['/api/dev/perf', 'EXT_disjoint_timer_query', 'Gravador de desempenho', 'turn right after the details'].map((text) => outputFiles[0].text.includes(text));
   };
-  assert.deepEqual(await has(false), [false, false, false]);
-  assert.deepEqual(await has(true), [true, true, true]);
+  assert.deepEqual(await has(false), [false, false, false, false]);
+  assert.deepEqual(await has(true), [true, true, true, true]);
 });
 
 test('a hub in development keeps recordings from people signed in', async () => {
