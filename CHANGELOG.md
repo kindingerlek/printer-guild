@@ -21,6 +21,9 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 - **The statement says who filament is owed to.** A print that used the shares of several
   people has an entry for each, and they looked the same.
 
+### Fixed
+- **Tabs in a spool's details on a phone.** Their names no longer run into each other.
+
 ## 0.31.2 — 2026-12-28
 
 Back up first: permissions and spools are upgraded the first time this version starts.

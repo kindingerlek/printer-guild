@@ -3193,7 +3193,13 @@ dialog[tabindex="-1"]:focus { outline: none; }
 .request-steps { color: var(--muted); font-size: var(--t-13); }
 .request-steps summary { cursor: pointer; }
 .detail-sections { margin-bottom: var(--space-panel); background: var(--bg); } /* its usual color is the panel's */
-@media (max-width: 600px) { .detail-sections { width: 100%; box-sizing: border-box; } .detail-sections button { padding-inline: 2px; font-size: var(--t-12); } }
+@media (max-width: 600px) {
+  /* Little room, and labels of different lengths: each takes what it needs, over the panel's padding too. */
+  .detail-sections { display: grid; grid-template-columns: repeat(var(--segments), auto); margin-inline: -18px; }
+  .detail-sections button { min-width: min-content; padding-inline: 1px; font-size: var(--t-12); }
+  .detail-sections .segmented-thumb { display: none; } /* it slides between equal columns */
+  .detail-sections button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) { background: var(--surface); box-shadow: var(--shadow); }
+}
 .filament-panel .purchase-summary + .filament-properties { margin-top: var(--space-field); }
 .filament-text { display: block; padding: 3px var(--s-4); overflow-wrap: anywhere; }
 .purchase-link { display: inline-block; margin: 2px var(--s-4) 0; color: var(--accent); font-size: var(--t-13); overflow-wrap: anywhere; }
