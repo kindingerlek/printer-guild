@@ -21,6 +21,7 @@
     'drive-gears', 'proportions', 'screw', 'nozzle', 'spool', 'boat', 'delta', 'motor', 'cube',
     'infill', 'bed', 'fan', 'leadscrew', 'bearing', 'vase', 'supports', 'corexy', 'caliper',
   ];
+  const STAINS = ['ring', 'splash', 'double', 'blot', 'spatter']; // coffee
   const shuffle = (list) => {
     const cards = [...list];
     for (let i = cards.length - 1; i > 0; i--) {
@@ -29,21 +30,56 @@
     }
     return cards;
   };
-  let layer, watcher, deck, dealt;
+  const between = (min, max) => Number((min + Math.random() * (max - min)).toFixed(1));
+  const CELL = [620, 600]; // room for each sketch
+  const SIZE = [440, 367]; // a sketch, as in styles.css
+  let layer, watcher, columns, deck, cups, dealt, spilled;
+  const place = (tag, picture, style) => {
+    const piece = document.createElement(tag);
+    Object.assign(piece.style, { backgroundImage: `url("/themes/guild/${picture}.webp")`, ...style });
+    layer.append(piece);
+  };
+  // The panels cover the middle of the page, so the sketches keep to its sides, a little past the edge.
   const deal = () => {
     // Shuffling each half on its own keeps two of the same at least nine places apart.
-    if (dealt === deck.length) { deck = [...shuffle(deck.slice(0, 9)), ...shuffle(deck.slice(9))]; dealt = 0; }
-    const sketch = document.createElement('span');
-    const between = (min, max) => (min + Math.random() * (max - min)).toFixed(1);
-    sketch.style.backgroundImage = `url("/themes/guild/sketches/${deck[dealt++]}.webp")`;
-    sketch.style.transform = `translate(${between(-6, 6)}%, ${between(-8, 8)}%) rotate(${between(-5, 5)}deg)`;
-    layer.append(sketch);
+    if (dealt % deck.length === 0) deck = [...shuffle(deck.slice(0, 9)), ...shuffle(deck.slice(9))];
+    const row = Math.floor(dealt / columns);
+    const across = columns > 1 ? (dealt % columns) / (columns - 1) : row % 2; // 0 is the left edge, 1 the right one
+    const past = columns > 1 ? between(0, 50) : between(40, 120);
+    const side = across === 0 ? { left: `${-past}px` } : across === 1 ? { right: `${-past}px` }
+      : { left: `calc(${(across * 100).toFixed(1)}% - ${SIZE[0] / 2}px)` };
+    place('span', `sketches/${deck[dealt++ % deck.length]}`, {
+      ...side,
+      top: `${row * CELL[1] + (CELL[1] - SIZE[1]) / 2 + between(-55, 55)}px`,
+      transform: `rotate(${between(-5, 5)}deg)`,
+    });
+  };
+  // Stains go where the sketches leave room: in the middle, and at the sides between two rows.
+  // Taking turns, no two alike are neighbors.
+  const spill = (each) => {
+    const row = Math.floor(spilled / each);
+    const spot = spilled % each;
+    const [x, y] = spot === 0 ? [between(35, 65), row + 0.5]
+      : [(each > 2 ? spot === 1 : row % 2 === 0) ? between(3, 24) : between(76, 97), row + 1];
+    const size = between(240, 420);
+    place('i', `stains/${cups[spilled++ % cups.length]}`, {
+      width: `${size}px`,
+      left: `calc(${x}% - ${size / 2}px)`,
+      top: `${(y * CELL[1] - size / 2 + between(-70, 70)).toFixed(1)}px`,
+      transform: `rotate(${between(0, 360)}deg)`,
+    });
   };
   const fill = () => {
     const { clientWidth, scrollHeight } = document.documentElement;
-    const [width, height] = [400, 420]; // the smallest cell, as in styles.css
-    const wanted = Math.max(1, Math.floor(clientWidth / width)) * Math.ceil(scrollHeight / height);
-    while (layer.childElementCount < wanted) deal();
+    const fit = Math.max(1, Math.floor(clientWidth / CELL[0]));
+    if (fit !== columns) { // a new width is a new arrangement
+      layer.replaceChildren();
+      [columns, deck, cups, dealt, spilled] = [fit, shuffle(SKETCHES), shuffle(STAINS), 0, 0];
+    }
+    const rows = Math.ceil(scrollHeight / CELL[1]);
+    const each = columns > 1 ? 3 : 2;
+    while (dealt < columns * rows) deal();
+    while (spilled < each * rows) spill(each);
   };
   const sketches = (on) => {
     if (!on) { watcher?.disconnect(); layer?.remove(); layer = null; return; }
@@ -55,7 +91,7 @@
     layer = document.createElement('div');
     layer.className = 'guild-sketches';
     layer.setAttribute('aria-hidden', 'true');
-    [deck, dealt] = [shuffle(SKETCHES), 0];
+    columns = 0;
     document.body.prepend(layer);
     watcher = new ResizeObserver(fill); // pages grow as they load and change
     watcher.observe(document.documentElement);

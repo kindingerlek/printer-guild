@@ -3240,12 +3240,13 @@ dialog[tabindex="-1"]:focus { outline: none; }
 
   body { background: var(--bg) url("/themes/guild/parchment.webp"); }
   position: relative; min-height: 100%; /* the sketches cover the whole page, not only the screen */
-  /* Filled by theme.js, which deals the sketches at random. */
+  /* Filled by theme.js, which deals the sketches and the coffee stains at random. */
   .guild-sketches {
-    position: absolute; inset: 0; z-index: -1; overflow: hidden; opacity: 0.2; pointer-events: none;
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); grid-auto-rows: 420px;
+    position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   }
-  .guild-sketches span { background: center / min(100%, 460px) auto no-repeat; }
+  .guild-sketches > * { position: absolute; background: center / contain no-repeat; }
+  .guild-sketches span { width: min(100%, 440px); height: 367px; opacity: 0.2; }
+  .guild-sketches i { aspect-ratio: 1; opacity: 0.6; }
 
   /* Titles */
   :is(h1, h2, h3, h4, .menu-trigger):not(.markdown *, .rich-area *) { font-family: var(--font-head); font-weight: 400; letter-spacing: 0; }

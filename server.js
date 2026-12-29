@@ -1902,8 +1902,9 @@ const STATIC = {
   '/themes/guild/tick.svg': ['public/themes/guild/tick.svg', 'image/svg+xml'],
   '/themes/guild/leather.webp': ['public/themes/guild/leather.webp', 'image/webp'],
   '/themes/guild/parchment.webp': ['public/themes/guild/parchment.webp', 'image/webp'],
-  ...Object.fromEntries(fs.readdirSync(path.join(__dirname, 'public/themes/guild/sketches')).filter((name) => name.endsWith('.webp'))
-    .map((name) => [`/themes/guild/sketches/${name}`, [`public/themes/guild/sketches/${name}`, 'image/webp']])),
+  ...Object.fromEntries(['sketches', 'stains'].flatMap((folder) => fs.readdirSync(path.join(__dirname, 'public/themes/guild', folder))
+    .filter((name) => name.endsWith('.webp'))
+    .map((name) => [`/themes/guild/${folder}/${name}`, [`public/themes/guild/${folder}/${name}`, 'image/webp']]))),
   '/themes/guild/metamorphous.woff2': ['public/themes/guild/metamorphous.woff2', 'font/woff2'],
   '/themes/guild/alegreya-sans-400.woff2': ['public/themes/guild/alegreya-sans-400.woff2', 'font/woff2'],
   '/themes/guild/alegreya-sans-500.woff2': ['public/themes/guild/alegreya-sans-500.woff2', 'font/woff2'],
