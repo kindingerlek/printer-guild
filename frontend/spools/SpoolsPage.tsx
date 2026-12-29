@@ -48,6 +48,18 @@ export type Report = {
     free?: boolean; // closed without charging anyone
     partner?: boolean; // whether the consumer has a statement
   })[];
+  // What was printed with the spools that are free to use. Who sees only their own
+  // costs gets everyone else's as one amount, with `others`.
+  consumed?: {
+    spool: number;
+    mg: number;
+    others?: boolean;
+    job?: string;
+    consumer?: string | null; // null while nobody said who the print was for
+    consumerName?: string;
+    created?: number;
+    print?: Report['usage'][number]['print'];
+  }[];
   pending: {
     job: string;
     spool: number;

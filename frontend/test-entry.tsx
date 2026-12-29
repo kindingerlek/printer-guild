@@ -466,7 +466,7 @@ import { PendingUsage } from './spools/PendingUsage';
 export { search } from './components/SearchPicker';
 export const renderPendingUsage = (props: Omit<Parameters<typeof PendingUsage>[0], 'busy' | 'confirm'>) =>
   renderToStaticMarkup(<PendingUsage {...props} busy={false} confirm={() => {}} />);
-export { reserveShares } from './spools/SpoolReserves';
+export { reserveShares, usedBy } from './spools/SpoolReserves';
 export const renderSpoolStock = (spool: InventorySpool) => renderToStaticMarkup(<SpoolStock spool={spool} />);
 export const renderSpoolsPage = () => renderToStaticMarkup(<SpoolsPage />);
 

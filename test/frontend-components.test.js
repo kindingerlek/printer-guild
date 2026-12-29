@@ -1612,9 +1612,38 @@ test('spool reserves split each owner into balance, own use and what others prin
   assert.deepEqual(Array.from(shares[0].others.values()), [{ name: 'Caio', mg: 35000 }, { name: 'Alice', mg: 5000 }]);
   const html = renderSpoolDetails({ id: 5, filament: { id: 1 } }, report);
   assert.match(html, /Filament reserves · 410 g/);
-  assert.match(html, /flex-grow:500000.*Bruno.*400 g.*−60 g own prints.*−40 g others’ prints.*flex-grow:10000.*Alice.*10 g/);
+  // Each color has its own amount, and is a button of its own.
+  const label = (text) => new RegExp(`<button[^>]*chart-${text[0]}[^>]*flex-grow:${text[1]}[^>]*aria-label="${text[2]}"[^>]*><strong>${text[3]}</strong>`);
+  assert.match(html, label(['left', 400000, 'Bruno, Available balance, 400 g', '400 g']));
+  assert.match(html, label(['own', 60000, 'Bruno, From own share, 60 g', '60 g']));
+  assert.match(html, label(['others', 40000, 'Bruno, Used by others, 40 g', '40 g']));
+  assert.match(html, label(['left', 10000, 'Alice, Available balance, 10 g', '10 g']));
+  assert.equal(html.match(/class="chart-section/g).length, 4, 'nothing for a section without filament');
   assert.match(html, /No balance: Dora/);
   assert.doesNotMatch(html, /Zoe|NaN/);
+});
+
+test('the use of someone who went past their share counts what came from the others', () => {
+  const { usedBy } = componentModule.exports;
+  const use = (consumer, owner, mg, job = 'j1', spool = 5) => ({ spool, consumer, owner, mg, job });
+  const usage = [use('a', 'a', 250000), use('a', 'b', 150000), use('a', 'c', 300000), use('b', 'a', 9000, 'j2'), use('a', 'a', 7000, 'j3', 6)];
+  const { prints, total } = usedBy('a', 5, usage);
+  assert.equal(total, 700000);
+  assert.deepEqual(prints.map((p) => [p.job, p.mg]), [['j1', 700000]]);
+});
+
+test('a spool that is free to use shows what each person used, then what is left', () => {
+  const { renderSpoolDetails } = componentModule.exports;
+  const used = (consumer, consumerName, mg, job, spool = 5) => ({ spool, consumer, consumerName, mg, job });
+  const spool = { id: 5, free: true, remaining_weight: 450, filament: { id: 1 } };
+  const consumed = [used('b', 'Bruno', 50000, 'j1'), used('a', 'Alice', 300000, 'j2'), used('a', 'Alice', 200000, 'j3'), used('z', 'Zoe', 9000, 'j4', 6)];
+  const names = (html) => [...html.matchAll(/class="chart-section[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+  const html = renderSpoolDetails(spool, { reserves: [], totals: [], consumed });
+  assert.deepEqual(names(html), ['Alice, 500 g', 'Bruno, 50 g', 'Free, 450 g']);
+  assert.doesNotMatch(html, /No reserves on this spool|Zoe/);
+  const own = [used('a', 'Alice', 500000, 'j2'), { spool: 5, mg: 50000, others: true }, used(null, undefined, 1000, 'j5')];
+  assert.deepEqual(names(renderSpoolDetails(spool, { reserves: [], totals: [], consumed: own })), ['Alice, 500 g', 'Other people, 50 g', 'Not identified, 1 g', 'Free, 450 g']);
+  assert.deepEqual(names(renderSpoolDetails({ ...spool, free: false }, { reserves: [], totals: [], consumed })), []);
 });
 
 test('usage awaiting assignment names the filament and the print instead of their ids', () => {
