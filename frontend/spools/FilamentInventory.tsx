@@ -65,13 +65,20 @@ export function FilamentInventory({
               >
                 {title}
               </button>
-              {saved && (
-                <Button size="small" disabled={!add} aria-label={i18n.t('Add spool')} onClick={() => add?.(filament)}>
+              {add && (
+                <Button size="small" aria-label={i18n.t('Add spool')} onClick={() => add(filament)}>
                   + <span>{i18n.t('Add spool')}</span>
                 </Button>
               )}
             </header>
-            {open === id && <FilamentDetails key={id} filament={filament} saved={saved} />}
+            {open === id && (
+              <FilamentDetails
+                key={id}
+                filament={filament}
+                materials={inventory.map((s) => s.filament.material)}
+                saved={saved}
+              />
+            )}
             <ul className="spool-thread">
               {spools.map((s) => (
                 <li key={s.id}>{children(s)}</li>

@@ -155,7 +155,9 @@ export function StatementPage() {
   const partners = users.filter((u) => u.partner);
   const canExpense = can(user, 'costs:expenses'),
     canPay = can(user, 'costs:payments'),
-    canAssets = can(user, 'costs:assets'),
+    canPrinters = can(user, 'costs:printers'),
+    canSpools = can(user, 'costs:spools'),
+    canAssets = canPrinters || canSpools,
     seesAll = can(user, 'costs:view', 'all');
   // Throws what went wrong, for the dialog to show.
   async function record(values: Payment | Reversal) {
@@ -234,7 +236,8 @@ export function StatementPage() {
         user && (
           <AssetTransfers
             me={user.id}
-            admin={canAssets}
+            printers={canPrinters}
+            spools={canSpools}
             canPay={canPay}
             users={partners}
             revision={revision}
@@ -247,7 +250,7 @@ export function StatementPage() {
         user && (
           <PrinterAssets
             canExpense={canExpense}
-            admin={canAssets}
+            admin={canPrinters}
             users={partners}
             revision={revision}
             reload={reload}

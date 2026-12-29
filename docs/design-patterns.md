@@ -194,6 +194,8 @@ bottom and the others fill the screen.
 - Show what helps to tell options apart: a filament's color and weight left, a
   person's photo, a file's thumbnail.
 - For two to four short options that switch a view, use `SegmentedControl`.
+- When people may add what is missing, use `create`: the menu offers what was typed in
+  the search as a new option.
 - It must work with a keyboard, and support `name`, `required`, `disabled` and errors.
 
 ## Tooltips

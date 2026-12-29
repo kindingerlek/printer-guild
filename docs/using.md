@@ -122,6 +122,25 @@ spool, and **Comments**, with how many there are.
 log shows. A roll nobody confirmed yet is marked **Not confirmed**, and older prints with
 no roll recorded aren't listed.
 
+**Who can see a spool** is chosen when it's registered:
+
+- **Public:** everyone who opens the page sees it, and whoever can print can use it. Its price,
+  place of purchase and notes are only for its owners and people with **Manage ownership (spools)**.
+- **Private:** only its buyer, those with a share of it and people with **Manage ownership
+  (spools)** see it. In a printer slot, others see its material, color and what is left, marked
+  **Private**, and can't print with it. A request of someone it belongs to can be printed with
+  it by whoever starts the print.
+
+Its buyer can change this at any time. People with access to Spoolman itself see every spool there.
+
+**Price:** the sum of what the partners paid, entered as their contributions. Without partners,
+it's a field of its own. Mark **Free to use** below the contributions, or enter 0 as the price: the spool has no shares and its filament is never charged. The buyer can change the price until the first print; after that it takes **Manage
+ownership (spools)**. A new price also changes the cost of prints already charged, so the hub
+shows how many and by how much before saving. The original charges stay, and the difference
+appears in the statement as a **Price adjustment**. What each owner paid changes in the same
+proportion. Amounts typed by hand when closing a print stay, and so do approved forecasts of
+requests not printed yet. Changing a price to 0 ends the spool's shares for good. Change prices here, not in Spoolman, or earlier prints won't follow.
+
 Open a spool to write **Where it was bought**: a link or an address, kept in Spoolman.
 Its comments are about that spool only, and are read by those who can open it. **Notes** is
 Spoolman's own comment.
@@ -601,7 +620,7 @@ In the job log, open **Details** to see the outcome, responsible user and filame
 
 ### Closing the cost of a print
 
-After the filament is reconciled, people with **Manage ownership** see **Cost closing** in the same window. Nothing is charged until they confirm it.
+After the filament is reconciled, people with **Manage ownership (spools)** see **Cost closing** in the same window. Nothing is charged until they confirm it.
 
 - **Shared rolls** are charged at what their owners paid, using the confirmed debit in Spoolman. Resolve missing or uncertain debits first.
 - **Energy and other material** use the prices approved with the request. Choose who paid for them. A different amount needs a reason.
@@ -615,7 +634,7 @@ Each print closes once. To correct the amount for energy and other material, rev
 
 ### Transferring ownership
 
-Under **Statement → Ownership transfers**, people with **Manage ownership** record who a printer share or part of a spool passes to. A transfer to yourself only takes effect when the current owner accepts it, on the same page. You can't raise your own share of a printer at someone else's expense in the ownership table either.
+Under **Statement → Ownership transfers**, people with **Manage ownership (printers)** record who a printer share passes to, and those with **Manage ownership (spools)** who part of a spool passes to. A transfer to yourself only takes effect when the current owner accepts it, on the same page. You can't raise your own share of a printer at someone else's expense in the ownership table either.
 
 The same goes for adding your own contribution to a spool that others already own a part of: it waits under **Ownership transfers** until everyone whose reserve gets smaller accepts it. If the spool is used or changes hands before that, record the contribution again.
 

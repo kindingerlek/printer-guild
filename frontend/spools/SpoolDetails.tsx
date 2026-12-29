@@ -1,5 +1,5 @@
 import { Person } from '../components/Avatar';
-import { PurchaseBuyers } from './Purchase';
+import { SpoolFacts } from './SpoolFacts';
 import { useState } from 'react';
 import type { User } from '../types';
 import { Button } from '../components/Button';
@@ -73,7 +73,7 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
         {!adding && (
           <Button
             size="small"
-            disabled={!users.length}
+            disabled={!users.length || spool.free}
             onClick={() => {
               setSent(false);
               setAdding(true);
@@ -83,6 +83,11 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
           </Button>
         )}
       </div>
+      {spool.free && (
+        <p className="finance-caption">
+          {i18n.t('This spool is free to use. It has no shares, and nobody owes anything for printing with it.')}
+        </p>
+      )}
       {sent && <p role="status">{i18n.t('Sent to the owners. Follow it under Statement → Ownership transfers.')}</p>}
       {adding && (
         <SpoolDialog
@@ -168,14 +173,56 @@ export function SpoolStock({ spool }: { spool: InventorySpool }) {
   );
 }
 
-// For people who don't manage the inventory, and for spools that left it.
-export function SpoolSummary({ id, report, addExpense }: { id: number; report: Figures; addExpense?: () => void }) {
+// For people who don't manage the inventory, and for spools that left it, which come without `spool`.
+export function SpoolSummary({
+  id,
+  report,
+  addExpense,
+  spool,
+  saved,
+  repriced,
+}: {
+  id: number;
+  report: Figures;
+  addExpense?: () => void;
+  spool?: InventorySpool;
+  saved?: (updated: InventorySpool) => void;
+  repriced?: () => void;
+}) {
+  const initial = spool?.initial_weight ?? spool?.filament.weight;
   return (
     <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + id}>
       <DetailSections
         kind="spool"
         id={id}
         sections={[
+          ...(spool && saved
+            ? [
+                {
+                  id: 'general',
+                  label: 'General information',
+                  content: (
+                    <>
+                      <SpoolFacts spool={spool} saved={saved} repriced={repriced} />
+                      <dl className="filament-properties">
+                        {(
+                          [
+                            ['Remaining weight (g)', spool.remaining_weight != null && number(spool.remaining_weight)],
+                            ['Initial weight (g)', initial != null && number(initial)],
+                            ['Location', spool.location],
+                          ] as const
+                        ).map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{i18n.t(label)}</dt>
+                            <dd>{value || '—'}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </>
+                  ),
+                },
+              ]
+            : []),
           {
             id: 'usage',
             label: 'Consumption and shares',
@@ -193,11 +240,13 @@ export function SpoolDetails({
   saved,
   users,
   buyers = users,
+  locations = [],
   reload,
   addExpense,
 }: ContributionProps & {
   addExpense?: () => void;
   buyers?: User[];
+  locations?: (string | undefined)[]; // those in the inventory
   saved: (updated: InventorySpool) => void;
 }) {
   const f = spool.filament;
@@ -214,32 +263,24 @@ export function SpoolDetails({
     ['remainingWeight', 'Remaining weight (g)', 'number', remaining],
     ['spoolWeight', 'Empty spool weight (g)', 'number', spool.spool_weight ?? f.spool_weight],
     ['location', 'Location', 'text', spool.location],
-    ['lotNumber', 'Lot number', 'text', spool.lot_nr],
     ['firstUsed', 'First used', 'date', spool.first_used],
     ['lastUsed', 'Last used', 'date', spool.last_used],
+    ['lotNumber', 'Lot number', 'text', spool.lot_nr],
     ['purchase', 'Where it was bought', 'text', spool.purchase],
     ['comment', 'Notes', 'textarea', spool.comment],
   ] as const;
   const general = (
     <>
-      <div className="purchase-summary">
-        <PurchaseBuyers spool={spool} buyers={buyers} saved={saved} />
-        <div>
-          <span>{i18n.t('Amount paid')}</span>
-          {editable(
-            'price',
-            'Amount paid',
-            spool.price != null ? formatMoney(Math.round(spool.price * 100)) : i18n.t('Not recorded'),
-            'number'
-          )}
-        </div>
-        <div>
-          <span>{i18n.t('Total contributions')}</span>
-          <strong>
-            {formatMoney(report.reserves.filter((r) => r.spool === spool.id).reduce((sum, r) => sum + r.paid, 0))}
-          </strong>
-        </div>
-      </div>
+      <SpoolFacts spool={spool} buyers={buyers} saved={saved} repriced={reload}>
+        {!spool.free && (
+          <div>
+            <span>{i18n.t('Total contributions')}</span>
+            <strong>
+              {formatMoney(report.reserves.filter((r) => r.spool === spool.id).reduce((sum, r) => sum + r.paid, 0))}
+            </strong>
+          </div>
+        )}
+      </SpoolFacts>
       <dl className="filament-properties">
         {fields.map(([key, label, type, value]) => (
           <div key={key} className={key === 'comment' || key === 'purchase' ? 'filament-wide' : ''}>
@@ -258,14 +299,16 @@ export function SpoolDetails({
                   value
                 ),
                 type,
-                key === 'purchase' ? { maxLength: 1000 } : undefined
+                key === 'purchase' ? { maxLength: 1000 } : key === 'location' ? { known: locations } : undefined
               )}
               {key === 'purchase' && <PurchasePlace text={spool.purchase} />}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="finance-caption">{i18n.t('Stock changes do not recalculate contributions or past usage.')}</p>
+      <p className="finance-caption">
+        {i18n.t('Weights and other details do not change contributions or past usage. The price does.')}
+      </p>
     </>
   );
   const usage = (

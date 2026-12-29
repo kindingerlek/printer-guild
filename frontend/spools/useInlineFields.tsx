@@ -3,16 +3,19 @@ import { api } from '../api';
 import i18n from '../i18n';
 import { Button } from '../components/Button';
 import { fieldProblem } from '../components/Field';
-import { Select } from '../components/Select';
+import { MaterialSelect, NameSelect } from './NameSelect';
 import type { Vendor } from './SpoolDialog';
 import { RichText } from '../richtext/RichText';
 
 type InputOptions = {
   required?: boolean;
+  min?: string;
+  step?: string;
   max?: string;
   maxLength?: number;
   inputMode?: 'decimal';
   pattern?: string;
+  known?: (string | undefined)[]; // the names to choose from
 };
 
 export function useInlineFields<Field extends string>(
@@ -39,7 +42,7 @@ export function useInlineFields<Field extends string>(
     setActive(key);
     setDraft(original[key]);
     setError('');
-    if (key === 'vendor_id' && !choices) {
+    if (key === 'manufacturer' && !choices) {
       setBusy(true);
       api<Vendor[]>('/api/spoolman/vendors')
         .then(setChoices)
@@ -47,10 +50,18 @@ export function useInlineFields<Field extends string>(
         .finally(() => setBusy(false));
     }
   }
-  function editable(key: Field, label: string, display?: ReactNode, type = 'text', options: InputOptions = {}) {
+  function editable(
+    key: Field,
+    label: string,
+    display?: ReactNode,
+    type = 'text',
+    { known, ...options }: InputOptions = {}
+  ) {
     const name = i18n.t(label);
     const editing = active === key;
     const long = type === 'textarea';
+    const names = key === 'manufacturer' ? (choices ?? []).map((item) => item.name) : known;
+    const Names = key === 'material' ? MaterialSelect : NameSelect;
     const measurement = key === 'diameter' || key === 'density';
     const props = { 'aria-label': name, value: editing ? draft : original[key], disabled: !editing || busy };
     return (
@@ -108,17 +119,8 @@ export function useInlineFields<Field extends string>(
             }
           }}
         >
-          {key === 'vendor_id' ? (
-            <Select
-              label={name}
-              value={props.value}
-              disabled={props.disabled}
-              pick={setDraft}
-              options={[
-                { id: '', text: '—' },
-                ...(choices ?? []).map((item) => ({ id: String(item.id), text: item.name })),
-              ]}
-            />
+          {names ? (
+            <Names label={name} value={props.value} disabled={props.disabled} pick={setDraft} known={names} />
           ) : long ? (
             // Only once it's open: each one brings an editor.
             editing && (

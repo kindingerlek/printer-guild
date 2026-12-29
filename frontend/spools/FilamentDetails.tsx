@@ -8,12 +8,15 @@ import { may } from '../permissions';
 import { DetailSections } from './DetailSections';
 import { FilamentPrints } from './FilamentPrints';
 import type { Filament } from './SpoolDialog';
+import { BED, EXTRUDER } from './temperatures';
 
 export function FilamentDetails({
   filament: f,
+  materials = [],
   saved,
 }: {
   filament: Filament;
+  materials?: (string | undefined)[]; // those in the inventory
   saved?: (filament: Filament) => void; // without it, only to read
 }) {
   const [pendingColor, setPendingColor] = useState<string>();
@@ -25,20 +28,19 @@ export function FilamentDetails({
   const original = {
     diameter: String(f.diameter ?? ''),
     density: String(f.density ?? ''),
-    vendor_id: String(f.vendor?.id ?? ''),
+    manufacturer: f.vendor?.name ?? '',
     article_number: f.article_number ?? '',
     name: f.name ?? '',
     material: f.material ?? '',
+    extruder_temp: String(f.settings_extruder_temp ?? ''),
+    bed_temp: String(f.settings_bed_temp ?? ''),
   };
   const { editable: edit, busy } = useInlineFields(
     original,
     async (key, value) => {
+      const temperature = key === 'extruder_temp' || key === 'bed_temp';
       const data =
-        key === 'diameter' || key === 'density'
-          ? Number(value)
-          : key === 'vendor_id'
-            ? Number(value) || null
-            : value.trim() || null;
+        key === 'diameter' || key === 'density' || (temperature && value !== '') ? Number(value) : value.trim() || null;
       saved?.(await api<Filament>('/api/spoolman/filaments/' + f.id, 'PATCH', { [key]: data }));
     },
     !!pendingColor
@@ -46,6 +48,7 @@ export function FilamentDetails({
   const editable: typeof edit = (key, label, display, ...rest) =>
     saved ? edit(key, label, display, ...rest) : <span className="filament-text">{display || '—'}</span>;
   const number = (n?: number) => (n == null ? '—' : n.toLocaleString(i18n.language, { maximumFractionDigits: 4 }));
+  const degrees = (n?: number) => (n == null ? undefined : number(n) + ' °C');
   const general = (
     <>
       <div className="filament-name">
@@ -100,20 +103,40 @@ export function FilamentDetails({
       </div>
       {(saved || f.diameter != null || f.density != null) && (
         <div className="finance-caption filament-measurements">
-          {editable('diameter', 'Diameter (mm)', number(f.diameter) + ' mm', 'number')}
-          <span aria-hidden>·</span>
           {editable('density', 'Density (g/cm³)', number(f.density) + ' g/cm³', 'number')}
+          <span aria-hidden>·</span>
+          {editable('diameter', 'Diameter (mm)', number(f.diameter) + ' mm', 'number')}
         </div>
       )}
       <dl className="filament-properties">
         <div>
-          <dt>{i18n.t('Material')}</dt>
-          <dd>{editable('material', 'Material', f.material)}</dd>
+          <dt>{i18n.t('Manufacturer')}</dt>
+          <dd>{editable('manufacturer', 'Manufacturer', f.vendor?.name)}</dd>
         </div>
         <div>
-          <dt>{i18n.t('Manufacturer')}</dt>
-          <dd>{editable('vendor_id', 'Manufacturer', f.vendor?.name)}</dd>
+          <dt>{i18n.t('Material')}</dt>
+          <dd>{editable('material', 'Material', f.material, 'text', { known: materials })}</dd>
         </div>
+        {(saved || f.settings_extruder_temp != null) && (
+          <div>
+            <dt>{i18n.t('Extruder temperature (°C)')}</dt>
+            <dd>
+              {editable(
+                'extruder_temp',
+                'Extruder temperature (°C)',
+                degrees(f.settings_extruder_temp),
+                'number',
+                EXTRUDER
+              )}
+            </dd>
+          </div>
+        )}
+        {(saved || f.settings_bed_temp != null) && (
+          <div>
+            <dt>{i18n.t('Bed temperature (°C)')}</dt>
+            <dd>{editable('bed_temp', 'Bed temperature (°C)', degrees(f.settings_bed_temp), 'number', BED)}</dd>
+          </div>
+        )}
         {(saved || f.article_number) && (
           <div>
             <dt>{i18n.t('Article number')}</dt>

@@ -174,7 +174,7 @@ test('a print starts the file that was checked, not another of the same name', a
 
 test('nobody approves their own request or closes the cost of their own print', async (t) => {
   const hub = await hubWith(t);
-  const permissions = { printers: 'all', claims: { ...PRESETS.operator.claims, 'costs:view': 'all', 'costs:assets': 'all' } };
+  const permissions = { printers: 'all', claims: { ...PRESETS.operator.claims, 'costs:view': 'all', 'costs:spools': 'all' } };
   const op = await hub.add('oper', { role: 'operator', partner: true, permissions }), other = await hub.add('second', { role: 'operator', partner: true, permissions });
   const { data } = await op.call('/api/print-requests', { title: 't', notes: '', fileName: 'p.gcode', file: gcode('p') });
   const decide = (user) => user.call(`/api/print-requests/${data.id}/decision`, { decision: 'approved', reason: '', version: 1, cost: { pending: true } });
