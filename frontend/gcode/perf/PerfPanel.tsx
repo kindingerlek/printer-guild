@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import i18n from '../../i18n';
 import { Button } from '../../components/Button';
 import { Checkbox } from '../../components/Checkbox';
-import { forget, setCover } from '../beads';
+import { setCover } from '../beads';
 import { findRough } from '../rough';
 import { tuning } from '../tuning';
 import { record, summarize } from './record';
@@ -15,12 +15,11 @@ import type { Recording, Summary, Viewer } from './record';
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const usual = { ...tuning };
-// Only the first adapts to the device; in the others just one thing differs from `free`.
+// In each of the others just one thing differs from the first.
 const VARIANTS = {
   now: {},
-  free: { fps: Infinity, ratio: 0.5 },
-  pixels: { fps: Infinity, ratio: 0.35 },
-  lines: { fps: Infinity, ratio: 0.5, layers: 8, holes: true },
+  pixels: { ratio: 0.35 },
+  lines: { layers: 8, holes: true },
 };
 type Variant = keyof typeof VARIANTS;
 
@@ -28,10 +27,9 @@ const words = {
   en: {
     title: 'Performance recorder',
     now: 'Current',
-    free: 'No limit',
     pixels: 'Fewer pixels',
     lines: 'Fewer lines',
-    how: 'It moves the print and the layers by itself, the same way in each of 4 ways to draw, for about 3 minutes. Leave the page open. If the screen may turn off, raise its timeout or tap this text now and then.',
+    how: 'It moves the print and the layers by itself, the same way in each of 3 ways to draw, for a little over 2 minutes. Leave the page open. If the screen may turn off, raise its timeout or tap this text now and then.',
     device: 'Include the GPU model and browser version',
     record: 'Record',
     stop: 'Stop',
@@ -43,10 +41,9 @@ const words = {
   pt: {
     title: 'Gravador de desempenho',
     now: 'Atual',
-    free: 'Sem limite',
     pixels: 'Menos pixels',
     lines: 'Menos linhas',
-    how: 'Move a peça e as camadas sozinho, igual em 4 modos de desenhar, por uns 3 minutos. Deixe a página aberta. Se a tela puder apagar, aumente o tempo dela ou toque neste texto de vez em quando.',
+    how: 'Move a peça e as camadas sozinho, igual em 3 modos de desenhar, por pouco mais de 2 minutos. Deixe a página aberta. Se a tela puder apagar, aumente o tempo dela ou toque neste texto de vez em quando.',
     device: 'Incluir o modelo da GPU e a versão do navegador',
     record: 'Gravar',
     stop: 'Parar',
@@ -113,7 +110,6 @@ export function PerfPanel({ viewer, canvas, go }: Props) {
         await pause(50); // to show it before the page gets busy
         await choose(next);
         // Every one starts from the same.
-        forget();
         const current = viewer() as Viewer;
         move({ first: 1, last: current.ir.layers.length, step: null });
         current.setView('iso');

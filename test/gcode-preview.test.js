@@ -240,11 +240,15 @@ window.checkMoving = async () => {
   await frame();
   await frame();
   Object.assign(cut, { moving: lines, movingLit: lit() });
-  // Late frames: it goes on at an even 30 per second.
+  // However late the frames, it still draws on every one, at the same resolution.
   for (let i = 0; i < 30; i++) stage.interactionQuality.sample(60);
   draws = 0;
-  for (const end = performance.now() + 600; performance.now() < end; await frame()) stage.onInteractionFrame();
-  const paced = draws;
+  const late = { frames: 0, width, now: 0 };
+  for (; late.frames < 30; late.frames++) {
+    stage.onInteractionFrame();
+    await frame();
+  }
+  Object.assign(late, { draws, now: canvas.width });
   // The layer slider draws as a gesture does, until it's let go.
   dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7 }));
   drawOnce(viewer, false, () => viewer.setLayerRange(0, 21), true);
@@ -259,7 +263,7 @@ window.checkMoving = async () => {
   canvas.remove();
   ir.segments.count = count;
   window.matchMedia = real;
-  return { still, moving, after, cut, paced, slid };
+  return { still, moving, after, cut, late, slid };
 };`;
 
 test('the G-code viewer shades every line, and hides, cuts and recolors them', { skip: process.env.CI || chrome ? false : 'Chrome not found', timeout: 60000 }, async () => {
@@ -302,8 +306,8 @@ test('the G-code viewer shades every line, and hides, cuts and recolors them', {
     assert.ok(Math.min(...cover.lit) > 1000, `nothing was drawn: ${cover.lit}`);
     assert.ok(Math.max(...cover.changed) < 5, `lines left out were in sight: ${cover.changed}`);
     // While it moves on a phone: fewer lines, no holes, one drawing per frame, and the details back at the end.
-    const { still, moving, after, cut, paced, slid } = await run('checkMoving()');
-    const seenMoving = JSON.stringify({ still, moving, after, cut, paced, slid });
+    const { still, moving, after, cut, late, slid } = await run('checkMoving()');
+    const seenMoving = JSON.stringify({ still, moving, after, cut, late, slid });
     assert.equal(moving.draws, 1, seenMoving);
     assert.equal(moving.sizes, 0, `the resolution changed during the gesture: ${seenMoving}`);
     assert.deepEqual([moving.pause, moving.back], [0, 1], `the details come once, after a pause: ${seenMoving}`);
@@ -315,7 +319,7 @@ test('the G-code viewer shades every line, and hides, cuts and recolors them', {
     assert.ok(Math.abs(cut.movingLit - cut.stillLit) < cut.stillLit * 0.05, seenMoving);
     assert.ok(slid.moving > 0 && slid.moving < slid.after && slid.held === slid.moving, seenMoving);
     assert.ok(Math.abs(slid.lit - slid.afterLit) < slid.afterLit * 0.05, seenMoving);
-    assert.ok(paced >= 5 && paced <= 20, `not at an even pace: ${seenMoving}`);
+    assert.ok(late.draws >= late.frames - 1 && late.now === late.width, `late frames held it back: ${seenMoving}`);
   } finally {
     await browser.stop();
   }

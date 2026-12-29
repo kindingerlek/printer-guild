@@ -31,7 +31,6 @@ const PAUSE = 500; // ms without a finger before those get the details back, whi
 const HUGE = 1000000; // lines; those start at less
 const DEEP = 6; // mm from a cut where the inside still shows during a gesture
 const TALL_WIDTH = 1.4; // times a line's, to cover the ones it stands for
-const LATE = 24; // ms; a frame over this missed its turn
 const HEAVY = 200000; // lines; lighter prints turn well anywhere
 
 const vertexShader = `
@@ -515,8 +514,7 @@ function refine(viewer, renderer, camera) {
 }
 
 // Makes gestures even. Fingers can move several times per frame, and the viewer would
-// draw the print for each. One that can't keep up draws at an even 30 per second, as
-// frames that pile up in the graphics card stop it for longer. It also changes the resolution during a gesture and gives
+// draw the print for each. It also changes the resolution during a gesture and gives
 // the details back right after it, and each of those holds a phone up for a moment.
 const smoothed = new WeakSet();
 const pressed = new Set(); // fingers and buttons down anywhere on the page
@@ -524,15 +522,6 @@ if (typeof window !== 'undefined') {
   addEventListener('pointerdown', ({ pointerId }) => pressed.add(pointerId), true);
   for (const type of ['pointerup', 'pointercancel'])
     addEventListener(type, ({ pointerId }) => pressed.delete(pointerId), true);
-}
-// What this device was found to need, for the next files too.
-let factor = EASY,
-  pace = 0;
-// For the recorder (perf/), to start every time from the same.
-export const learned = () => ({ pace, factor });
-export function forget() {
-  factor = EASY;
-  pace = 0;
 }
 function smooth(viewer) {
   const { stage } = viewer;
@@ -545,16 +534,12 @@ function smooth(viewer) {
   smoothed.add(stage);
 
   let waiting = false,
-    ended = false,
-    drawn = 0;
-  const paced = () => tuning.fps || (pace && eases(viewer) ? pace : 0);
+    ended = false;
   stage.onInteractionFrame = () => {
     ended = false;
     if (waiting) return;
     waiting = true;
-    requestAnimationFrame(function draw(now) {
-      if (paced() && now - drawn < 1000 / paced() - 4) return void requestAnimationFrame(draw);
-      drawn = now;
+    requestAnimationFrame(() => {
       waiting = false;
       onInteractionFrame.call(stage);
       if (ended) settleInteraction.call(stage);
@@ -565,29 +550,19 @@ function smooth(viewer) {
     else settleInteraction.call(stage);
   };
 
-  // One resolution per gesture. If many of its frames are late it goes at an even pace,
-  // and if they still are, at a lower resolution from the next one on.
-  let frames = 0,
-    late = 0;
+  // One resolution for every gesture, however late its frames are.
   quality.applyRatio = (ratio) =>
     applyRatio.call(
       quality,
       quality.interacting && eases(viewer)
-        ? quality.basePixelRatio * (tuning.ratio || Math.min(factor, viewer.ir.segments.count > HUGE ? EASY - 0.1 : 1))
+        ? quality.basePixelRatio * (tuning.ratio || (viewer.ir.segments.count > HUGE ? EASY - 0.1 : EASY))
         : ratio
     );
   quality.sample = (ms) => {
-    if (!eases(viewer)) return sample.call(quality, ms);
-    frames++;
-    if (ms > LATE) late++;
-    if (pace || frames < 20 || late <= frames / 3) return;
-    pace = 30;
-    frames = late = 0;
+    if (!eases(viewer)) sample.call(quality, ms);
   };
   quality.settle = () => {
     if (!quality.interacting || !eases(viewer)) return settle.call(quality);
-    if (pace && frames > 10 && late > frames / 3) factor = Math.max(SLOWEST, factor - 0.1);
-    frames = late = 0;
     // The viewer clears this timer when the camera moves again.
     const wait = (ms, next) => {
       quality.clearTimer();

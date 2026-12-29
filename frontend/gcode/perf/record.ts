@@ -1,7 +1,6 @@
 // Notes how the preview draws while someone moves it, to find what makes a phone
 // stutter. Only in development builds, and only between start and stop. It takes no
 // file names nor where on the screen was touched.
-import { learned } from '../beads';
 import type { PreviewIR } from '../layout';
 
 type Mesh = { visible: boolean; geometry: { instanceCount?: number; rough?: boolean } };
@@ -27,7 +26,6 @@ export type Recording = {
   device?: { gpu: string; browser: string };
   gpuTimed: boolean;
   steps: [at: number, name: string][]; // of the routine
-  paces: [at: number, fps: number][]; // the limit it found the device to need; 0 for none
   // Times in ms since the start.
   frames: number[]; // when the screen could show a new one
   draws: [at: number, cpu: number, gpu: number | null, lines: number, width: number, lighter: 0 | 1][];
@@ -53,7 +51,6 @@ export function record(viewer: Viewer, canvas: HTMLCanvasElement, variant: strin
     shown: { from: viewer.startLayer, to: viewer.endLayer, partial: viewer.scrubSegIndex !== null },
     gpuTimed: !!timer,
     steps: [],
-    paces: [],
     frames: [],
     draws: [],
     touches: [],
@@ -93,8 +90,6 @@ export function record(viewer: Viewer, canvas: HTMLCanvasElement, variant: strin
     }
     const draw: Recording['draws'][number] = [at, cpu, null, lines, canvas.width, lighter];
     result.draws.push(draw);
-    const { pace } = learned();
-    if (pace !== result.paces[result.paces.length - 1]?.[1]) result.paces.push([at, pace]);
     if (query) waiting.push({ query, draw });
   };
 
