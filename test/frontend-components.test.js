@@ -1301,6 +1301,13 @@ test('maintenance table and notifications show their state', async () => {
   } finally { await testI18n.changeLanguage('en'); }
 });
 
+test('the first visit asks about push and says what to do next', () => {
+  const { renderPushDialog } = componentModule.exports;
+  const html = renderPushDialog(false);
+  for (const text of [/After you choose Yes/, />Configure</, />No</, />Yes</]) assert.match(html, text);
+  assert.match(renderPushDialog(true), /Now answer the browser.*Choose “Allow”.*disabled=""[^>]*>Yes</);
+});
+
 test('the event settings list what the account can get, by subject', () => {
   const { NOTIFICATION_GROUPS, defaultsFor } = require('../lib/notification-catalog');
   const pref = (type, own = {}) => ({ type, ...defaultsFor('operator', type), standard: defaultsFor('operator', type), ...own });

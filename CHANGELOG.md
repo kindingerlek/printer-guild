@@ -14,12 +14,20 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
   and coffee stains that change each time the page loads.
 - **Who used a free spool.** Its details show how much each person printed with it and what is
   left. People who see only their own costs get everyone else's as one amount.
+- **The hub asks about push notifications** the first time you open it in a browser. Before,
+  they could only be turned on with a button on the settings page.
 
 ### Changed
 - **Each color of the spool shares chart has its own amount.** Click one to see what is behind
   it, such as the prints, instead of clicking the whole column.
 - **The statement says who filament is owed to.** A print that used the shares of several
   people has an entry for each, and they looked the same.
+
+### Fixed
+- **Push stopped after signing in again** until the notification settings were opened. It now
+  comes back by itself, only for the account that turned it on in that browser.
+- **Push could be lost right after turning it on** when the browser's push service took a few
+  seconds to recognize it. The hub now tries again.
 
 ## 0.31.2 — 2026-12-28
 

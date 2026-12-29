@@ -617,7 +617,10 @@ A print started from the queue is for that request. Any other counts as being fo
 request when the request is in the queue and the file is the same one, or has the same name if it isn't in the library. Otherwise the
 requester is told when the print is assigned to the request under **Spools**.
 
-You can also turn on push on that page for the browser you are using. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
+The first time you open the hub in a browser, it asks whether you want them there as push
+too. Choose **Yes**, then **Allow** when the browser asks. **Configure** opens the settings
+page, where you can also turn push on or off later. It is per browser and account, stops when you sign out and comes back
+when you sign in there again. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
 with a trusted certificate, and the hub needs to reach the browser's push service
 on the internet. On an iPhone or iPad, add the hub to the Home Screen first.
 

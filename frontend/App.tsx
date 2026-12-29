@@ -37,6 +37,7 @@ import { PageHeader } from './components/PageHeader';
 import { SettingsTabs, canOpenPage, settingsViews, type SettingsView } from './components/SettingsTabs';
 import { MaintenancePage } from './maintenance/MaintenancePage';
 import { NotificationBell } from './notifications/NotificationBell';
+import { PushPrompt } from './notifications/PushPrompt';
 import { api } from './api';
 import { busyStatuses, duration } from './control/types';
 import { useTooltip } from './components/Tooltip';
@@ -703,6 +704,7 @@ export function App() {
   return (
     <>
       <Header view={view} state={chrome} />
+      {chrome.user && <PushPrompt key={chrome.user.id} user={chrome.user.id} />}
       <StatusLine
         state={chrome}
         summary={summary}

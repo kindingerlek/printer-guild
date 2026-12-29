@@ -7,15 +7,14 @@ import { useCurrency } from '../currency';
 import { Button } from '../components/Button';
 import { Checkbox } from '../components/Checkbox';
 import { Panel } from '../components/Panel';
+import { currentUser } from '../permissions';
+import { pushSupported, renewPush, turnOffPush, turnOnPush } from './push';
 
 type Channels = { bell: boolean; push: boolean };
 export type Pref = Channels & { type: string; standard: Channels };
 type Change = Channels & { type: string };
 const channels = ['bell', 'push'] as const;
 const channelLabels = { bell: 'Bell', push: 'Push' };
-const supported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window;
-const keyBytes = (key: string) =>
-  Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 // Push goes with the bell, so on its own it does nothing.
 const isOn = (p: Pref, channel: keyof Channels) => p.bell && p[channel];
 const customized = (p: Pref) => p.bell !== p.standard.bell || p.push !== p.standard.push;
@@ -143,8 +142,9 @@ export function EventTable({ prefs, busy, save }: { prefs: Pref[]; busy: boolean
 export function NotificationSettings() {
   const { t } = useTranslation();
   const currency = useCurrency();
+  const user = currentUser()?.id || '';
   const [prefs, setPrefs] = useState<Pref[]>([]);
-  const [publicKey, setPublicKey] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -152,23 +152,21 @@ export function NotificationSettings() {
     let current = true;
     void (async () => {
       try {
-        const data = await api<{ publicKey: string; types: Pref[] }>('/api/notifications/settings');
+        const data = await api<{ types: Pref[] }>('/api/notifications/settings');
         if (!current) return;
         setPrefs(data.types);
-        setPublicKey(data.publicKey);
-        if (!supported()) return;
-        const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
-        // Belongs to the session that is signed in now.
-        if (subscription) await api('/api/notifications/subscribe', 'POST', subscription);
-        if (current) setActive(!!subscription);
+        const on = await renewPush(user);
+        if (current) setActive(on);
       } catch (e) {
         if (current) setError((e as Error).message);
+      } finally {
+        if (current) setLoaded(true);
       }
     })();
     return () => {
       current = false;
     };
-  }, []);
+  }, [user]);
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -184,35 +182,18 @@ export function NotificationSettings() {
     run(async () => {
       setPrefs((await api<{ types: Pref[] }>('/api/notifications/settings', 'PUT', { types })).types);
     });
-  const turnOn = () =>
+  const toggle = () =>
     run(async () => {
-      if ((await Notification.requestPermission()) !== 'granted')
-        throw new Error(t('Allow notifications for this site in the browser settings.'));
-      await navigator.serviceWorker.register('/sw.js');
-      const { pushManager } = await navigator.serviceWorker.ready;
-      const subscription = await pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyBytes(publicKey),
-      });
-      await api('/api/notifications/subscribe', 'POST', subscription);
-      setActive(true);
-    });
-  const turnOff = () =>
-    run(async () => {
-      const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
-      if (subscription) {
-        await api('/api/notifications/unsubscribe', 'POST', { endpoint: subscription.endpoint });
-        await subscription.unsubscribe();
-      }
-      setActive(false);
+      await (active ? turnOffPush() : turnOnPush(user));
+      setActive(!active);
     });
   const changed = prefs.filter(customized);
   return (
     <Panel data-link="#account/notifications">
       <Panel.Header>
         <Panel.Title>{t('Notifications and events')}</Panel.Title>
-        {supported() && (
-          <Button size="small" disabled={busy || !publicKey} onClick={() => void (active ? turnOff() : turnOn())}>
+        {pushSupported() && (
+          <Button size="small" disabled={busy || !loaded} onClick={() => void toggle()}>
             {t(active ? 'Turn off push in this browser' : 'Turn on push in this browser')}
           </Button>
         )}
@@ -221,10 +202,10 @@ export function NotificationSettings() {
         {t(
           !window.isSecureContext
             ? 'Push notifications need the hub to be opened over HTTPS.'
-            : !supported()
+            : !pushSupported()
               ? 'This browser doesn’t offer push here. On an iPhone or iPad, add the hub to the Home Screen first.'
               : active
-                ? 'This browser gets push notifications until you sign out.'
+                ? 'This browser gets push notifications while you’re signed in.'
                 : 'Push notifications arrive even when the hub is closed.'
         )}
       </p>

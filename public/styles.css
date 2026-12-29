@@ -2464,6 +2464,10 @@ button.gcode-line:hover { background: var(--surface-2); }
 .maintenance-files img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r); border: 1px solid var(--border); box-sizing: border-box; }
 
 /* ---- Notifications ---- */
+.push-prompt > :is(p, ul) { margin: 0 0 var(--s-14); font-size: var(--t-14); }
+.push-prompt > ul { display: grid; gap: var(--s-6); padding-left: 20px; }
+.push-next { margin-bottom: var(--s-14); padding: var(--s-10) var(--s-14); border-radius: var(--r); background: var(--surface-2); font-size: var(--t-14); }
+.push-next p { margin: var(--s-4) 0 0; }
 .bell { position: relative; flex: none; }
 .bell-button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--muted); cursor: pointer; }
 .bell-button:hover, .bell-button[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
