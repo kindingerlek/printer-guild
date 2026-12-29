@@ -548,6 +548,11 @@ export function renderRecipients(owners: string[], recipients: string[] | null) 
   const people = ['Ana Lima', 'bruno'].map((username, i) => ({ id: String(i), username }));
   return renderToStaticMarkup(<Recipients people={people} owners={owners} recipients={recipients} change={() => {}} />);
 }
+import { PushDialog } from './notifications/PushPrompt';
+export function renderPushDialog(waiting: boolean) {
+  const nothing = () => {};
+  return renderToStaticMarkup(<PushDialog waiting={waiting} error="" yes={nothing} no={nothing} configure={nothing} />);
+}
 import { EventTable } from './notifications/NotificationSettings';
 import type { Pref } from './notifications/NotificationSettings';
 export function renderEvents(prefs: Pref[]) {
