@@ -214,6 +214,9 @@ test('the hub finds the model of a print, and gives it only for that print', asy
   await send('/api/printers/sim/upload?name=Gear_KobraX.gcode', shapes.gcode({ shape: 'gear', grams: 5, min: 30, printer: 'kobrax' }).data);
   await hub.call('/api/spools', { cookie, body: { printerId: 'sim', slot: 0, material: 'PLA' } });
   const options = (await hub.call('/api/printers/sim/print-options?file=Gear_KobraX.gcode', { cookie })).data;
+  assert.deepEqual([options.reported, options.single], [true, false]);
+  assert.equal(options.print.grams, 5);
+  assert.match(options.print.estimate, /30/);
   const roll = options.slots.find((slot) => slot.index === 0).roll.id;
   const start = await hub.call('/api/printers/sim/print', { cookie, body: { file: 'Gear_KobraX.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: roll } } });
   assert.equal(start.status, 200, start.data.error);
