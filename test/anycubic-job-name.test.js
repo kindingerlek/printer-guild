@@ -43,6 +43,7 @@ for (const [first, second] of [[FULL, NAME], [NAME, FULL]]) {
 
 test('another file is still another job', (t) => {
   const { log, info } = setup(t);
+  log.confirmMs = 0;
   info(FULL, 40);
   info('/test_model/Boat.gcode', 0);
   assert.deepEqual(log.list().map((j) => j.file).sort(), ['Boat.gcode', NAME]);

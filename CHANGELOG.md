@@ -24,6 +24,9 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
   people has an entry for each, and they looked the same.
 
 ### Fixed
+- **The job log showed a canceled print that never happened** when a printer reported "printing"
+  for a moment around the start or the end of another one. A print started outside the hub is
+  now logged once it moves on or has lasted 30 seconds.
 - **Push stopped after signing in again** until the notification settings were opened. It now
   comes back by itself, only for the account that turned it on in that browser.
 - **Push could be lost right after turning it on** when the browser's push service took a few
