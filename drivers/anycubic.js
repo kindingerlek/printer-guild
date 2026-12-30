@@ -466,7 +466,7 @@ class AnycubicDriver extends PrinterDriver {
     if (printing && this.printingPath?.endsWith(`/${filename}`)) filename = this.printingPath;
     const [details, box] = await Promise.all([
       this.request('file', 'fileDetails', { root: 'local', filename }),
-      this.request('multiColorBox', 'getInfo', null),
+      this.request('multiColorBox', 'getInfo', null).catch(() => null),
     ]);
     // The printer reports which model each stored file was sliced for; refuse
     // files meant for another printer (also covers startPrint, which calls this).
@@ -476,13 +476,9 @@ class AnycubicDriver extends PrinterDriver {
       throw new Error(`${filename} was sliced for ${model}, not ${this.state.name}. Slice it for this printer instead.`);
     }
     const paints = details.data?.file_details?.paint_infos || [];
-    const boxes = box.data?.multi_color_box || [];
-    const slots = boxes.flatMap((b, bi) => (b.slots || []).map((s) => ({
-      index: bi * 4 + s.index,
-      color: (s.color || [0, 0, 0]).slice(0, 3),
-      type: s.type || 'Unknown',
-      ready: s.status === 5,
-    })));
+    // Without an answer, what it last said about its slots.
+    const slots = (box ? slotsFrom(box.data?.multi_color_box || []) : this.slots || [])
+      .map(({ index, color, type, ready }) => ({ index, color, type: type || 'Unknown', ready }));
     const base = (t) => String(t || '').split(/\s+/)[0].toUpperCase();
     const dist = (a, b) => a.reduce((n, v, i) => n + (v - (b[i] ?? 0)) ** 2, 0);
     const colors = paints.map((p) => {
@@ -495,6 +491,7 @@ class AnycubicDriver extends PrinterDriver {
     return {
       colors,
       slots,
+      reported: !!box,
       options: [{ key: 'autoLevel', label: 'Auto-level before printing', default: true }],
     };
   }
@@ -505,6 +502,7 @@ class AnycubicDriver extends PrinterDriver {
     try {
       rec = await this.fileRecord(filename);
       const opts = await this.printOptions(filename);
+      if (!opts.reported) throw new Error('Printer did not respond');
       const slotFor = (paint) => {
         const chosen = mapping && mapping[paint.index] != null ? Number(mapping[paint.index]) : paint.slot;
         const slot = opts.slots.find((s) => s.index === chosen);

@@ -11,7 +11,7 @@ Pick one under your name in the top right, on the **Account** page. The default,
 [Catppuccin](https://catppuccin.com) colors: Latte when it's light, Mocha when
 it's dark. You can also keep one of the two, or pick Pancake (the
 colors of PancakeSlicer), Graphite, Paper, Blueprint,
-Terminal or Original. It's saved in that browser, so each device can have its own.
+Terminal, Guild (parchment, walnut and brass) or Original. It's saved in that browser, so each device can have its own.
 
 ## Fullscreen camera
 
@@ -121,6 +121,13 @@ spool, and **Comments**, with how many there are.
 **Prints** lists what was made with any roll of the filament, with a search by file, person or outcome. You only see prints your job
 log shows. A roll nobody confirmed yet is marked **Not confirmed**, and older prints with
 no roll recorded aren't listed.
+
+**Consumption and shares** of a spool shows a column per owner. Each color has its own amount:
+what is left, what the owner used from it and what others used from it. Click a color for
+its details, such as the prints behind it. For an owner that is everything they printed with
+the spool, also from the shares of others. A spool that is free to use has no shares, so its bar
+shows how much each person printed, then what is left as **Free**. People who see only their own
+costs get everyone else's as one amount, **Other people**.
 
 **Who can see a spool** is chosen when it's registered:
 
@@ -610,7 +617,10 @@ A print started from the queue is for that request. Any other counts as being fo
 request when the request is in the queue and the file is the same one, or has the same name if it isn't in the library. Otherwise the
 requester is told when the print is assigned to the request under **Spools**.
 
-You can also turn on push on that page for the browser you are using. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
+The first time you open the hub in a browser, it asks whether you want them there as push
+too. Choose **Yes**, then **Allow** when the browser asks. **Configure** opens the settings
+page, where you can also turn push on or off later. It is per browser and account, stops when you sign out and comes back
+when you sign in there again. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
 with a trusted certificate, and the hub needs to reach the browser's push service
 on the internet. On an iPhone or iPad, add the hub to the Home Screen first.
 

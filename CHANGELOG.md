@@ -6,6 +6,42 @@ status bar, with a link to its release.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## 0.32.0 — 2026-12-29
+
+### Added
+- **Guild theme:** a craftsman's workshop, light only. Walnut and brass frames,
+  stitched leather buttons and fields drawn in ink, on parchment with studies of 3D printing
+  and coffee stains that change each time the page loads.
+- **Who used a free spool.** Its details show how much each person printed with it and what is
+  left. People who see only their own costs get everyone else's as one amount.
+- **The hub asks about push notifications** the first time you open it in a browser. Before,
+  they could only be turned on with a button on the settings page.
+
+### Changed
+- **Printing goes in three steps:** the filament in the printer, the slot of each color, and a
+  review with the picture, time and filament. The first one starts from what the printer reports,
+  or from the last saved rolls if it doesn't answer, and says when the two disagree. It
+  follows the printer while the dialog is open. The review
+  replaces the box to tick and the second confirmation.
+- **Each color of the spool shares chart has its own amount.** Click one to see what is behind
+  it, such as the prints, instead of clicking the whole column.
+- **The G-code preview is smoother on phones.** Turning, zooming and going through the layers
+  draw a lighter print, and the details come back when you stop.
+- **The statement says who filament is owed to.** A print that used the shares of several
+  people has an entry for each, and they looked the same.
+
+### Fixed
+- **The job log showed a canceled print that never happened** when a printer reported "printing"
+  for a moment around the start or the end of another one. A print started outside the hub is
+  now logged once it moves on or has lasted 30 seconds.
+- **Push stopped after signing in again** until the notification settings were opened. It now
+  comes back by itself, only for the account that turned it on in that browser.
+- **Push could be lost right after turning it on** when the browser's push service took a few
+  seconds to recognize it. The hub now tries again.
+- **Tabs in a spool's details on a phone.** Their names no longer run into each other.
+- **Push notifications had no icon.** They now show the Printer Guild logo, also in Android's
+  status bar.
+
 ## 0.31.2 — 2026-12-28
 
 Back up first: permissions and spools are upgraded the first time this version starts.

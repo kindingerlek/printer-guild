@@ -11,6 +11,7 @@ const { MockDriver } = require('./drivers/mock');
 const { MoonrakerDriver } = require('./drivers/moonraker');
 const { OctoPrintDriver } = require('./drivers/octoprint');
 const { PrusaLinkDriver } = require('./drivers/prusalink');
+const { savePerf } = require('./lib/perf-log');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
 const { storageReport } = require('./lib/storage');
@@ -1938,7 +1939,22 @@ const STATIC = {
   '/icons/icon-192.png': ['public/icons/icon-192.png', 'image/png'],
   '/icons/icon-512.png': ['public/icons/icon-512.png', 'image/png'],
   '/icons/icon-maskable-512.png': ['public/icons/icon-maskable-512.png', 'image/png'],
+  '/icons/badge-96.png': ['public/icons/badge-96.png', 'image/png'],
   '/icons/apple-touch-icon.png': ['public/icons/apple-touch-icon.png', 'image/png'],
+  '/themes/guild/frame.svg': ['public/themes/guild/frame.svg', 'image/svg+xml'],
+  '/themes/guild/ink.svg': ['public/themes/guild/ink.svg', 'image/svg+xml'],
+  '/themes/guild/stitch.svg': ['public/themes/guild/stitch.svg', 'image/svg+xml'],
+  '/themes/guild/tick.svg': ['public/themes/guild/tick.svg', 'image/svg+xml'],
+  '/themes/guild/leather.webp': ['public/themes/guild/leather.webp', 'image/webp'],
+  '/themes/guild/parchment.webp': ['public/themes/guild/parchment.webp', 'image/webp'],
+  ...Object.fromEntries(['sketches', 'stains'].flatMap((folder) => fs.readdirSync(path.join(__dirname, 'public/themes/guild', folder))
+    .filter((name) => name.endsWith('.webp'))
+    .map((name) => [`/themes/guild/${folder}/${name}`, [`public/themes/guild/${folder}/${name}`, 'image/webp']]))),
+  '/themes/guild/metamorphous.woff2': ['public/themes/guild/metamorphous.woff2', 'font/woff2'],
+  '/themes/guild/alegreya-sans-400.woff2': ['public/themes/guild/alegreya-sans-400.woff2', 'font/woff2'],
+  '/themes/guild/alegreya-sans-500.woff2': ['public/themes/guild/alegreya-sans-500.woff2', 'font/woff2'],
+  '/themes/guild/alegreya-sans-700.woff2': ['public/themes/guild/alegreya-sans-700.woff2', 'font/woff2'],
+  '/themes/guild/OFL.txt': ['public/themes/guild/OFL.txt', 'text/plain; charset=utf-8'],
   '/login': ['public/login.html', 'text/html; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
   '/vendor/mpegts.js': ['node_modules/mpegts.js/dist/mpegts.js', 'text/javascript; charset=utf-8'],
@@ -1961,17 +1977,29 @@ async function printOptionsWithRolls(printer, filename, known = library.findByNa
     colors = [{ index: 0, material: known.material, color: null, slot: 0 }];
   }
   colors = withLibraryGrams(filename, colors, known);
-  const multi = !!printer.state.slots?.length || !!result.slots?.length;
-  const sourceSlots = result.slots?.length
-    ? result.slots
-    : multi
-      ? printer.state.slots
-      : [{ index: 0, ready: true, type: '', color: null }];
   const rolls = spools.list().filter((roll) => roll.printerId === printer.state.id);
+  // What the printer says is loaded now, or else what it last said, or else the saved rolls.
+  const reported = !!result.slots?.length && result.reported !== false;
+  const saved = rolls.some((roll) => roll.slot > 0) ? rolls.map((roll) => roll.slot).sort((a, b) => a - b) : [0];
+  const sourceSlots = [result.slots, printer.state.slots].find((list) => list?.length)
+    || saved.map((index) => ({ index, ready: true, type: '', color: null }));
+  // One slot the printer never talks about is a single extruder, not an old report.
+  const single = !reported && !printer.state.slots?.length && !result.slots?.length && saved.join() === '0';
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rollFor(user, rolls.find((roll) => roll.slot === slot.index), requester) || null }));
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
-  return { ...result, colors, slots, unknownPrinter, content: library.sentHash(known, printer.state.id, filename) };
+  return { ...result, colors, slots, reported, single, unknownPrinter, print: fileSummary(known, user), content: library.sentHash(known, printer.state.id, filename) };
+}
+// What to show of a file before printing it.
+function fileSummary(known, user) {
+  if (!known) return null;
+  const item = known.id ? known : null;
+  return {
+    estimate: known.estimate || null,
+    grams: known.grams || null,
+    material: known.material || null,
+    thumb: item?.thumb && user && seesItem(user, item) ? `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}` : null,
+  };
 }
 
 // A queued request's approved file, for someone who may see the request.
@@ -1980,6 +2008,7 @@ function requestToPrint(user, { id, version }) {
   if (!item || (item.ownerId !== user.id && !can(user, 'requests:view', 'all')))
     throw Object.assign(new Error('Not found'), { status: 404 });
   const asked = dispatch.approved(item.id, version);
+  asked.known.estimate = item.estimate;
   // Slices made here also know their printer and colors.
   const own = library.items.find((i) => i.kind === 'print' && i.sha256 === asked.sha256);
   if (own) Object.assign(asked.known, { slicedFor: own.slicedFor, ...(own.colors?.length ? { colors: own.colors } : {}) });
@@ -2679,6 +2708,14 @@ async function handle(req, res) {
     return json(res, err.status || 400, { error: err.message });
   }
   if (!ctx) return json(res, 401, { error: 'Sign in required' }, { 'Set-Cookie': clearCookie(req) });
+  if (development && url.pathname === '/api/dev/perf' && req.method === 'POST') {
+    try {
+      savePerf(dataDir, await readBody(req));
+      return json(res, 200, { ok: true });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
   if (!allowed(ctx.user, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: 'Permission denied' });
   const { user } = ctx;
   const allCosts = seesAllCosts(user);
@@ -2961,6 +2998,11 @@ async function handle(req, res) {
     if (req.method === 'GET') {
       const result = expenses.spools.report(costViewer, memberName);
       nameCharges(result.usage, user, allCosts);
+      // Free spools have no shares, so what was printed with them comes on its own.
+      const rolls = spoolman.url ? await spoolman.list().catch(() => []) : [];
+      const free = new Set(rolls.filter((s) => s.price === 0 && seesSpool(user, s.id)).map((s) => s.id));
+      result.consumed = expenses.spools.consumed(free, costViewer, memberName);
+      nameCharges(result.consumed, user, allCosts);
       // Pending usage and request titles are only for the person assigning them.
       if (!managesSpools(user)) {
         const shown = (row) => seesSpool(user, row.spool);

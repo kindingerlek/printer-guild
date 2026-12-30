@@ -466,7 +466,7 @@ import { PendingUsage } from './spools/PendingUsage';
 export { search } from './components/SearchPicker';
 export const renderPendingUsage = (props: Omit<Parameters<typeof PendingUsage>[0], 'busy' | 'confirm'>) =>
   renderToStaticMarkup(<PendingUsage {...props} busy={false} confirm={() => {}} />);
-export { reserveShares } from './spools/SpoolReserves';
+export { reserveShares, usedBy } from './spools/SpoolReserves';
 export const renderSpoolStock = (spool: InventorySpool) => renderToStaticMarkup(<SpoolStock spool={spool} />);
 export const renderSpoolsPage = () => renderToStaticMarkup(<SpoolsPage />);
 
@@ -547,6 +547,11 @@ export function renderColorPreview(username: string) {
 export function renderRecipients(owners: string[], recipients: string[] | null) {
   const people = ['Ana Lima', 'bruno'].map((username, i) => ({ id: String(i), username }));
   return renderToStaticMarkup(<Recipients people={people} owners={owners} recipients={recipients} change={() => {}} />);
+}
+import { PushDialog } from './notifications/PushPrompt';
+export function renderPushDialog(waiting: boolean) {
+  const nothing = () => {};
+  return renderToStaticMarkup(<PushDialog waiting={waiting} error="" yes={nothing} no={nothing} configure={nothing} />);
 }
 import { EventTable } from './notifications/NotificationSettings';
 import type { Pref } from './notifications/NotificationSettings';

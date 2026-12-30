@@ -149,6 +149,7 @@ test('filament entries name the print and the spool', () => {
     [{ id: 4, filament: { id: 1, material: 'PLA', name: 'Ocean' } }]
   );
   assert.equal(ui.entryText(row, names), 'Benchy · PLA · Ocean (#4) · 52.4 g');
+  assert.equal(ui.entryText({ ...row, detail: { ...row.detail, owner: 'Ben' } }, names), 'Benchy · PLA · Ocean (#4) · 52.4 g · owed to Ben');
   assert.equal(names.print('other'), 'Someone else’s print');
   assert.equal(names.print('gone'), 'Print removed from the log');
 });

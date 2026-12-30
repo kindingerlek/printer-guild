@@ -3,7 +3,10 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data.json(); } catch { /* shown without details */ }
   event.waitUntil(self.registration.showNotification(data.title || 'Printer Guild', {
-    body: data.body || '', tag: `hub-${data.id || 'notice'}`, renotify: true, data: { link: data.link || '#printers', type: data.type },
+    body: data.body || '',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge-96.png', // Android's status bar, which only uses its transparency
+    tag: `hub-${data.id || 'notice'}`, renotify: true, data: { link: data.link || '#printers', type: data.type },
   }));
 });
 self.addEventListener('notificationclick', (event) => {

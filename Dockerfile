@@ -14,9 +14,11 @@ COPY locales ./locales
 COPY lib/permissions.js lib/permissions.d.ts lib/notification-text.js lib/notification-text.d.ts lib/notification-catalog.js lib/notification-catalog.d.ts ./lib/
 COPY lib/cost-forecast.js lib/cost-forecast.d.ts lib/statement-text.js lib/statement-text.d.ts ./lib/
 COPY lib/virtual-printer.js lib/markdown.js lib/markdown.d.ts ./lib/
-COPY scripts/licenses.js ./scripts/
+COPY scripts/licenses.js scripts/build-app.js ./scripts/
 COPY tsconfig.json ./
-RUN npm run build:frontend
+# 1 adds the tools for development to the browser app (docs/development.md).
+ARG HUB_DEV_TOOLS=
+RUN HUB_DEV_TOOLS=$HUB_DEV_TOOLS npm run build:frontend
 
 FROM node:22-alpine
 

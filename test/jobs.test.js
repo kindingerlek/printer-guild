@@ -10,6 +10,7 @@ const { SpoolStore } = require('../lib/spools');
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-'));
   const log = new JobLog(dir);
+  log.confirmMs = 0; // confirming a print has its own tests: phantom-print.test.js
   const see = (status, progress, { file = 'oval.gcode', elapsed = progress * 180, error = null } = {}) => log.observe({
     id: 'k', name: 'Kobra X', online: true, status, error,
     job: ['printing', 'paused', 'completed'].includes(status) ? { file, progress, elapsed } : null,

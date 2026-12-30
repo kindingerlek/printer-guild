@@ -964,11 +964,28 @@ test('the app can be installed: the hub serves its manifest and every icon', () 
   const { icons } = JSON.parse(read('public/manifest.webmanifest'));
   const pages = [read('public/index.html').toString(), read('public/login.html').toString()];
   for (const page of pages) assert.match(page, /rel="manifest" href="\/manifest\.webmanifest"/);
-  for (const [src, size] of [...icons.map((i) => [i.src, parseInt(i.sizes)]), ['/icons/apple-touch-icon.png', 180]]) {
+  for (const [src, size] of [...icons.map((i) => [i.src, parseInt(i.sizes)]), ['/icons/apple-touch-icon.png', 180], ['/icons/badge-96.png', 96]]) {
     assert.ok(served.includes(`'${src}': ['public${src}', 'image/png']`), src);
     const png = read(`public${src}`);
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size], src);
   }
+});
+
+test('push notifications show the hub icon', async () => {
+  const code = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/sw.js'), 'utf8');
+  const handlers = {};
+  const shown = [];
+  const self = {
+    addEventListener: (type, handler) => { handlers[type] = handler; },
+    registration: { showNotification: async (title, options) => { shown.push({ title, ...options }); } },
+  };
+  require('node:vm').runInNewContext(code, { self });
+  await new Promise((resolve) => handlers.push({ data: { json: () => ({ id: 7, title: 'Done', body: 'Boat' }) }, waitUntil: (work) => resolve(work) }));
+  assert.equal(shown[0].title, 'Done');
+  assert.equal(shown[0].body, 'Boat');
+  assert.equal(shown[0].tag, 'hub-7');
+  assert.equal(shown[0].icon, '/icons/icon-192.png');
+  assert.equal(shown[0].badge, '/icons/badge-96.png');
 });
 
 test('navigation follows custom permissions rather than the role', () => {
@@ -1301,6 +1318,13 @@ test('maintenance table and notifications show their state', async () => {
   } finally { await testI18n.changeLanguage('en'); }
 });
 
+test('the first visit asks about push and says what to do next', () => {
+  const { renderPushDialog } = componentModule.exports;
+  const html = renderPushDialog(false);
+  for (const text of [/After you choose Yes/, />Configure</, />No</, />Yes</]) assert.match(html, text);
+  assert.match(renderPushDialog(true), /Now answer the browser.*Choose “Allow”.*disabled=""[^>]*>Yes</);
+});
+
 test('the event settings list what the account can get, by subject', () => {
   const { NOTIFICATION_GROUPS, defaultsFor } = require('../lib/notification-catalog');
   const pref = (type, own = {}) => ({ type, ...defaultsFor('operator', type), standard: defaultsFor('operator', type), ...own });
@@ -1612,9 +1636,38 @@ test('spool reserves split each owner into balance, own use and what others prin
   assert.deepEqual(Array.from(shares[0].others.values()), [{ name: 'Caio', mg: 35000 }, { name: 'Alice', mg: 5000 }]);
   const html = renderSpoolDetails({ id: 5, filament: { id: 1 } }, report);
   assert.match(html, /Filament reserves · 410 g/);
-  assert.match(html, /flex-grow:500000.*Bruno.*400 g.*−60 g own prints.*−40 g others’ prints.*flex-grow:10000.*Alice.*10 g/);
+  // Each color has its own amount, and is a button of its own.
+  const label = (text) => new RegExp(`<button[^>]*chart-${text[0]}[^>]*flex-grow:${text[1]}[^>]*aria-label="${text[2]}"[^>]*><strong>${text[3]}</strong>`);
+  assert.match(html, label(['left', 400000, 'Bruno, Available balance, 400 g', '400 g']));
+  assert.match(html, label(['own', 60000, 'Bruno, From own share, 60 g', '60 g']));
+  assert.match(html, label(['others', 40000, 'Bruno, Used by others, 40 g', '40 g']));
+  assert.match(html, label(['left', 10000, 'Alice, Available balance, 10 g', '10 g']));
+  assert.equal(html.match(/class="chart-section/g).length, 4, 'nothing for a section without filament');
   assert.match(html, /No balance: Dora/);
   assert.doesNotMatch(html, /Zoe|NaN/);
+});
+
+test('the use of someone who went past their share counts what came from the others', () => {
+  const { usedBy } = componentModule.exports;
+  const use = (consumer, owner, mg, job = 'j1', spool = 5) => ({ spool, consumer, owner, mg, job });
+  const usage = [use('a', 'a', 250000), use('a', 'b', 150000), use('a', 'c', 300000), use('b', 'a', 9000, 'j2'), use('a', 'a', 7000, 'j3', 6)];
+  const { prints, total } = usedBy('a', 5, usage);
+  assert.equal(total, 700000);
+  assert.deepEqual(prints.map((p) => [p.job, p.mg]), [['j1', 700000]]);
+});
+
+test('a spool that is free to use shows what each person used, then what is left', () => {
+  const { renderSpoolDetails } = componentModule.exports;
+  const used = (consumer, consumerName, mg, job, spool = 5) => ({ spool, consumer, consumerName, mg, job });
+  const spool = { id: 5, free: true, remaining_weight: 450, filament: { id: 1 } };
+  const consumed = [used('b', 'Bruno', 50000, 'j1'), used('a', 'Alice', 300000, 'j2'), used('a', 'Alice', 200000, 'j3'), used('z', 'Zoe', 9000, 'j4', 6)];
+  const names = (html) => [...html.matchAll(/class="chart-section[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+  const html = renderSpoolDetails(spool, { reserves: [], totals: [], consumed });
+  assert.deepEqual(names(html), ['Alice, 500 g', 'Bruno, 50 g', 'Free, 450 g']);
+  assert.doesNotMatch(html, /No reserves on this spool|Zoe/);
+  const own = [used('a', 'Alice', 500000, 'j2'), { spool: 5, mg: 50000, others: true }, used(null, undefined, 1000, 'j5')];
+  assert.deepEqual(names(renderSpoolDetails(spool, { reserves: [], totals: [], consumed: own })), ['Alice, 500 g', 'Other people, 50 g', 'Not identified, 1 g', 'Free, 450 g']);
+  assert.deepEqual(names(renderSpoolDetails({ ...spool, free: false }, { reserves: [], totals: [], consumed })), []);
 });
 
 test('usage awaiting assignment names the filament and the print instead of their ids', () => {

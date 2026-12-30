@@ -167,7 +167,7 @@ test('push only goes to real push services, while the session lasts', async () =
   try {
     const sent = [];
     let answer = null, alive = true;
-    const push = new Push(db, { sessionAlive: () => alive, log: () => {}, send: async (sub, payload) => { sent.push([sub.endpoint, JSON.parse(payload)]); if (answer) throw Object.assign(new Error('no'), { statusCode: answer }); } });
+    const push = new Push(db, { sessionAlive: () => alive, log: () => {}, retryMs: 1, send: async (sub, payload) => { sent.push([sub.endpoint, JSON.parse(payload)]); if (answer) throw Object.assign(new Error('no'), { statusCode: answer }); } });
     const keys = { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') };
     const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
     for (const bad of ['http://fcm.googleapis.com/x', 'https://192.168.1.1/x', 'https://fcm.googleapis.com.example.test/x', 'https://fcm.googleapis.com:8443/x', 'https://u@fcm.googleapis.com/x', 'nope', undefined])
@@ -178,14 +178,67 @@ test('push only goes to real push services, while the session lasts', async () =
     await push.notify('b', { title: 'Hi' });
     assert.deepEqual(sent, [[endpoint, { title: 'Hi' }]]);
     answer = 500; await push.notify('a', {});
+    // Just made, it's tried again and kept.
     answer = 410; await push.notify('a', {});
+    assert.equal(sent.length, 4);
+    db.prepare('UPDATE push_subscriptions SET created_at=0').run();
     await push.notify('a', {});
-    assert.equal(sent.length, 3); // gone after the 410
+    await push.notify('a', {});
+    assert.equal(sent.length, 5); // gone after the 410
     push.subscribe('a', 's1', { endpoint, keys });
     alive = false; await push.notify('a', {});
     assert.equal(db.prepare('SELECT COUNT(*) n FROM push_subscriptions').get().n, 0);
     assert.equal(new Push(db, {}).publicKey, push.publicKey); // the keys last
   } finally { done(); }
+});
+
+test('a browser asks once turned on, and only its account gets push back', async () => {
+  const { bundle } = require('./frontend-bundle');
+  const { turnOnPush, turnOffPush, renewPush, offersPush, answerPush } = bundle("export * from './frontend/notifications/push'");
+  const names = ['window', 'navigator', 'Notification', 'localStorage', 'fetch'];
+  const before = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  const saved = new Map(), calls = [];
+  let subscription = null, hubKey = Buffer.alloc(65, 4), asked = 0, answer = 'denied';
+  const pushManager = {
+    getSubscription: async () => subscription,
+    subscribe: async ({ applicationServerKey: k }) => (subscription = {
+      endpoint: `e${k[0]}`, options: { applicationServerKey: new Uint8Array(k).buffer }, unsubscribe: async () => { subscription = null; },
+    }),
+  };
+  const registration = { pushManager };
+  const Notification = { permission: 'default', requestPermission: async () => { asked++; return (Notification.permission = answer); } };
+  const fakes = {
+    window: { isSecureContext: true, PushManager: {}, Notification },
+    navigator: { serviceWorker: { register: async () => registration, getRegistration: async () => registration, ready: Promise.resolve(registration) } },
+    Notification,
+    localStorage: { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) },
+    fetch: async (url, { body }) => { calls.push([url.split('/').pop(), body && JSON.parse(body).endpoint]); return { ok: true, status: 200, json: async () => ({ publicKey: hubKey.toString('base64url') }) }; },
+  };
+  for (const name of names) Object.defineProperty(globalThis, name, { value: fakes[name], configurable: true, writable: true });
+  try {
+    assert.equal(await renewPush('a'), false);
+    assert.deepEqual([asked, calls.length, offersPush('a')], [0, 0, true]); // never on its own
+    await assert.rejects(turnOnPush('a'));
+    assert.deepEqual([asked, subscription, offersPush('a')], [1, null, false]); // refused
+    Notification.permission = 'default'; answer = 'granted';
+    answerPush('a');
+    assert.deepEqual([offersPush('a'), offersPush('b')], [false, true]);
+    await turnOnPush('a');
+    assert.deepEqual(calls.at(-1), ['subscribe', 'e4']);
+    assert.equal(offersPush('a'), false);
+    calls.length = 0;
+    assert.equal(await renewPush('b'), false); // someone else signed in
+    assert.equal(calls.length, 0);
+    assert.equal(await renewPush('a'), true);
+    assert.deepEqual(calls.at(-1), ['subscribe', 'e4']);
+    hubKey = Buffer.alloc(65, 5); // the hub has new keys
+    await renewPush('a');
+    assert.deepEqual(calls.at(-1), ['subscribe', 'e5']);
+    await turnOffPush();
+    assert.deepEqual([subscription, await renewPush('a')], [null, false]);
+  } finally {
+    for (const [name, own] of before) own ? Object.defineProperty(globalThis, name, own) : delete globalThis[name];
+  }
 });
 
 test('texts read well in both languages', () => {

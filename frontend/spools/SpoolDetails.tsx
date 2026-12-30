@@ -16,7 +16,8 @@ import type { Report } from './SpoolsPage';
 import { SpoolReserves } from './SpoolReserves';
 import { Markdown } from '../richtext/Markdown';
 
-type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'> & Partial<Pick<Report, 'usage'>>;
+type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'> &
+  Partial<Pick<Report, 'usage' | 'consumed'>>;
 // The address to open, when what was typed is a link.
 export function linkOf(text = '') {
   const typed = /^www\./i.test(text) ? `https://${text}` : text;
@@ -226,7 +227,7 @@ export function SpoolSummary({
           {
             id: 'usage',
             label: 'Consumption and shares',
-            content: <SpoolReserves id={id} report={report} addExpense={addExpense} />,
+            content: <SpoolReserves id={id} report={report} addExpense={addExpense} spool={spool} />,
           },
         ]}
       />
@@ -313,7 +314,7 @@ export function SpoolDetails({
   );
   const usage = (
     <>
-      <SpoolReserves id={spool.id} report={report} addExpense={addExpense} />
+      <SpoolReserves id={spool.id} report={report} addExpense={addExpense} spool={spool} />
       <PartnerCosts spool={spool} report={report} users={users} reload={reload} />
     </>
   );

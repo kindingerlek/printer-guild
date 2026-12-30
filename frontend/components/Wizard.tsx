@@ -29,6 +29,7 @@ export function Wizard({
   error,
   setError,
   onChange,
+  onStep,
   finish,
   submitLabel,
   cancel,
@@ -43,6 +44,7 @@ export function Wizard({
   error: string;
   setError: (message: string) => void;
   onChange?: () => void;
+  onStep?: (step: number) => void;
   finish: () => void | Promise<void>;
   submitLabel: string;
   // In a dialog, runs only after asking about unsaved changes.
@@ -52,6 +54,9 @@ export function Wizard({
 }) {
   const [step, setStep] = useState(start);
   const close = useModalClose();
+  useLayoutEffect(() => {
+    onStep?.(step);
+  }, [step]);
   const checking = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const last = step === stages.length - 1;
@@ -115,6 +120,10 @@ export function Wizard({
       className="form"
       noValidate
       aria-busy={busy}
+      onKeyDown={(e) => {
+        // Enter on a checkbox would submit the step, or the whole form in the last one.
+        if (e.key === 'Enter' && (e.target as HTMLInputElement).type === 'checkbox') e.preventDefault();
+      }}
       onChange={() => {
         setError('');
         recheck();
@@ -173,7 +182,13 @@ export function Wizard({
             {i18n.t('Back')}
           </Button>
         )}
-        <Button variant="primary" type="submit" disabled={busy}>
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={busy}
+          // The last step's button takes the place of Next: a double click mustn't press both.
+          onClick={(e) => e.detail > 1 && e.preventDefault()}
+        >
           {last ? submitLabel : i18n.t('Next')}
         </Button>
       </Modal.Actions>

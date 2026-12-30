@@ -1,4 +1,6 @@
+import type { Rough } from './layout';
+
 export function installBeads(): boolean;
-export function setCover(viewer: unknown, cover: Uint8Array[]): Promise<void>;
-export function drawOnce(viewer: unknown, moving: boolean, change: () => void): void;
+export function setCover(viewer: unknown, cover: Uint8Array[], rough?: Rough[]): Promise<void>;
+export function drawOnce(viewer: unknown, moving: boolean, change: () => void, sliding?: boolean): void;
 export function settle(viewer: unknown): void;
