@@ -8,7 +8,7 @@ const esbuild = require('esbuild');
 const { bundle } = require('./frontend-bundle');
 const { chrome, startBrowser } = require('./browser');
 
-const { startBlock } = bundle(`export { startBlock } from './frontend/printing/PrintDialog';`);
+const { startBlock, suggestMapping, slotDisagrees } = bundle(`export { startBlock, suggestMapping, slotDisagrees } from './frontend/printing/PrintDialog';`);
 
 const roll = (id, props = {}) => ({ id: `r${id}`, material: 'PLA', color: [255, 0, 0], brand: 'Acme', spoolmanId: id, remainingGrams: 500, ...props });
 const slot = (index, props = {}) => ({ index, color: null, type: 'PLA', ready: true, roll: roll(index + 1), ...props });
@@ -16,12 +16,11 @@ const color = (index, props = {}) => ({ index, color: [255, 0, 0], material: 'PL
 const optionList = [{ key: 'leveling', label: 'Bed leveling', default: true }, { key: 'flow', label: 'Flow calibration', default: false }];
 
 test('a print that cannot start says why', () => {
-  const block = (options, mapping, rest = {}) => startBlock({ options, mapping, confirmed: false, ...rest });
+  const block = (options, mapping, rest = {}) => startBlock({ options, mapping, ...rest });
   const one = { colors: [color(0)], slots: [slot(0), slot(1)], options: [] };
   const two = { ...one, colors: [color(0), color(1)] };
   assert.equal(block(one, { 0: '0' }), null);
-  assert.equal(block(two, { 0: '0', 1: '1' }, { confirmed: true }), null);
-  assert.match(block(two, { 0: '0', 1: '1' }), /tick the box/);
+  assert.equal(block(two, { 0: '0', 1: '1' }), null);
   assert.match(block(one, { 0: '' }), /Pick a slot/);
   assert.match(block({ ...one, slots: [slot(0, { type: 'PETG' })] }, { 0: '0' }), /slot of color 1/);
   assert.match(block({ ...one, colors: [color(0, { grams: 900 })] }, { 0: '0' }), /enough filament/);
@@ -29,6 +28,26 @@ test('a print that cannot start says why', () => {
   assert.match(block({ ...one, colors: [] }, {}), /Cannot determine/);
   assert.match(block(one, { 0: '0' }, { unconfirmed: true }), /last start/);
   assert.match(block(null, {}, { failed: true }), /could not be loaded/);
+});
+
+test('the stylesheet closes everything it opens', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/styles.css'), 'utf8');
+  assert.deepEqual(esbuild.transformSync(css, { loader: 'css', logLevel: 'silent' }).warnings.map((w) => `${w.location.line}: ${w.text}`), []);
+});
+
+test('each color starts on a slot that can print it', () => {
+  const slots = [slot(0, { type: 'PETG', roll: roll(1, { material: 'PETG' }) }), slot(1, { roll: roll(2, { color: [0, 0, 255] }) }), slot(2)];
+  assert.deepEqual(suggestMapping({ colors: [color(0, { slot: 1 })], slots }), { 0: '1' }, 'the printer knows best');
+  assert.deepEqual(suggestMapping({ colors: [color(0, { slot: 0 })], slots }), { 0: '2' }, 'or else the closest color of that material');
+  assert.deepEqual(suggestMapping({ colors: [color(0, { slot: null, material: 'ABS' })], slots }), { 0: '' });
+});
+
+test('what the printer reports wins over the saved roll', () => {
+  assert.equal(slotDisagrees(slot(0)), null);
+  assert.equal(slotDisagrees(slot(0, { type: 'PETG' })), 'material');
+  assert.equal(slotDisagrees(slot(0, { type: '', color: null })), null, 'nothing reported');
+  assert.equal(slotDisagrees(slot(0, { color: [0, 0, 255] })), 'color');
+  assert.equal(slotDisagrees(slot(0, { type: 'PETG', ready: false })), null);
 });
 
 const page = `
@@ -46,7 +65,7 @@ const page = `
   window.LibraryBridge = { snapshot: () => ({ library: [{ id: 'c', name: 'clip.stl', kind: 'model' }, { id: 'h', name: 'hook.stl', kind: 'model' }], slicer: { printers: ['sim', 'second'] } }) };
   window.opened = []; window.PrinterFilesBridge = { openPrint: (...to) => opened.push(to) };
   window.sent = []; window.broken = []; addEventListener('error', (e) => broken.push(e.message));
-  window.printOptions = null; window.lastStart = null; window.failSlice = '';
+  window.afterSave = null; window.failSpoolman = false; window.printOptions = null; window.lastStart = null; window.failSlice = '';
   const profiles = {
     sim: { processes: Array.from({ length: 9 }, (_, i) => '0.' + (i + 1) + 'mm @sim'), filaments: ['PLA @sim', 'PETG @sim'], imported: ['0.9mm @sim'], defaults: { process: '0.2mm @sim', filament: 'PLA @sim', bedType: 'cool' }, bedTypes: [{ label: 'Cool', value: 'cool' }, { label: 'Hot', value: 'hot' }] },
     second: { processes: ['Fine @second', 'Fast @second'], filaments: ['ABS @second'], defaults: { process: 'Fast @second', filament: 'ABS @second' } },
@@ -55,12 +74,13 @@ const page = `
   window.fetch = async (url, { method = 'GET', body } = {}) => {
     if (method !== 'GET') sent.push([method, url, body && JSON.parse(body)]);
     if (url.endsWith('/dispatch')) { const now = lastStart; if (method === 'POST') lastStart = null; return json(method === 'POST' ? {} : now); }
+    if (url.endsWith('/assignments') && afterSave) printOptions = afterSave;
     if (url.includes('/print-options')) return json(printOptions);
     if (url.startsWith('/api/slicer/profiles')) return json(profiles[new URL(url, location).searchParams.get('printerId')]);
     if (url.endsWith('/project')) return json([{ index: 0, color: '#f00', type: 'PLA', preset: 'Acme PLA' }, { index: 1, color: '#00f', type: 'PLA' }]);
     if (url.endsWith('/send')) return json({ ok: true, content: 'c1' });
     if (url.endsWith('/slice')) return failSlice ? json({ error: failSlice }, 500) : json({ id: 'out', name: 'test.gcode', kind: 'print', addedAt: 0, grams: 12, copies: 1, bedTemp: 40 });
-    if (url === '/api/spoolman') return json({ configured: true, spools: [{ id: 9, remaining_weight: 700, filament: { name: 'Blue', material: 'PLA', color_hex: '0000ff' } }] });
+    if (url === '/api/spoolman') return failSpoolman ? json({ error: 'x' }, 500) : json({ configured: true, spools: [{ id: 9, remaining_weight: 700, filament: { name: 'Blue', material: 'PLA', color_hex: '0000ff' } }] });
     return json({});
   };
   const open = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
@@ -138,37 +158,59 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
   const single = { colors: [color(0)], slots: [slot(0), slot(1, { roll: roll(2, { color: [0, 0, 255] }) })], options: optionList };
   const double = { ...single, colors: [color(0), color(1)] };
 
-  await t.test('a print takes the same two steps and sends the same request', async () => {
-    await open(print(double));
+  const step = () => run(`document.querySelector('dialog[open] [aria-current=step]').textContent`);
+  const visible = () => run(`document.querySelector('dialog[open] .wizard-stage:not([hidden])').innerText`);
+  const alert = () => run(`document.querySelector('dialog[open] .err')?.textContent ?? null`);
+  const next = () => press(button('Next'));
+
+  await t.test('a print goes through its three steps and sends what was chosen', async () => {
+    await open(print({ ...double, print: { estimate: '1h 5m 0s', grams: 20, thumb: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' } }));
     assert.equal(await native(), 0);
-    assert.match(await reason(), /tick the box/);
-    assert.equal(await disabled('Start print'), true);
-    await shot('print.png');
+    assert.equal(await step(), '1. Loaded filament');
+    assert.match(await visible(), /This print needs:/);
+    await shot('print-1.png');
+    await next();
+    assert.equal(await step(), '2. Colors');
     await pick('Slot for color 1', 'Slot 2');
     await pick('Slot for color 2', 'Slot 1');
-    await press(check('I checked the colors'));
+    await shot('print-2.png');
+    await next();
+    assert.equal(await step(), '3. Review');
+    const text = await visible();
+    for (const shown of [/star\.gcode/, /1h 5m/, /20 g/, /Slot 2/, /490 g left/, /bed is clear/]) assert.match(text, shown);
+    assert.equal(await run(`document.querySelectorAll('.print-review img').length`), 1);
     await press(check('Flow calibration'));
-    assert.equal(await reason(), null);
-    await press(button('Start print'));
+    await shot('print-3.png');
     assert.deepEqual(await run('sent'), []);
-    await shot('print-confirm.png');
-    await escape(); // only leaves the confirmation, without asking
-    assert.deepEqual(await titles(), ['Print on Simulator']);
     await press(button('Start print'));
-    await press(button('Confirm'));
     assert.deepEqual(await run('sent'), [['POST', '/api/printers/sim/print', {
       file: 'star.gcode', confirmedShortages: [], confirmedRolls: { 0: 'r2', 1: 'r1' }, mapping: { 0: 1, 1: 0 }, leveling: true, flow: true,
     }]]);
     assert.deepEqual([await titles(), await run('location.hash')], [[], '#control/sim']);
   });
 
+  await t.test('neither a double click nor Enter on an option starts a print', async () => {
+    await open(print(single));
+    await next();
+    const [x, y] = await run(`(() => { const r = ${button('Next')}.getBoundingClientRect(); return [r.right - 20, r.y + r.height / 2]; })()`);
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+    await settle();
+    assert.equal(await step(), '3. Review');
+    await run(`document.querySelector('.wizard-stage:not([hidden]) input[type=checkbox]').focus()`);
+    for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    await settle();
+    assert.deepEqual(await run('sent'), []);
+    assert.deepEqual(await titles(), ['Print on Simulator']);
+  });
+
   await t.test('an approved request sends its own version and shortages', async () => {
     const options = { ...double, colors: [color(0, { grams: 600 }), color(1)] };
     await open(print(options, { queued: { id: 'q', version: 3, title: 'Vase' } }));
-    assert.match(await run(`document.querySelector('.print-note[data-tone=warn]').textContent`), /Warning/);
-    await press(check('I checked the colors'));
+    await next();
+    assert.match(await visible(), /needs 600 g/);
+    await next();
+    assert.match(await visible(), /Vase[^]*needs 600 g/);
     await press(button('Start print'));
-    await press(button('Confirm'));
     assert.deepEqual(await run('sent'), [
       ['POST', '/api/printers/sim/request-file', { id: 'q', version: 3 }],
       ['POST', '/api/printers/sim/print', {
@@ -183,9 +225,9 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
     await escape();
     assert.deepEqual(await titles(), []);
     await open(print(single));
+    await next();
     await pick('Slot for color 1', 'Slot 2');
-    assert.match(await run(`document.querySelector('.print-note[data-tone=warn]').textContent`), /color looks different/);
-    assert.equal(await disabled('Start print'), false); // a warning doesn't stop it
+    assert.match(await visible(), /color looks different/);
     await escape();
     assert.deepEqual(await titles(), ['Print on Simulator', 'Discard changes?']);
     await press(button('Keep editing'));
@@ -194,31 +236,87 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
     assert.deepEqual(await titles(), []);
   });
 
-  await t.test('rolls are saved from the footer, and leaving them asks', async () => {
-    await open(print(single));
-    await press(button('Change rolls'));
+  await t.test('rolls picked in the first step are saved on leaving it, and the colors follow', async () => {
+    const blue = roll(9, { id: 'new', color: [0, 0, 255] });
+    await open(print(single), { before: `afterSave = ${JSON.stringify({ ...single, slots: [slot(0, { roll: blue }), single.slots[1]] })}` });
     await pick('Roll for slot 1', 'Blue');
-    await shot('print-rolls.png');
-    await press(button('Cancel'));
+    assert.match(await visible(), /#9 · PLA/);
+    await escape();
     assert.equal((await titles()).at(-1), 'Discard changes?');
-    await press(button('Discard'));
-    assert.deepEqual([await titles(), await disabled('Start print')], [['Print on Simulator'], false]);
-    await press(button('Change rolls'));
-    await pick('Roll for slot 1', 'Blue');
-    await press(button('Save rolls'));
+    await press(button('Keep editing'));
     assert.deepEqual(await run('sent'), []);
-    await press(button('Confirm'));
+    await next();
     assert.deepEqual(await run('sent'), [['POST', '/api/spools/assignments', { printerId: 'sim', assignments: [{ slot: 0, expectedRollId: 'r1', spoolmanId: 9 }] }]]);
+    assert.equal(await step(), '2. Colors');
+    await next();
+    await press(button('Start print'));
+    assert.deepEqual((await run('sent')).at(-1)[2].confirmedRolls, { 0: 'new' });
+  });
+
+  await t.test('one roll can’t be in two slots', async () => {
+    await open(print(single));
+    await pick('Roll for slot 1', 'Blue');
+    await pick('Roll for slot 2', 'Blue');
+    await next();
+    assert.equal(await step(), '1. Loaded filament');
+    assert.match(await alert(), /more than one slot/);
+    assert.deepEqual(await run('sent'), []);
+  });
+
+  await t.test('the printer’s report comes before the saved roll, and the saved ones stand in for it', async () => {
+    const swapped = { ...single, slots: [slot(0, { type: 'PETG', color: [0, 255, 0] }), slot(1, { ready: false, roll: null })] };
+    await open(print(swapped));
+    assert.match(await visible(), /reports PETG here, but the saved roll was PLA/);
+    assert.equal(await run(`!!${select('Roll for slot 2')}`), false, 'an empty slot has nothing to choose');
+    await shot('print-swapped.png');
+    await next();
+    await next();
+    assert.equal(await step(), '2. Colors');
+    assert.match(await alert(), /slot of color 1/);
+    await open(print({ ...single, reported: false }), { before: 'failSpoolman = true' });
+    assert.match(await visible(), /didn’t say what is loaded/);
+    assert.match(await visible(), /Spoolman is unavailable/);
+  });
+
+  await t.test('the dialog follows the printer by itself and keeps what was chosen', async () => {
+    const wait = () => run('new Promise((r) => setTimeout(r, 5400))');
+    const change = (slots) => run(`printOptions = ${JSON.stringify({ ...single, slots })}; 0`);
+    await open(print(single));
+    assert.equal(await run(`!!${button('Refresh')}`), false);
+    await pick('Roll for slot 1', 'Blue');
+    await change([single.slots[0], slot(1, { type: 'PETG', color: [0, 255, 0] })]);
+    await wait();
+    assert.match(await visible(), /reports PETG here/);
+    assert.match(await visible(), /#9 · PLA/, 'the roll picked is still there');
+    assert.equal(await alert(), null, 'the first step just shows it');
+    await run('printOptions = null; 0'); // no useful answer
+    await open(print(single));
+    await next();
+    await pick('Slot for color 1', 'Slot 2');
+    await next();
+    await change([slot(0, { color: [250, 0, 0] }), single.slots[1]]);
+    await wait();
+    assert.equal(await alert(), null, 'a slot this print doesn’t use');
+    await change([single.slots[0], slot(1, { ready: false })]);
+    await wait();
+    assert.match(await alert(), /loaded in the printer changed/);
+    assert.match(await visible(), /Slot 2/, 'the choice isn’t changed behind their back');
+    await press(button('Start print'));
+    assert.equal(await step(), '2. Colors');
+    assert.deepEqual(await run('sent'), []);
   });
 
   await t.test('an unconfirmed start blocks the next one until someone answers', async () => {
     await open(print(single), { before: `lastStart = { id: 's', fileName: 'old.gcode', by: 'bia', at: Date.now() }` });
-    assert.equal(await disabled('Start print'), true);
-    assert.match(await reason(), /last start/);
+    await next();
+    await next();
+    await press(button('Start print'));
+    assert.match(await alert(), /last start/);
     await shot('unconfirmed.png');
     await press(button('No, it didn’t start'));
     assert.deepEqual(await run('sent'), [['POST', '/api/printers/sim/dispatch', { id: 's', started: false }]]);
-    assert.equal(await disabled('Start print'), false);
+    await press(button('Start print'));
+    assert.equal((await run('sent')).at(-1)[1], '/api/printers/sim/print');
   });
 
   const defaults = {
@@ -295,10 +393,11 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
     await open(print(double), phone);
     assert.equal(await footerVisible(), true);
     await shot('phone-print.png');
-    await press(check('Conferi as cores'));
-    await press(button('Iniciar impressão'));
+    await press(button('Próxima'));
+    await shot('phone-print-2.png');
+    await press(button('Próxima'));
     assert.equal(await footerVisible(), true);
-    await shot('phone-confirm.png');
+    await shot('phone-print-3.png');
     await open('openSlice()', phone);
     assert.equal(await footerVisible(), true);
     await shot('phone-slice.png');

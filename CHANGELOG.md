@@ -18,6 +18,11 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
   they could only be turned on with a button on the settings page.
 
 ### Changed
+- **Printing goes in three steps:** the filament in the printer, the slot of each color, and a
+  review with the picture, time and filament. The first one starts from what the printer reports,
+  or from the last saved rolls if it doesn't answer, and says when the two disagree. It
+  follows the printer while the dialog is open. The review
+  replaces the box to tick and the second confirmation.
 - **Each color of the spool shares chart has its own amount.** Click one to see what is behind
   it, such as the prints, instead of clicking the whole column.
 - **The statement says who filament is owed to.** A print that used the shares of several

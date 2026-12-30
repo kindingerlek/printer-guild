@@ -1768,17 +1768,35 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 }
 .spool-field { display: flex; flex-direction: column; gap: var(--s-6); color: var(--muted); font-size: var(--t-13); font-weight: 600; }
 /* Printing and slicing dialogs */
-.print-sections { display: flex; flex-direction: column; gap: var(--space-section); min-width: 0; }
 .print-section { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-inline); min-width: 0; }
 .print-section > .hub-check { align-self: flex-start; }
-.print-section > .dlg-hint, .print-sections > .dlg-hint { margin: 0; font-size: var(--t-13); }
+.print-section > .dlg-hint { margin: 0; font-size: var(--t-13); }
 :is(.print-dialog, .slice-dialog) h4 { margin: 0; font-size: var(--t-14); }
-.print-rolls-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); }
-.print-loaded-rolls { display: flex; flex-direction: column; gap: var(--space-inline); }
-.print-roll-select { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: var(--space-inline); color: var(--muted); font-size: var(--t-13); }
-.print-roll-card { display: flex; align-items: center; gap: var(--s-10); min-width: 0; min-height: 44px; }
-.print-roll-card strong { color: var(--text); font-size: var(--t-13); font-weight: 600; }
-.print-colors-ok { font-weight: 600; }
+.print-dialog .wizard-stage > .dlg-hint { margin: 0; font-size: var(--t-13); }
+.print-needs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-14); margin: 0; font-size: var(--t-13); }
+.print-needs > span { display: inline-flex; align-items: center; gap: var(--s-6); }
+.print-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--space-inline); }
+/* The control page's card in two lines, so every slot shows without scrolling. */
+.print-slots .spool { flex-flow: row wrap; align-content: flex-start; gap: var(--s-6) var(--s-8); padding: var(--s-10); text-align: start; }
+.print-slots .spool-name { font-size: var(--t-13); font-weight: 600; color: var(--muted); }
+.print-slots .spool-what { flex-direction: row; gap: var(--s-6); }
+.print-slots .spool-reel { width: 20px; height: 20px; border-width: 2px; }
+.print-slots .spool-color { width: 14px; height: 14px; box-shadow: none; }
+.print-slots .spool-left { margin-inline-start: auto; }
+.print-slots :is(.spool-actions, .print-slot-note) { flex: 1 0 100%; min-width: 0; margin-top: 0; justify-content: flex-start; }
+/* The roll's own field already says all this. */
+.print-slots .spool:has(.spool-select-trigger) :is(.spool-meta, .spool-bar, .spool-left) { display: none; }
+.print-slot-note { margin: 0; font-size: var(--t-12); line-height: 1.4; text-align: start; }
+.print-slot-note .swatch { display: inline-block; margin-inline-start: var(--s-6); vertical-align: middle; }
+.print-review { display: flex; align-items: center; gap: var(--s-16); min-width: 0; }
+.print-review > img { flex: none; width: 112px; height: 112px; object-fit: contain; border-radius: var(--r); background: var(--surface-2); }
+.print-review-text { display: grid; flex: 1; gap: var(--s-8); min-width: 0; overflow-wrap: anywhere; }
+.print-review-text > .dlg-hint { margin: 0; }
+.print-review-rolls { display: grid; gap: var(--space-inline); margin: 0; padding: 0; list-style: none; font-size: var(--t-13); }
+.print-review-rolls li { display: flex; align-items: center; gap: var(--space-inline); }
+.print-review-rolls .swatch { flex: none; }
+.print-review-roll { display: grid; flex: 1; min-width: 0; }
+.print-review-roll small { color: var(--muted); font-size: var(--t-12); }
 .map-row .slot-swatch { flex: none; box-sizing: border-box; width: 18px; height: 18px; }
 /* The words tell a warning from an error; the color only helps. */
 .print-note { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-inline); font-size: var(--t-13); line-height: 1.5; text-align: start; overflow-wrap: anywhere; }
@@ -1787,9 +1805,6 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .dlg-reason { margin: 0; color: var(--muted); font-size: var(--t-13); text-align: end; }
 dialog.modal > .dlg .dlg-actions > :is(.print-note, .dlg-reason) { flex: 1 0 100%; }
 dialog.modal > .dlg .dlg-actions > .print-note { text-align: start; }
-@media (max-width: 550px) { .print-roll-select { grid-template-columns: 1fr; gap: var(--space-label); } }
-.btn.primary.confirm-warning { background: var(--warn); border-color: var(--warn); color: var(--surface); }
-.btn.primary.confirm-warning:hover:not(:disabled) { background: color-mix(in srgb, var(--warn) 85%, var(--surface)); }
 .filament-stop { display: flex; flex-direction: column; gap: var(--space-label); }
 .filament-debit { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-inline); padding: var(--s-12); border: 1px solid var(--border); border-radius: var(--r); }
 .filament-debit > .hub-field { width: 100%; }
@@ -3345,7 +3360,6 @@ dialog[tabindex="-1"]:focus { outline: none; }
     box-shadow: 0 2px 0 #2a1507;
   }
   .btn.primary { background-color: var(--accent); }
-  .btn.primary.confirm-warning { background-color: var(--warn); }
   .dlg .btn.danger, .dlg .btn.danger:hover:not(:disabled), .act-power[aria-checked="true"], .act-power[aria-checked="true"]:hover:not(:disabled) { background-color: var(--danger); }
   .act-light[aria-checked="true"], .act-light[aria-checked="true"]:hover:not(:disabled) { background-color: var(--accent); }
 

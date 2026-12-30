@@ -1977,17 +1977,29 @@ async function printOptionsWithRolls(printer, filename, known = library.findByNa
     colors = [{ index: 0, material: known.material, color: null, slot: 0 }];
   }
   colors = withLibraryGrams(filename, colors, known);
-  const multi = !!printer.state.slots?.length || !!result.slots?.length;
-  const sourceSlots = result.slots?.length
-    ? result.slots
-    : multi
-      ? printer.state.slots
-      : [{ index: 0, ready: true, type: '', color: null }];
   const rolls = spools.list().filter((roll) => roll.printerId === printer.state.id);
+  // What the printer says is loaded now, or else what it last said, or else the saved rolls.
+  const reported = !!result.slots?.length && result.reported !== false;
+  const saved = rolls.some((roll) => roll.slot > 0) ? rolls.map((roll) => roll.slot).sort((a, b) => a - b) : [0];
+  const sourceSlots = [result.slots, printer.state.slots].find((list) => list?.length)
+    || saved.map((index) => ({ index, ready: true, type: '', color: null }));
+  // One slot the printer never talks about is a single extruder, not an old report.
+  const single = !reported && !printer.state.slots?.length && !result.slots?.length && saved.join() === '0';
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rollFor(user, rolls.find((roll) => roll.slot === slot.index), requester) || null }));
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
-  return { ...result, colors, slots, unknownPrinter, content: library.sentHash(known, printer.state.id, filename) };
+  return { ...result, colors, slots, reported, single, unknownPrinter, print: fileSummary(known, user), content: library.sentHash(known, printer.state.id, filename) };
+}
+// What to show of a file before printing it.
+function fileSummary(known, user) {
+  if (!known) return null;
+  const item = known.id ? known : null;
+  return {
+    estimate: known.estimate || null,
+    grams: known.grams || null,
+    material: known.material || null,
+    thumb: item?.thumb && user && seesItem(user, item) ? `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}` : null,
+  };
 }
 
 // A queued request's approved file, for someone who may see the request.
@@ -1996,6 +2008,7 @@ function requestToPrint(user, { id, version }) {
   if (!item || (item.ownerId !== user.id && !can(user, 'requests:view', 'all')))
     throw Object.assign(new Error('Not found'), { status: 404 });
   const asked = dispatch.approved(item.id, version);
+  asked.known.estimate = item.estimate;
   // Slices made here also know their printer and colors.
   const own = library.items.find((i) => i.kind === 'print' && i.sha256 === asked.sha256);
   if (own) Object.assign(asked.known, { slicedFor: own.slicedFor, ...(own.colors?.length ? { colors: own.colors } : {}) });
