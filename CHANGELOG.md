@@ -6,7 +6,7 @@ status bar, with a link to its release.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
-## Unreleased
+## 0.32.0 — 2026-12-29
 
 ### Added
 - **Guild theme:** a craftsman's workshop, light only. Walnut and brass frames,
@@ -25,6 +25,8 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
   replaces the box to tick and the second confirmation.
 - **Each color of the spool shares chart has its own amount.** Click one to see what is behind
   it, such as the prints, instead of clicking the whole column.
+- **The G-code preview is smoother on phones.** Turning, zooming and going through the layers
+  draw a lighter print, and the details come back when you stop.
 - **The statement says who filament is owed to.** A print that used the shares of several
   people has an entry for each, and they looked the same.
 
