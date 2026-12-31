@@ -2,6 +2,7 @@ import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { hubSettings } from '../hubSettings';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Badge } from '../components/Badge';
@@ -150,6 +151,7 @@ export function VersionsDialog({
       setBusy(false);
     }
   }
+  const { versionDays } = hubSettings();
   return (
     <Modal
       size="large"
@@ -161,9 +163,12 @@ export function VersionsDialog({
     >
       <Modal.Body>
         <p className="dlg-hint">
-          {i18n.t(
-            'A replaced version keeps its file for 30 days. After that the file and what was sliced from it are deleted, and only the history stays. Pin a version to keep it.'
-          )}
+          {versionDays
+            ? i18n.t(
+                'A replaced version keeps its file for {{count}} days. After that the file and what was sliced from it are deleted, and only the history stays. Pin a version to keep it.',
+                { count: versionDays }
+              )
+            : i18n.t('Replaced versions keep their files.')}
         </p>
         {item.can?.addVersion && (
           <form

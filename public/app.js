@@ -252,6 +252,7 @@ function connect() {
   for (const name of ['maintenance', 'notifications', 'queue', 'slicer', 'status']) es.addEventListener(name, () => window.dispatchEvent(new Event(`hub:${name}`)));
   // Anything missed while the connection was down.
   es.addEventListener('snapshot', () => { for (const name of ['notifications', 'queue']) window.dispatchEvent(new Event(`hub:${name}`)); });
+  es.addEventListener('hub-settings', (e) => window.HubChrome.update({ hub: { ...window.HubChrome.snapshot().hub, settings: JSON.parse(e.data) } }));
   es.addEventListener('spoolman-change', () => window.dispatchEvent(new Event('hub:spoolman-change')));
   es.onerror = async () => {
     window.HubChrome.update({ live: false }); // EventSource reconnects on its own...

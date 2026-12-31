@@ -21,6 +21,7 @@ import { JobLogPage } from './jobs/JobLogPage';
 import { LibraryPage } from './library/LibraryPage';
 import { ControlPage } from './control/ControlPage';
 import { HomeAssistantPage } from './settings/HomeAssistantPage';
+import type { HubSettings } from './hubSettings';
 import { GeneralSettings } from './settings/GeneralSettings';
 import { PrinterSettings } from './settings/PrinterSettings';
 import { SlicerConnectionPage } from './settings/SlicerConnectionPage';
@@ -44,7 +45,13 @@ import { useTooltip } from './components/Tooltip';
 import { bytes } from './library/types';
 import { useHubStatus, useUploads, type HubStatus, type Upload } from './hubStatus';
 
-type Hub = { version: string; released?: string; development?: { branch: string; worktree: string } };
+type Hub = {
+  version: string;
+  released?: string;
+  development?: { branch: string; worktree: string };
+  settings?: HubSettings;
+  pushPrompt?: boolean;
+};
 type ChromeState = {
   user: User | null;
   hub: Hub | null;
@@ -704,7 +711,7 @@ export function App() {
   return (
     <>
       <Header view={view} state={chrome} />
-      {chrome.user && <PushPrompt key={chrome.user.id} user={chrome.user.id} />}
+      {chrome.user && <PushPrompt asks={chrome.hub?.pushPrompt !== false} key={chrome.user.id} user={chrome.user.id} />}
       <StatusLine
         state={chrome}
         summary={summary}

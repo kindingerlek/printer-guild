@@ -27,6 +27,15 @@ services:
       DETECTOR_URL: ${DETECTOR_URL-http://detector:3333}
       DETECTOR_HUB_URL: ${DETECTOR_HUB_URL:-http://printer-guild:3000}
       TZ: ${TZ:-UTC}
+      # Limits and how long things are kept: Settings → General, or here, which fixes
+      # them. 0 days keeps for good (docs/installation.md#limits-and-retention).
+      VERSION_RETENTION_DAYS: ${VERSION_RETENTION_DAYS:-}
+      NOTIFICATION_RETENTION_DAYS: ${NOTIFICATION_RETENTION_DAYS:-}
+      SESSION_DAYS: ${SESSION_DAYS:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-}
+      MAX_REQUEST_MB: ${MAX_REQUEST_MB:-}
+      # false: don't offer push notifications on the first visit.
+      PUSH_PROMPT: ${PUSH_PROMPT:-true}
       # Home Assistant over MQTT, set up in Settings → Home Assistant,
       # or here, which takes priority (docs/home-assistant.md).
       HA_MQTT_URL: ${HA_MQTT_URL:-}

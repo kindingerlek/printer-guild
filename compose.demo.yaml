@@ -14,6 +14,7 @@ services:
       SPOOLMAN_URL: http://spoolman:8000
       DETECTOR_URL: http://simulated-detector:3333
       TZ: ${TZ:-UTC}
+      PUSH_PROMPT: ${PUSH_PROMPT:-false} # every new test instance would ask again
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     volumes:

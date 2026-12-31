@@ -25,7 +25,7 @@ user. Only the sign-in page and `/api/health` are open.
   changed follow the new profile.
 - **Account** (your name, top right): change your password, see the devices
   you're signed in on, and sign them out.
-- Sessions last 30 days and renew as you use them. Untick *Keep me signed in*
+- Sessions last 30 days, or what is set under **Settings → General**. Untick *Keep me signed in*
   for a session that ends when the browser closes, or after 12 hours.
 - Changing or resetting a password signs that user out everywhere else. That, and
   *Sign out other devices*, also ends their keys for desktop slicers: create new ones.

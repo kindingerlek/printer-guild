@@ -158,7 +158,7 @@ Spoolman's own comment.
 ## Files: library, uploads and starting prints
 
 - **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
-  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
+  files (up to 512 MB, unless an admin changed it) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
   each file was sliced for, and suggests a matching printer. **Send** copies the
   file to a printer. **Print…** sends it if needed, then opens the print dialog.
@@ -520,7 +520,7 @@ If the detector or the camera stops answering, the print goes on. See
 
 **Management → My requests** lists everything you asked to print and where it is: in
 review, approved, in the queue, printing or printed. **New request** opens the form.
-The file can have up to 100 MB.
+The file can have up to 100 MB, unless an admin changed it.
 The buttons above the list filter it by status, and each page shows ten requests.
 
 - **Add to print queue** is there for approved requests that weren't printed, with a
