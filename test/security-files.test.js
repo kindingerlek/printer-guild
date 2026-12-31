@@ -142,7 +142,7 @@ test('uploading such a .3mf leaves the hub running', async () => {
       ['lying.3mf', PICTURE, 100],
       ['settings.3mf', SETTINGS, 100],
     ]) {
-      const res = await fetch(`${hub.base}/api/library?name=${name}`, {
+      const res = await fetch(`${hub.base}/api/library?name=${name}${await hub.into(hub.admin)}`, {
         method: 'POST',
         headers: { Origin: hub.base, Cookie: hub.admin },
         body: bomb(entry, 40 * MB, stated),

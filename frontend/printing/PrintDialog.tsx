@@ -58,6 +58,8 @@ interface Options {
   reported?: boolean; // false: the printer didn't answer, so the slots are the last known ones
   single?: boolean; // one extruder, without slots
   unknownPrinter?: boolean;
+  test?: boolean; // the file is marked as a test
+  finished?: boolean; // its last print may still be on the bed
   print?: { estimate: string | null; grams: number | null; material: string | null; thumb: string | null } | null;
   content?: string | null; // which of the library's files is on the printer, if known
 }
@@ -156,11 +158,13 @@ export function startBlock({
   mapping,
   failed = false,
   unconfirmed = false,
+  bedClear = true,
 }: {
   options: Options | null;
   mapping: Record<number, string>;
   failed?: boolean;
   unconfirmed?: boolean;
+  bedClear?: boolean; // only asked about after a finished print
 }): string | null {
   if (unconfirmed) return i18n.t('First answer whether the last start worked.');
   if (!options) return failed ? i18n.t('The print options could not be loaded.') : null; // the dialog says it is loading
@@ -178,6 +182,7 @@ export function startBlock({
   const used = new Set(options.colors.map((color) => mapping[color.index]));
   if (used.size === 1 && shortageDetails(options, mapping).length)
     return i18n.t('The chosen roll does not have enough filament.');
+  if (options.finished && !bedClear) return i18n.t('Confirm that the bed is clear.');
   return null;
 }
 
@@ -484,12 +489,15 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
   const [options, setOptions] = useState<Options | null>(null),
     [mapping, setMapping] = useState<Record<number, string>>({}),
     [checks, setChecks] = useState<Record<string, boolean>>({}),
-    [choices, setChoices] = useState<Record<number, number>>({}); // slot -> spool picked for it
+    [choices, setChoices] = useState<Record<number, number>>({}), // slot -> spool picked for it
+    [bedClear, setBedClear] = useState(false);
   const [error, setError] = useState(''),
     [startFailed, setStartFailed] = useState(false),
     [busy, setBusy] = useState(false);
   const [catalog, setCatalog] = useState<CatalogRoll[] | null>(null),
     [catalogError, setCatalogError] = useState('');
+  // Whether it's a test, once someone says so; until then, as the file.
+  const [test, setTest] = useState<boolean | null>(null);
   const [fileName, setFileName] = useState(request.file);
   const [unconfirmed, setUnconfirmed] = useState(false),
     [attempts, setAttempts] = useState(0);
@@ -562,6 +570,7 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
       );
     latest.current = value;
     setOptions(value);
+    if (!value.finished) setBedClear(false); // it was about that print
     setMapping(next);
     // An empty slot has no roll to choose.
     setChoices((picked) =>
@@ -727,6 +736,8 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
         ),
         mapping: Object.fromEntries(Object.entries(mapping).map(([key, value]) => [key, Number(value)])),
         ...checks,
+        ...(test === null ? {} : { test }),
+        ...(options.finished ? { bedClear } : {}),
       });
       close();
       location.hash = `#control/${encodeURIComponent(request.printerId)}`; // to follow the print
@@ -744,7 +755,8 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
   const changed =
     picks.length > 0 ||
     !!options?.colors.some((color) => (mapping[color.index] ?? '') !== suggested[color.index]) ||
-    !!options?.options.some((option) => !!checks[option.key] !== !!option.default);
+    !!options?.options.some((option) => !!checks[option.key] !== !!option.default) ||
+    (test !== null && test !== !!options?.test);
 
   const resend = request.libraryItem && (
     <Button
@@ -862,7 +874,7 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
         },
         {
           title: 'Review',
-          check: () => startBlock({ options, mapping, unconfirmed }) || undefined,
+          check: () => startBlock({ options, mapping, unconfirmed, bedClear }) || undefined,
           content: (
             <>
               <Review request={request} fileName={fileName} options={options} mapping={mapping} />
@@ -874,15 +886,31 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
                   onChange={(event) => setChecks({ ...checks, [option.key]: event.target.checked })}
                 />
               ))}
+              <Checkbox
+                label={i18n.t('Test print')}
+                checked={test ?? !!options.test}
+                onChange={(event) => setTest(event.target.checked)}
+              />
               {shortageNotes}
               {options.unknownPrinter && (
                 <Note tone="warn" role="note">
                   {i18n.t('Target printer unknown, check before printing')}
                 </Note>
               )}
-              <Note tone="warn" role="note">
-                {i18n.t('Make sure the bed is clear before starting.')}
-              </Note>
+              {options.finished ? (
+                <Checkbox
+                  label={i18n.t('The last print is off the bed and the bed is clear')}
+                  checked={bedClear}
+                  onChange={(event) => {
+                    setError('');
+                    setBedClear(event.target.checked);
+                  }}
+                />
+              ) : (
+                <Note tone="warn" role="note">
+                  {i18n.t('Make sure the bed is clear before starting.')}
+                </Note>
+              )}
             </>
           ),
         },

@@ -328,8 +328,8 @@ test('over the API: accounts, files, printers and settings', async () => {
 
     const upload = async (path_, who, text) =>
       (await fetch(`${hub.base}${path_}`, { method: 'POST', headers: { Origin: hub.base, Cookie: who }, body: text })).json();
-    const file = await upload('/api/library?name=box.gcode', cookie, sliced);
-    const share = (users) => hub.call(`/api/library/${file.id}/shares`, { cookie, method: 'PUT', body: { users } });
+    const file = await upload(`/api/library?name=box.gcode${await hub.into(cookie)}`, cookie, sliced);
+    const share = (users) => hub.share(cookie, 'Files', { users });
     await share({ [ana.id]: 'use' });
     await share({ [ana.id]: 'edit' }); // still shared
     assert.deepEqual(await types(hers), ['account.login', 'library.shared']);

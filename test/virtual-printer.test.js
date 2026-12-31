@@ -178,6 +178,77 @@ test('bakes G-code into a light solid with the same outlines and height', () => 
   assert.equal(bake(() => ['G28'], true), null);
 });
 
+test('a sloped part is baked without gaps, each filament where it printed', async () => {
+  const { data } = shapes.gcode({ shape: 'cone', min: 70, printer: 'kobrax', weights: [12, 6] });
+  const lines = data.toString().split('\n'), baked = bake(() => lines, true), { mesh, height } = stl(baked);
+  assert.ok(mesh.count / 3 < 40000);
+  // Seen from above, the tops cover as much as the bottom outline.
+  const P = mesh.position;
+  let tops = 0;
+  for (let i = 0; i < P.length; i += 9) {
+    tops += Math.abs((P[i + 3] - P[i]) * (P[i + 8] - P[i + 2]) - (P[i + 5] - P[i + 2]) * (P[i + 6] - P[i])) / 2;
+    const middle = (P[i + 1] + P[i + 4] + P[i + 7]) / 3 / height;
+    if (Math.abs(middle - 0.5) > 0.03) assert.equal(mesh.tools[i / 9], middle < 0.5 ? 0 : 1);
+  }
+  const loop = stl(baked).outlines(0.3)[0];
+  const bottom = Math.abs(loop.reduce((sum, [x, z], i) => { const [u, v] = loop[(i + 1) % loop.length]; return sum + (x * v - u * z) / 2; }, 0));
+  assert.ok(Math.abs(tops / bottom - 1) < 0.02, `${tops} of ${bottom}`);
+
+  const sim = new MockDriver({ id: 'a', multiColor: true }, {});
+  await sim.upload('two.gcode', data);
+  await sim.startPrint('two.gcode', { mapping: { 0: 1, 1: 0 } });
+  Object.assign(sim.sim, { status: 'paused', progress: 90 });
+  sim.useBaked('k', baked);
+  assert.deepEqual(sim.scene().colors, [[239, 96, 163], [241, 240, 237]]);
+  const two = sim.captureFrame().data;
+  sim.lastStart.mapping = { 0: 1 };
+  assert.equal(sim.scene().colors, undefined);
+  assert.ok(!sim.captureFrame().data.equals(two));
+});
+
+test('a print in vase mode is hollow, with a bottom and an open top', async (t) => {
+  const at = (i, z) => { const a = (i / 72) * 2 * Math.PI, r = 20 + z / 5; return `X${(110 + r * Math.cos(a)).toFixed(3)} Y${(110 + r * Math.sin(a)).toFixed(3)} Z${z.toFixed(3)}`; };
+  const vase = (filled) => {
+    const out = ['; estimated printing time (normal mode) = 1h 0m 0s', 'M83', 'G90'];
+    for (let l = 1; l <= 100; l++) {
+      out.push(';LAYER_CHANGE', ';TYPE:Outer wall');
+      if (l === 1) out.push(`G1 ${at(0, 0.4)} F9000`);
+      for (let i = 1; i <= 72; i++) out.push(`G1 ${at(i, (l <= 3 ? l : l - 1 + i / 72) * 0.4)} E.09`);
+      if (l <= 3 || filled(l)) out.push(';TYPE:Sparse infill', `G1 X100 Y110 F9000`, 'G1 X120 Y110 E.5', `G1 ${at(0, l * 0.4)} F9000`);
+    }
+    return out;
+  };
+  // How far apart the outlines are on each side of the middle, at a height.
+  const sizes = (model, h) => model.outlines(h).map((loop) => Math.max(...loop.map(([x]) => x))).sort((a, b) => a - b);
+  const lines = vase(() => false), data = bake(() => lines, true), model = stl(data);
+  assert.ok(model.hollow);
+  assert.equal(sizes(model, 0.6).length, 1, 'the bottom is solid');
+  for (const h of [2, 20, 39.8]) {
+    const [inner, outer] = sizes(model, h);
+    assert.ok(Math.abs(outer - inner - 0.8) < 0.2, `${h}: ${inner} to ${outer}`);
+  }
+  // Nothing closes the top.
+  const P = model.mesh.position;
+  for (let i = 0; i < P.length; i += 9) if ([1, 4, 7].every((k) => P[i + k] > 39)) assert.ok(Math.hypot(P[i], P[i + 2]) > 20);
+  // With filling, or only a few layers without it, it's solid.
+  for (const filled of [() => true, (l) => l % 3 === 0]) {
+    const other = stl(bake(() => vase(filled), true));
+    assert.ok(!other.hollow);
+    assert.equal(sizes(other, 20).length, 1);
+  }
+  // The camera shows it rather than the solid it was sliced from.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vase-model-')), file = path.join(dir, 'a.stl');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(file, bake(() => vase(() => true), true));
+  const sim = new MockDriver({ id: 'a' }, {});
+  await sim.upload('vase.gcode', Buffer.from(lines.join('\n')));
+  await sim.startPrint('vase.gcode');
+  sim.useModel({ key: 'own', item: 'i', file });
+  assert.equal(sim.model().key, 'own');
+  sim.useBaked('baked', data);
+  assert.equal(sim.model().key, 'baked');
+});
+
 test('a file without a model shows the baked one, never a ready-made part', async (t) => {
   const hub = await startHub({ printers: [{ id: 'sim', name: 'Sim', type: 'mock', multiColor: true, speed: 1 }] });
   t.after(() => hub.stop());
@@ -210,7 +281,7 @@ test('the hub finds the model of a print, and gives it only for that print', asy
     assert.equal(res.status, 200, await res.text());
   };
   const model = shapes.stl('gear');
-  await send('/api/library?name=gear.stl', model);
+  await send(`/api/library?name=gear.stl${await hub.into(cookie)}`, model);
   await send('/api/printers/sim/upload?name=Gear_KobraX.gcode', shapes.gcode({ shape: 'gear', grams: 5, min: 30, printer: 'kobrax' }).data);
   await hub.call('/api/spools', { cookie, body: { printerId: 'sim', slot: 0, material: 'PLA' } });
   const options = (await hub.call('/api/printers/sim/print-options?file=Gear_KobraX.gcode', { cookie })).data;

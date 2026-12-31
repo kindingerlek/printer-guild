@@ -1,4 +1,5 @@
 import type { PowerPrinter } from '../printers/PowerControls';
+import type { Watch } from '../printers/FailureWatch';
 
 export interface ControlPrinter {
   id: string;
@@ -8,6 +9,7 @@ export interface ControlPrinter {
   ownJob?: string; // the running print, when only their own can be stopped
   light?: boolean;
   error?: string;
+  watch?: Watch;
   cameraCrop?: { x: number; y: number; w: number; h: number } | null;
   job?: {
     file?: string;

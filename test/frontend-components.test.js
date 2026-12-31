@@ -352,6 +352,8 @@ test('job log filters and totals preserve completed and failed job accounting', 
     { ...base, id: '3', outcome: 'printing', quantity: 5 },
     { ...base, id: '4', printerId: 'other', item: 'Other', file: 'other.gcode', outcome: 'completed' },
   ];
+  const tests = [{ ...jobs[0], id: 'a', test: true }, { ...jobs[0], id: 'b' }];
+  assert.deepEqual(['', 'only', 'none'].map((which) => filterJobs(tests, 'all', '', '', which).map((job) => job.id).join('')), ['ab', 'a', 'b']);
   const list = filterJobs(jobs, 'all', 'sim', 'PART');
   assert.equal(list.length, 3);
   const totals = summarizeJobs(list);
@@ -389,13 +391,19 @@ test('library filters nested folders, tags and search without mixing unfiled ite
   );
 });
 
-test('library edit and folder dialogs expose file metadata and folder context', () => {
-  const html = componentModule.exports.renderLibraryDialogs();
-  assert.match(html, /Edit file/);
-  assert.match(html, /model/);
-  assert.match(html, /\.stl/);
-  assert.match(html, /Inside Parts/);
-  assert.match(html, /Tags/);
+test('renaming, moving and tagging a file each have a dialog with only their own fields', () => {
+  const { rename, move, tag, folder } = componentModule.exports.renderLibraryDialogs();
+  assert.match(rename, /Rename file/);
+  assert.match(rename, /name="name"[^>]*value="model"/);
+  assert.match(rename, /\.stl/);
+  assert.doesNotMatch(rename, /name="tags"|type="search"/);
+  assert.match(move, /Move file/);
+  assert.match(move, /type="search"/);
+  assert.doesNotMatch(move, /name="tags"|name="name"/);
+  assert.match(tag, /Tag file/);
+  assert.match(tag, /name="tags"[^>]*value="PLA"/);
+  assert.doesNotMatch(tag, /type="search"|name="name"/);
+  assert.match(folder, /Inside Parts/);
 });
 
 test('library does not enable sending a file to an incompatible simulated printer', () => {
@@ -1113,10 +1121,11 @@ test('signed-in devices start with the last one used', () => {
 test('library row offers only what the user may do with that file', () => {
   const { renderLibraryRow, inScope } = componentModule.exports;
   const row = (more) => signedIn('operator', () => renderLibraryRow({ version: 3, ...more }));
-  const all = { edit: true, share: true, versions: true, addVersion: true },
-    none = { edit: false, share: false, versions: false, addVersion: false };
-  const mine = row({ access: 'owner', can: all, ownerName: 'me', shares: { users: { a: 'use' } } });
-  for (const label of ['Versions…', 'Share…', 'Rename, move or tag…', 'Delete…', 'Download'])
+  const all = { edit: true, remove: true, move: true, link: true, share: true, versions: true, addVersion: true },
+    none = { edit: false, remove: false, move: false, link: false, share: false, versions: false, addVersion: false };
+  const mine = row({ access: 'owner', can: all, ownerName: 'me', folder: 'A', viaFolder: { users: { a: 'use' } } });
+  assert.doesNotMatch(mine, />Share…</, 'only projects and folders are shared');
+  for (const label of ['Versions…', 'Link to a model…', 'Mark as test', 'Rename…', 'Move…', 'Tag…', 'Delete…', 'Download'])
     assert.ok(mine.includes(`>${label}<`), label);
   assert.match(mine, /aria-label="Shared"/);
   assert.match(mine, /<button[^>]*aria-label="Version 3"[^>]*>v3</);
@@ -1125,12 +1134,25 @@ test('library row offers only what the user may do with that file', () => {
   assert.match(theirs, /From ana/);
   assert.match(theirs, /<span class="lib-mark">v3</);
   assert.match(theirs, /Request print…/);
-  assert.doesNotMatch(theirs, /Versions…|Share…|Rename|Delete…/);
+  assert.doesNotMatch(theirs, /Versions…|Rename|Delete…|Link to|Mark as test/);
+  // What a colleague added to the user's project can be organized or taken out, not deleted.
+  const added = row({ access: 'edit', can: { ...all, remove: false }, ownerName: 'ana', folder: 'A' });
+  assert.match(added, />Take out of the project…</);
+  assert.match(added, /draggable="true"/);
+  assert.doesNotMatch(added, /Delete…/);
+  // A file is a test on its own, or through its model, where it's changed.
+  assert.match(row({ access: 'owner', can: all, test: true, isTest: true }), />Test<[\s\S]*>Not a test</);
+  const through = row({ access: 'owner', can: all, isTest: true });
+  assert.match(through, />Test</);
+  assert.doesNotMatch(through, /Not a test|Mark as test/);
+  // A print file linked to its model has versions of its own, one sliced here doesn't.
+  assert.match(row({ access: 'owner', can: all, modelId: 'm', linked: 'auto' }), /Versions…/);
+  assert.doesNotMatch(row({ access: 'owner', can: all, modelId: 'm' }), /Versions…/);
   assert.deepEqual(
     ['owner', 'edit', 'use', 'all'].map((access) =>
-      ['mine', 'shared', 'others'].find((scope) => inScope({ access }, scope))
+      ['mine', 'loose', 'shared', 'others'].find((scope) => inScope({ access }, scope))
     ),
-    ['mine', 'shared', 'shared', 'others']
+    ['loose', 'shared', 'shared', 'others']
   );
 });
 
@@ -1181,10 +1203,119 @@ test('library sidebar marks one place and counts every kind of file', () => {
     canFolder: true,
   });
   assert.equal((html.match(/aria-current="true"/g) || []).length, 1);
-  assert.match(html, /My files<\/span><span class="count">2</);
+  assert.match(html, /My files<\/span><span class="count">1</);
+  assert.match(html, /To organize<\/span><span class="count">1</);
   assert.match(html, /Shared with me<\/span><span class="count">1</);
   assert.match(html, /aria-label="Actions for folder A\/B"/);
   assert.match(html, /aria-label="Subfolders of A"/);
+});
+
+test('files go in the open project, and tests show on their own', () => {
+  const { placeIn, isProject, groupItems, inProjectOf, splitTests } = componentModule.exports;
+  const root = { ownerName: 'Ana', ownerId: 'a', name: 'Team' };
+  const info = {
+    projects: ['Work/Box'],
+    shared: [
+      { ...root, id: 's', folders: ['Lid', 'Lid/Old', 'Notes'], projects: ['Lid'], access: 'edit' },
+      { ...root, id: 'p', folders: ['Sub'], projects: [], inProject: true, access: 'edit' },
+      { ...root, id: 'u', folders: [], projects: [''], access: 'use' },
+    ],
+  };
+  const at = (scope, folder) => placeIn(info, scope, folder);
+  assert.deepEqual([at('mine', ''), at('mine', 'Work'), at('mine', 'Work/Boxes'), at('loose', '')], [null, null, null, null]);
+  assert.deepEqual([at('mine', 'Work/Box'), at('mine', 'Work/Box/Old')], [{ folder: 'Work/Box' }, { folder: 'Work/Box/Old' }]);
+  assert.deepEqual(
+    ['s', 's/Notes', 's/Lid/Old', 'p/Sub', 'u'].map((folder) => at('shared', folder)),
+    [null, null, { share: 's', folder: 'Lid/Old' }, { share: 'p', folder: 'Sub' }, null]
+  );
+  assert.deepEqual([isProject(info, 'mine', 'Work'), isProject(info, 'shared', 's/Lid'), isProject(info, 'shared', 'u')], [false, true, true]);
+  const files = [
+    { id: 'm', name: 'a.stl', kind: 'model', addedAt: 1 },
+    { id: 't', name: 'a_t.gcode', kind: 'print', modelId: 'm', test: true, isTest: true, addedAt: 1 },
+    { id: 'n', name: 'b.gcode', kind: 'print', addedAt: 1 },
+  ];
+  assert.deepEqual(groupItems(files, '', new Set(), '', 'test').flatMap(({ item, prints }) => [item.id, ...prints.map((p) => p.id)]), ['t']);
+  const { tests, rest } = splitTests(groupItems(files, '', new Set(), '', 'all'));
+  const ids = (groups) => groups.map(({ item, prints }) => [item.id, ...prints.map((p) => p.id)].join());
+  assert.deepEqual([ids(tests), ids(rest).sort()], [['t'], ['m', 'n']], 'also the test print of a model that isn’t one');
+  assert.deepEqual(inProjectOf([{ path: 'Box/In' }, { path: 'Box' }, { path: 'Boxes' }], 'Work/Box').map(({ path }) => path), ['In', '', 'Boxes']);
+});
+
+test('the project explorer lists what leads to a project, and searches them all', () => {
+  const { projectPlaces, visiblePlaces } = componentModule.exports;
+  const info = {
+    projects: ['Batente', 'Utilidades/Coletor'],
+    shared: [
+      { id: 's', name: 'Team', ownerName: 'Ana', ownerId: 'a', folders: ['Lid', 'Notes'], projects: ['Lid'], access: 'edit' },
+      { id: 'u', name: 'Only use', ownerName: 'Ana', ownerId: 'a', folders: [], projects: [''], access: 'use' },
+    ],
+  };
+  const folders = ['Utilidades/Coletor/Peças', 'Utilidades', 'Vazia', 'Utilidades/Coletor', 'Batente'];
+  const places = projectPlaces(info, folders, { none: true });
+  assert.deepEqual(places.map(({ id, pick }) => (pick ? id : `(${id})`)),
+    ['', 'Batente', '(Utilidades)', 'Utilidades/Coletor', 'Utilidades/Coletor/Peças', '(//shared)', '(share:s)', 'share:s/Lid']);
+  const shown = (open, query = '') => visiblePlaces(places, new Set(open), query).map(({ place, depth }) => `${depth}${place.id}`);
+  assert.deepEqual(shown([]), ['0', '0Batente', '0Utilidades', '0//shared']);
+  assert.deepEqual(shown(['Utilidades', '//shared', 'share:s']), ['0', '0Batente', '0Utilidades', '1Utilidades/Coletor', '0//shared', '1share:s', '2share:s/Lid']);
+  assert.deepEqual(shown([], 'pecas'), ['0Utilidades/Coletor/Peças'], 'also in closed folders, without accents');
+  assert.deepEqual(shown([], 'utilidades'), ['0Utilidades/Coletor', '0Utilidades/Coletor/Peças'], 'by the folder it is in');
+  assert.deepEqual(projectPlaces(info, folders, { only: 'Utilidades/Coletor' }).map(({ id, parent }) => [id, parent]),
+    [['Utilidades/Coletor', null], ['Utilidades/Coletor/Peças', 'Utilidades/Coletor']]);
+});
+
+test('several files are marked as tests, or not when all are', () => {
+  const { testChange } = componentModule.exports;
+  const file = (id, more = {}) => ({ id, can: { edit: true }, ...more });
+  const own = file('own', { test: true, isTest: true }), byModel = file('child', { isTest: true });
+  const of = (...items) => { const { label, targets, denied } = testChange(items); return [label, targets.map((i) => i.id), !!denied]; };
+  assert.deepEqual(of(file('a'), file('b'), own), ['Mark as test', ['a', 'b'], false]);
+  assert.deepEqual(of(own, byModel), ['Not a test', ['own'], false]);
+  assert.deepEqual(of(byModel), ['Not a test', [], true], 'it follows its model');
+  assert.deepEqual(of(file('a'), { ...file('b'), can: {} })[2], true, 'not allowed for all');
+});
+
+test('folders and projects picked together go only where all of them can', () => {
+  const { destinationOf, moveNotes, removalOf, topmost } = componentModule.exports;
+  const info = { mine: [], names: {}, shared: [], projects: ['Hook', 'Home/Lamp'] };
+  const file = { id: 'f', name: 'f.stl', folder: 'Hook', access: 'owner' };
+  assert.equal(destinationOf(info, ['Hook', 'Home'], []), 'folder');
+  assert.equal(destinationOf(info, ['Hook/Parts'], [file]), 'project');
+  assert.equal(destinationOf(info, ['Hook'], [file]), null);
+  assert.equal(destinationOf(info, ['Hook', 'Home/Lamp/Parts'], []), null);
+  assert.deepEqual(topmost(['Home', 'Home/Lamp', 'Homes']), ['Home', 'Homes']);
+  const folders = ['Hook', 'Home', 'Home/Lamp', 'Old', 'Old/Hook', 'A', 'A/X', 'B', 'B/X'];
+  assert.match(moveNotes(info, folders, [], ['Hook'], 'Old'), /Old already has a folder named Hook/);
+  assert.match(moveNotes(info, folders, [], ['A/X', 'B/X'], 'Old'), /Those named X become one/);
+  assert.equal(moveNotes(info, folders, [], ['Hook'], ''), '', 'it is there already');
+  const removal = removalOf(info, ['A', 'A/X', 'Hook', 'Hook/Parts'], [file], [file, { ...file, id: 'g', access: 'edit' }]);
+  assert.deepEqual(removal, { projects: ['Hook'], plain: ['A/X', 'A'], files: [], own: 1, returned: 1, others: ['Home/Lamp'] });
+});
+
+test('a file to upload is told apart from what its slicer adds to the name', () => {
+  const { plainName, earlierVersion, commonName, joinProblem } = componentModule.exports;
+  for (const [a, b] of [
+    ['0_teste_encaixe_imprimir_primeiro_plate(01)_PETG_0.2_48m37s.gcode', '0_teste_encaixe_imprimir_primeiro_plate(01)_PLA_0.2_43m14s (1).gcode'],
+    ['Hook_0.2mm_PLA.gcode', 'hook (2).gcode'], ['hook_v2.stl', 'Hook.stl'], ['box_plate_1_14h38m.gcode', 'box.gcode'],
+  ]) assert.equal(plainName(a), plainName(b), `${a} / ${b}`);
+  for (const [a, b] of [
+    ['0_teste_encaixe_opcional_A_plate(01)_PETG_0.2_52m56s.gcode', '0_teste_encaixe_imprimir_primeiro_plate(01)_PETG_0.2_48m37s.gcode'],
+    ['hook_2.stl', 'hook_3.stl'], ['hook 40.stl', 'hook 50.stl'], ['PLA.gcode', 'PETG.gcode'],
+  ]) assert.notEqual(plainName(a), plainName(b), `${a} / ${b}`);
+  const info = { mine: [], names: {}, shared: [], projects: ['Fit', 'Other'] };
+  const file = (id, name, more = {}) => ({ id, name, kind: 'print', folder: 'Fit', addedAt: 1, ownerId: 'me', access: 'owner', can: { addVersion: true, remove: true }, ...more });
+  const find = (list, name, folder = 'Fit') => earlierVersion(list, info, name, { folder })?.id;
+  const hook = file('a', 'hook_PLA.gcode');
+  assert.equal(find([hook], 'hook_PETG.gcode'), 'a');
+  assert.equal(find([hook], 'hook.stl'), undefined, 'a model isn’t a version of a print file');
+  assert.equal(find([hook], 'hook.gcode', 'Other'), undefined);
+  assert.equal(find([{ ...hook, access: 'edit' }], 'hook.gcode'), undefined, 'of someone else');
+  assert.equal(find([file('b', 'Fit test.gcode', { previousNames: ['hook_PLA.gcode'] })], 'hook.gcode'), 'b', 'by a name it had');
+  assert.equal(commonName(['0_teste_encaixe_opcional_A_plate(01).gcode', '0_teste_encaixe_imprimir.gcode']), '0_teste_encaixe');
+  assert.equal(commonName(['a.gcode', 'fit.gcode']), 'fit');
+  assert.equal(joinProblem([hook, file('b', 'b.gcode')], info), '');
+  assert.match(joinProblem([hook], info), /at least two/);
+  assert.match(joinProblem([hook, file('b', 'b.gcode', { folder: 'Other' })], info), /same project/);
+  assert.match(joinProblem([hook, file('b', 'b.gcode', { modelId: 'm' })], info), /hub sliced/);
 });
 
 test('bulk tagging adds and removes without repeating tags', () => {
@@ -1938,7 +2069,7 @@ test('uploaded folders keep their structure, as deep as the library goes', () =>
 test('every kind of library activity has words in both languages', () => {
   const { activityText, renderLibraryActivity, testI18n } = componentModule.exports;
   const actions = ['added', 'sliced', 'sliced-to', 'version', 'restored', 'printed', 'sent', 'renamed', 'moved', 'tagged', 'shared', 'deleted',
-    'folder-created', 'folder-renamed', 'folder-shared', 'folder-removed'];
+    'folder-created', 'folder-renamed', 'folder-shared', 'folder-removed', 'taken-over'];
   const event = { at: 1, by: 'ana', name: 'a.stl', folder: 'Work', from: 'x', to: 'y', version: 2, printer: 'Sim', tags: ['PLA'] };
   const before = testI18n.language;
   const words = {};
@@ -1955,7 +2086,7 @@ test('every kind of library activity has words in both languages', () => {
     assert.notEqual(words.en[i], words['pt-BR'][i]);
     assert.doesNotMatch(words.en[i], /\{\{/);
   });
-  assert.match(renderLibraryActivity([{ ...event, action: 'moved', from: '', to: 'Work' }]), /Moved a\.stl from My files to Work[\s\S]*ana/);
+  assert.match(renderLibraryActivity([{ ...event, action: 'moved', from: '', to: 'Work' }]), /Moved a\.stl from To organize to Work[\s\S]*ana/);
 });
 
 test('library search forgives typos, accents and abbreviations, and marks what it found', () => {
@@ -1993,10 +2124,10 @@ test('library search forgives typos, accents and abbreviations, and marks what i
 
 test('a dragged folder goes anywhere but inside itself or where it already is', () => {
   const { canMoveTo, activityText } = componentModule.exports;
-  const to = (folder) => canMoveTo({ folder: 'Work/Parts' }, folder);
+  const to = (folder) => canMoveTo({ folders: ['Work/Parts'] }, folder);
   assert.deepEqual(['', 'Other', 'Work/Parts 2', 'Work/Other'].map(to), [true, true, true, true]);
   assert.deepEqual(['Work', 'Work/Parts', 'Work/Parts/Small'].map(to), [false, false, false]);
-  assert.equal(canMoveTo({ folder: 'Work' }, ''), false);
+  assert.equal(canMoveTo({ folders: ['Work'] }, ''), false);
   assert.equal(canMoveTo({ ids: ['a'] }, 'Work'), true);
   assert.match(activityText({ action: 'folder-renamed', from: 'A', to: 'B/A' }), /^Moved the folder/);
   assert.match(activityText({ action: 'folder-renamed', from: 'A', to: 'B' }), /^Renamed the folder/);
@@ -2027,6 +2158,23 @@ test('a message in the status bar goes in the middle and moves nothing', () => {
   assert.match(html, /v1\.0\.0.*status-notice.*status-right/);
   const items = (page) => page.replace(/ has-notice/, '').replace(/<span[^>]*status-notice.*?<\/span><\/span>/, '').replace(/ (id|aria-describedby)="[^"]*"/g, '');
   assert.equal(items(html), items(plain));
+});
+
+test('errors and alerts are kept, the newest first and repeats as one', () => {
+  const { logged, currentAlerts, renderStatusLine } = componentModule.exports;
+  let log = logged([], 'error', 'A', 1);
+  log = logged(logged(log, 'error', 'A', 2), 'alert', 'A', 3);
+  assert.deepEqual(log.map(({ kind, at, count }) => [kind, at, count]), [['alert', 3, 1], ['error', 2, 2]]);
+  for (let i = 0; i < 80; i++) log = logged(log, 'error', `E${i}`, i);
+  assert.equal(log.length, 50);
+  assert.equal(new Set(log.map(({ id }) => id)).size, 50);
+  const printers = [{ id: 'a', name: 'Kobra', status: 'error', online: true, error: 'Jam' }, { id: 'b', name: 'Voron', status: 'idle', online: true }];
+  assert.deepEqual(currentAlerts(printers, {}, false), { 'printer:a': 'Kobra: Jam' });
+  assert.deepEqual(Object.keys(currentAlerts([], { diskFree: 1, spoolmanOffline: true, overdue: ['Kobra: Belts'] }, true)), ['disk', 'spoolman', 'slicer', 'overdue:Kobra: Belts']);
+  assert.match(renderStatusLine({ log: [] }), /aria-label="Errors and alerts"/);
+  assert.match(renderStatusLine({ log: log.slice(0, 2) }), /aria-label="Errors and alerts: 2"/);
+  assert.match(renderStatusLine({ log, notice: { id: 1, message: 'Too far', bad: true } }), /status-notice-open/);
+  assert.doesNotMatch(renderStatusLine({ log, notice: { id: 1, message: 'Moved', bad: false } }), /status-notice-open/);
 });
 
 test('the status bar shows the checkout, running prints and the slicer', () => {
@@ -2090,7 +2238,8 @@ test('the file browser lists the open folder and searches those inside', () => {
   const info = { mine: [], names: {}, shared: [{ id: 'x', name: 'Ana', ownerId: 'a', ownerName: 'ana', folders: [] }] };
   const mine = libraryFolders('mine', ['boxes'], info), shared = libraryFolders('shared', ['boxes'], info);
   const block = (item) => (item.kind === 'model' ? 'off' : '');
-  assert.deepEqual(names(browseLibrary(items, mine, 'mine', '', '', block).files), ['clip.gcode']);
+  assert.deepEqual(names(browseLibrary(items, mine, 'mine', '', '', block).files), []);
+  assert.deepEqual(names(browseLibrary(items, [], 'loose', '', '', block).files), ['clip.gcode']);
   assert.equal(browseLibrary(items, mine, 'mine', 'boxes', '', block).files[0].blocked, 'off');
   assert.deepEqual(names(browseLibrary(items, shared, 'shared', '', '', block).folders), ['Ana']);
   assert.deepEqual(names(browseLibrary(items, shared, 'shared', 'x', '', block).files), ['gift.gcode']);
@@ -2219,4 +2368,24 @@ test('the camera box follows the printer from its plug to its first answer', () 
   assert.doesNotMatch(box(false, { reported: 'off' }), /Reload camera|No camera/);
   const pt = require('../locales/pt-BR.json');
   for (const message of Object.values(powerMessages).flat()) assert.ok(pt[message], message);
+});
+
+test('a failure alert marks the picture, and only offers answers to who can control the printer', () => {
+  const { renderFailureAlert, renderWatchBadge } = componentModule.exports;
+  const alert = { id: 7, at: Date.now(), level: 'failure', pause: 'done', resumes: true, boxes: [{ x: 100, y: 60, w: 40, h: 20 }], width: 640, height: 360 };
+  const show = (role, change) => signedIn(role, () => renderFailureAlert({ state: 'suspect', alert: { ...alert, ...change } }));
+  const paused = show('admin');
+  assert.match(paused, /src="\/api\/printers\/sim\/watch\/7"/);
+  assert.match(paused, /<rect x="80" y="50" width="40" height="20"/);
+  assert.match(paused, /Resume and keep watching/);
+  assert.match(paused, /Resume and silence for this print/);
+  const viewer = show('viewer');
+  assert.match(viewer, /The hub paused the print/);
+  assert.doesNotMatch(viewer, /<button/);
+  const failed = show('admin', { pause: 'failed', resumes: false });
+  assert.match(failed, /still printing/);
+  assert.doesNotMatch(failed, /Resume/);
+  assert.equal(renderFailureAlert({ state: 'watching' }), '');
+  assert.match(renderWatchBadge({ state: 'blind', reason: 'camera' }), /Not watching · no picture from the camera/);
+  assert.equal(renderWatchBadge(), '');
 });

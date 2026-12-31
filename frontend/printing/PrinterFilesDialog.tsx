@@ -11,12 +11,24 @@ import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { Hint } from '../components/Tooltip';
 import { useStored } from '../components/useStored';
-import { noInfo } from '../library/folders';
-import { Icon } from '../library/LibrarySidebar';
+import { noInfo, placeIn } from '../library/folders';
+import type { Place } from '../library/folders';
+import { ProjectDialog, firstChoice, placeQuery, placeText } from '../library/ProjectChoice';
+import { Icon, scopeLabels } from '../library/LibrarySidebar';
 import { canPrint, canSend, fit } from '../library/SendDialog';
-import { extensions, folderOf, sortedBy } from '../library/types';
+import { extensions, folderOf, scopeOf, sortedBy } from '../library/types';
 import type { LibraryItem, LibraryScope, LibrarySort, Printer } from '../library/types';
-import { accepted, droppedFiles, uploadFolder } from '../library/uploads';
+import { NewVersionDialog } from '../library/JoinDialog';
+import type { Onto } from '../library/JoinDialog';
+import {
+  accepted,
+  droppedFiles,
+  inProjectOf,
+  newVersions,
+  projectNameFor,
+  uploadFolder,
+  uploadUrl,
+} from '../library/uploads';
 import type { Upload } from '../library/uploads';
 import {
   baseOf,
@@ -57,6 +69,7 @@ const readLibrary = () => {
   const state = typeof window === 'undefined' ? undefined : window.LibraryBridge?.snapshot();
   return {
     items: state?.library || [],
+    copies: state?.copies || [],
     folders: state?.folders || [],
     info: state?.info || noInfo,
     slicer: state?.slicer || { available: false, printers: [] },
@@ -144,7 +157,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   // The dialog would start on its first button, which is the other tab.
   useEffect(() => body.current?.querySelector<HTMLElement>('.seg-full [aria-pressed="true"]')?.focus(), []);
 
-  const { items, folders, info, slicer } = library;
+  const { items, copies, folders, info, slicer } = library;
   const onPrinter = source === 'printer';
   const go = (path: string) => {
     setFolder(path);
@@ -188,14 +201,14 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
     // Back to the top when the open folder is gone.
     inside = known.includes(folder) ? folder : '';
   const found = onPrinter
-    ? browsePrinter(files || [], inside, query, items, printerId)
+    ? browsePrinter(files || [], inside, query, [...items, ...copies], printerId)
     : browseLibrary(items, places, scope, inside, query, blocked);
   const listing = { folders: sorted(found.folders, sort), files: sorted(found.files, sort) };
   const crumbs = onPrinter
     ? crumbsOf(inside, i18n.t('On the printer'))
     : crumbsOf(
         inside,
-        i18n.t(scope === 'mine' ? 'My files' : 'Shared with me'),
+        i18n.t(scopeLabels[scope]),
         (path) => places.find((place) => place.path === path)?.name || baseOf(path)
       );
   const chosen = picked && 'file' in picked ? found.files.find((entry) => entry.id === picked.file) : undefined,
@@ -203,22 +216,61 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
 
   // ---- Uploads
   const canUpload = may('library:upload') && (!onPrinter || canStart);
-  // A printer without folders, and what others share, take files at the top only.
-  const target = onPrinter ? (printer?.capabilities?.folders ? inside : '') : scope === 'mine' ? inside : '';
-  const targetName = (path: string) => path || (onPrinter ? printerName : i18n.t('My files'));
-  const upload = async (list: Upload[], into: string) => {
+  // A printer without folders takes files at the top only.
+  const target = !onPrinter || printer?.capabilities?.folders ? inside : '';
+  // The library takes them in a project, which is asked for when none is open.
+  const targetName = (path: string) => {
+    if (onPrinter) return path || printerName;
+    const place = placeIn(info, scope, path);
+    return place && placeText(info, place);
+  };
+  const [asking, setAsking] = useState<{ name: string; parent: string; then: (place: Place) => Promise<void> } | null>(
+    null
+  );
+  const [versioning, setVersioning] = useState<{ found: Onto; send: (onto: Onto) => void } | null>(null);
+  const add = (list: Upload[], into: string) => {
+    const place = onPrinter ? { folder: into } : placeIn(info, scope, into),
+      first = list.find(({ file }) => accepted(file.name));
+    if (place || !first) return void upload(list, place || { folder: '' });
+    setAsking({
+      name: projectNameFor(first.file.name, first.path),
+      parent: scope === 'mine' ? into : '',
+      then: (chosen) => upload(inProjectOf(list, chosen.folder), chosen),
+    });
+  };
+  // Models sent to a printer stay in the hub, in the project chosen.
+  const file = async (models: LibraryItem[], place: Place) => {
+    for (const { id } of models) await api(`/api/library/${encodeURIComponent(id)}`, 'PATCH', place);
+    setScope(place.share ? 'shared' : 'mine');
+    setFolder([place.share, place.folder].filter(Boolean).join('/'));
+    reveal({ file: models[models.length - 1].id });
+    setMessage({
+      text: i18n.t('{{count}} files saved to {{folder}}', { count: models.length, folder: placeText(info, place) }),
+      bad: false,
+    });
+  };
+  // In the library it asks first when some look like new versions of files there.
+  const upload = async (list: Upload[], into: Place) => {
+    const found: Onto = onPrinter ? new Map() : newVersions(list, readLibrary().items, info, into);
+    if (found.size) setVersioning({ found, send: (onto) => void store(list, into, onto) });
+    else return store(list, into);
+  };
+  const store = async (list: Upload[], into: Place, onto?: Onto) => {
     const taken = list.filter(({ file }) => accepted(file.name)),
       saved: { name: string; result: LibraryItem | Sent }[] = [],
       failed: string[] = [];
     setMessage(null);
     setBusy(true);
-    for (const { file, path } of taken) {
+    for (const entry of taken) {
+      const { file, path } = entry;
       // Only the library makes folders; on a printer, files go in the open one.
-      const folder = onPrinter ? into : uploadFolder(into, path);
-      const params = `name=${encodeURIComponent(file.name)}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}`;
+      const folder = onPrinter ? into.folder : uploadFolder(into.folder, path);
+      const params = `name=${encodeURIComponent(file.name)}${folder ? placeQuery({ ...into, folder }) : into.share ? placeQuery(into) : ''}`;
       try {
         const result = await window.LibraryBridge.upload(
-          onPrinter ? `/api/printers/${encodeURIComponent(printerId)}/upload?${params}` : `/api/library?${params}`,
+          onPrinter
+            ? `/api/printers/${encodeURIComponent(printerId)}/upload?${params}`
+            : await uploadUrl(entry, { ...into, folder }, onto?.get(entry)),
           file,
           setProgress
         );
@@ -239,7 +291,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
       setRevision((value) => value + 1);
       if (prints.length)
         parts.push(
-          i18n.t('{{count}} files sent to {{printer}}, with a copy in your library', {
+          i18n.t('{{count}} files sent to {{printer}}', {
             count: prints.length,
             printer: printerName,
           })
@@ -249,10 +301,20 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
         parts.push(i18n.t('{{count}} models saved to your library. Slice them to print.', { count: models.length }));
         const model = models[models.length - 1];
         if (seesLibrary) {
-          const copy = readLibrary().items.find((entry) => entry.id === model.libraryId);
-          show('library', 'mine');
+          // Asked for, as the page may not have them yet.
+          const all = await api<LibraryItem[]>('/api/library').catch(() => readLibrary().items);
+          const kept = all.filter((entry) => models.some((sent) => sent.libraryId === entry.id)),
+            copy = kept.find((entry) => entry.id === model.libraryId),
+            loose = kept.filter((entry) => scopeOf(entry) === 'loose');
+          show('library', copy ? scopeOf(copy) : 'loose');
           if (copy) setFolder(folderOf(copy));
           reveal({ file: model.libraryId });
+          if (loose.length)
+            setAsking({
+              name: projectNameFor(loose[0].name),
+              parent: '',
+              then: (place) => file(loose, place),
+            });
         }
       } else if (prints.length) {
         go(parentOf(prints[prints.length - 1].file));
@@ -260,12 +322,10 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
       }
     } else if (last) {
       const copy = last.result as LibraryItem;
-      setScope('mine');
+      setScope(scopeOf(copy));
       go(folderOf(copy));
       reveal({ file: copy.id });
-      parts.push(
-        i18n.t('{{count}} files saved to {{folder}}', { count: saved.length, folder: targetName(folderOf(copy)) })
-      );
+      parts.push(i18n.t('{{count}} files saved to {{folder}}', { count: saved.length, folder: placeText(info, into) }));
     }
     if (skipped)
       parts.push(i18n.t('{{count}} files skipped, as the library doesn’t take their type', { count: skipped }));
@@ -273,8 +333,8 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
     if (!list.length) parts.push(i18n.t('That folder has no files.'));
     setMessage({ text: parts.join(' · '), bad: !!failed.length || !saved.length });
   };
-  const latest = useRef({ upload, target, ready: false });
-  latest.current = { upload, target, ready: canUpload && !busy };
+  const latest = useRef({ add, target, ready: false });
+  latest.current = { add, target, ready: canUpload && !busy };
   // Files can be dropped anywhere on the dialog, or on a folder in the list.
   // Beside it nothing happens, instead of the browser opening the file.
   useEffect(() => {
@@ -302,7 +362,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
       const folder = at(event);
       if (folder === null) return;
       droppedFiles(event.dataTransfer!).then(
-        (list) => latest.current.upload(list, folder),
+        (list) => latest.current.add(list, folder),
         (err: Error) => setMessage({ text: err.message, bad: true })
       );
     };
@@ -404,6 +464,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
               pick={(next) => show('library', next)}
               options={[
                 { id: 'mine', text: i18n.t('My files'), icon: <Icon name="files" /> },
+                { id: 'loose', text: i18n.t('To organize'), icon: <Icon name="loose" /> },
                 { id: 'shared', text: i18n.t('Shared with me'), icon: <Icon name="people" /> },
               ]}
             />
@@ -448,7 +509,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
               const list = [...(event.target.files || [])];
               event.target.value = '';
               if (list.length)
-                void upload(
+                add(
                   list.map((file) => ({ file, path: '' })),
                   target
                 );
@@ -499,7 +560,9 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
                       ? i18n.t('No files on the printer yet.')
                       : scope === 'shared'
                         ? i18n.t('Nothing here has been shared with you.')
-                        : i18n.t('You have no files yet.')}
+                        : scope === 'loose'
+                          ? i18n.t('Nothing to organize. Files without a project are listed here.')
+                          : i18n.t('You have no projects yet. Files go in one.')}
               </p>
             ) : (
               <FileExplorer
@@ -522,7 +585,11 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
           </div>
           {over !== null && (
             <div className="lib-drop" aria-hidden="true">
-              <strong>{i18n.t('Drop to upload to {{folder}}', { folder: targetName(over) })}</strong>
+              <strong>
+                {targetName(over)
+                  ? i18n.t('Drop to upload to {{folder}}', { folder: targetName(over) })
+                  : i18n.t('Drop to choose a project')}
+              </strong>
             </div>
           )}
         </div>
@@ -540,7 +607,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
                 (!canUpload
                   ? i18n.t('Pick a file.')
                   : onPrinter
-                    ? i18n.t('Pick a file, or drag files here to send them. The library keeps a copy.')
+                    ? i18n.t('Pick a file, or drag files here to send them. Models go to the library instead.')
                     : i18n.t('Pick a file, or drag files here to add them to the library.'))}
             </span>
           </p>
@@ -551,7 +618,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
             icon="eye"
             label={i18n.t('Preview')}
             disabled={!chosen || !item}
-            why={chosen && i18n.t('Only files with a copy in the library have a preview')}
+            why={chosen && i18n.t('Only files the hub has a copy of have a preview')}
             onClick={() => item && window.LibraryBridge.preview(item)}
           />
           {model
@@ -605,6 +672,20 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
                 </>
               ))}
         </Modal.Actions>
+        {versioning && (
+          <NewVersionDialog found={versioning.found} close={() => setVersioning(null)} chosen={versioning.send} />
+        )}
+        {asking && (
+          <ProjectDialog
+            title={i18n.t('Choose a project')}
+            hint={i18n.t('Files go in a project, which keeps a model, its print files and its tests together.')}
+            info={info}
+            folders={folders}
+            start={firstChoice(info, asking.name, asking.parent)}
+            close={() => setAsking(null)}
+            chosen={asking.then}
+          />
+        )}
       </div>
     </Modal>
   );

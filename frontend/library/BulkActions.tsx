@@ -1,24 +1,27 @@
 import i18n from '../i18n';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
 import { Checkbox } from '../components/Checkbox';
 import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
-import { Select } from '../components/Select';
 import { HintButton } from '../components/Tooltip';
 import { moveWarning } from './folders';
-import type { LibraryInfo } from './folders';
-import { ShareFields } from './ShareDialog';
-import type { Person } from './ShareDialog';
-import type { LibraryItem, ShareLevel } from './types';
+import type { LibraryInfo, Place } from './folders';
+import { ProjectChoice, choiceOf, chosenPlace, settlePlace } from './ProjectChoice';
+import type { LibraryItem } from './types';
 
 const url = (item: LibraryItem) => `/api/library/${encodeURIComponent(item.id)}`;
-export const movable = (item: LibraryItem) => !!item.can?.edit && (!item.access || item.access === 'owner');
+export const movable = (item: LibraryItem) => !!item.can?.move && (!item.access || item.access === 'owner');
+const removable = (item: LibraryItem) => !!item.can?.edit && item.can.remove !== false;
 
 // One file at a time; one that fails doesn't stop the rest.
-export async function forEachItem(items: LibraryItem[], run: (item: LibraryItem) => Promise<unknown>) {
+export async function forEachItem<T extends { name: string }>(
+  items: T[],
+  run: (item: T) => Promise<unknown>,
+  failure = '{{count}} files failed'
+) {
   const failed: string[] = [];
   for (const item of items) {
     try {
@@ -27,11 +30,10 @@ export async function forEachItem(items: LibraryItem[], run: (item: LibraryItem)
       failed.push(`${item.name}: ${(err as Error).message}`);
     }
   }
-  if (failed.length)
-    throw new Error(`${i18n.t('{{count}} files failed', { count: failed.length })}. ${failed.slice(0, 3).join(' · ')}`);
+  if (failed.length) throw new Error(`${i18n.t(failure, { count: failed.length })}. ${failed.slice(0, 3).join(' · ')}`);
 }
-export const moveItems = (items: LibraryItem[], folder: string) =>
-  forEachItem(items, (item) => api(url(item), 'PATCH', { folder }));
+export const moveItems = (items: LibraryItem[], place: Place) =>
+  forEachItem(items, (item) => api(url(item), 'PATCH', place));
 
 // The tags of one file after adding some and removing others, ignoring case.
 export function changeTags(current: string[], add: string[], remove: Set<string>) {
@@ -61,30 +63,74 @@ export async function removeItems(items: LibraryItem[], report: (message: string
   }
 }
 
-type Task = 'move' | 'tag' | 'share';
+// Marks them all as tests or, when they all are, as not. A print file that is one because
+// of its model is changed on the model, unless that is picked too.
+export function testChange(items: LibraryItem[]) {
+  const test = !items.length || !items.every((item) => item.isTest),
+    targets = items.filter((item) => (test ? !item.isTest : item.test));
+  return {
+    label: test ? 'Mark as test' : 'Not a test',
+    targets,
+    denied: !items.every((item) => item.can?.edit)
+      ? 'Not allowed for every selected file'
+      : targets.length
+        ? ''
+        : 'These are tests because of their model. Change the model.',
+    run: async (report: (message: string, bad?: boolean) => void) => {
+      try {
+        await forEachItem(targets, (item) => api(url(item), 'PATCH', { test }));
+        report(i18n.t('{{count}} files updated', { count: targets.length }));
+        return true;
+      } catch (err) {
+        report((err as Error).message, true);
+        return false;
+      }
+    },
+  };
+}
+
+type Task = 'move' | 'tag' | 'join';
+export const canRemove = (items: LibraryItem[]) => items.every(removable);
 export function BulkBar({
   items,
+  folders = [],
+  together = true,
+  joining = '',
   clear,
   open,
   report,
 }: {
   items: LibraryItem[];
+  // Folders and projects, and whether all can go to the same place.
+  folders?: string[];
+  together?: boolean;
+  // Why the files can't be versions of one, if so.
+  joining?: string;
   clear: () => void;
-  open: (task: Task) => void;
+  open: (task: Task | 'remove') => void;
   report: (message: string, bad?: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const edit = items.every((item) => item.can?.edit),
-    move = items.every(movable),
-    share = items.every((item) => item.can?.share);
+    move = items.every(movable) && together,
+    drop = canRemove(items),
+    test = testChange(items);
   const remove = async () => {
+    if (folders.length) return open('remove');
     setBusy(true);
     await removeItems(items, report);
     setBusy(false);
   };
-  const denied = i18n.t('Not allowed for every selected file');
+  const mark = async () => {
+    setBusy(true);
+    const ok = await test.run(report);
+    setBusy(false);
+    if (ok) clear();
+  };
+  const denied = i18n.t('Not allowed for every selected file'),
+    filesOnly = folders.length ? i18n.t('Only for files') : '';
   return (
-    <div className="lib-bulk" role="toolbar" aria-label={i18n.t('Selected files')}>
+    <div className="lib-bulk" role="toolbar" aria-label={i18n.t(folders.length ? 'Selected items' : 'Selected files')}>
       <HintButton
         variant="ghost"
         size="small"
@@ -96,21 +142,48 @@ export function BulkBar({
       >
         ✕
       </HintButton>
-      <strong role="status">{i18n.t('{{count}} selected', { count: items.length })}</strong>
-      <HintButton size="small" disabled={busy || !move} hint={move ? '' : denied} onClick={() => open('move')}>
+      <strong role="status">{i18n.t('{{count}} selected', { count: items.length + folders.length })}</strong>
+      <HintButton
+        size="small"
+        disabled={busy || !move}
+        hint={
+          move ? '' : together ? denied : i18n.t('Files go in projects, and projects in folders. Move them separately.')
+        }
+        onClick={() => open('move')}
+      >
         {i18n.t('Move…')}
-      </HintButton>
-      <HintButton size="small" disabled={busy || !edit} hint={edit ? '' : denied} onClick={() => open('tag')}>
-        {i18n.t('Tag…')}
-      </HintButton>
-      <HintButton size="small" disabled={busy || !share} hint={share ? '' : denied} onClick={() => open('share')}>
-        {i18n.t('Share…')}
       </HintButton>
       <HintButton
         size="small"
+        disabled={busy || !edit || !!filesOnly}
+        hint={filesOnly || (edit ? '' : denied)}
+        onClick={() => open('tag')}
+      >
+        {i18n.t('Tag…')}
+      </HintButton>
+      <HintButton
+        size="small"
+        disabled={busy || !!filesOnly || !!test.denied}
+        hint={filesOnly || (test.denied && i18n.t(test.denied))}
+        onClick={() => void mark()}
+      >
+        {i18n.t(test.label)}
+      </HintButton>
+      {items.length > 1 && (
+        <HintButton
+          size="small"
+          disabled={busy || !!filesOnly || !!joining}
+          hint={filesOnly || (joining && i18n.t(joining))}
+          onClick={() => open('join')}
+        >
+          {i18n.t('Join versions…')}
+        </HintButton>
+      )}
+      <HintButton
+        size="small"
         variant="danger"
-        disabled={busy || !edit}
-        hint={edit ? '' : denied}
+        disabled={busy || !drop}
+        hint={drop ? '' : denied}
         onClick={() => void remove()}
       >
         {i18n.t('Delete…')}
@@ -128,7 +201,7 @@ export function BulkDialog({
   close,
   done,
 }: {
-  task: Task;
+  task: 'move' | 'tag';
   items: LibraryItem[];
   all: LibraryItem[];
   folders: string[];
@@ -138,24 +211,11 @@ export function BulkDialog({
 }) {
   // Taken once: files changed by the first requests may leave the list.
   const [targets] = useState(items),
-    [folder, setFolder] = useState(''),
+    [choice, setChoice] = useState(() => choiceOf()),
     [add, setAdd] = useState(''),
     [drop, setDrop] = useState(new Set<string>()),
-    [people, setPeople] = useState<Person[] | null>(null),
-    [everyone, setEveryone] = useState<ShareLevel | ''>(''),
-    [users, setUsers] = useState<Record<string, ShareLevel>>({}),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (task !== 'share') return;
-    let active = true;
-    api<Person[]>('/api/library/people')
-      .then((list) => active && setPeople(list))
-      .catch((err: Error) => active && setError(err.message));
-    return () => {
-      active = false;
-    };
-  }, [task]);
   const count = targets.length,
     present = [
       ...new Map(targets.flatMap((item) => (item.tags || []).map((tag) => [tag.toLowerCase(), tag]))).values(),
@@ -164,23 +224,15 @@ export function BulkDialog({
     .split(',')
     .map((tag) => tag.trim())
     .filter(Boolean);
-  const nothing =
-    task === 'tag' ? !added.length && !drop.size : task === 'share' && !everyone && !Object.keys(users).length;
+  const nothing = task === 'tag' && !added.length && !drop.size;
   const save = async () => {
     setBusy(true);
     setError('');
     try {
-      if (task === 'move') await moveItems(targets, folder);
-      else if (task === 'tag')
-        await forEachItem(targets, (item) =>
-          api(url(item), 'PATCH', { tags: changeTags(item.tags || [], added, drop) })
-        );
+      if (task === 'move') await moveItems(targets, await settlePlace(choice));
       else
         await forEachItem(targets, (item) =>
-          api(`${url(item)}/shares`, 'PUT', {
-            everyone: everyone || item.shares?.everyone || null,
-            users: { ...item.shares?.users, ...users },
-          })
+          api(url(item), 'PATCH', { tags: changeTags(item.tags || [], added, drop) })
         );
       done(i18n.t('{{count}} files updated', { count }));
       close();
@@ -189,25 +241,21 @@ export function BulkDialog({
       setBusy(false);
     }
   };
-  const warning = task === 'move' ? moveWarning(info, targets, all, folder) : '';
-  const title = { move: 'Move {{count}} files', tag: 'Tag {{count}} files', share: 'Share {{count}} files' }[task];
+  // Files with no project yet need one to move to.
+  const placed = targets.some((item) => item.folder || item.sharedFolder);
+  const warning = task === 'move' ? moveWarning(info, targets, all, chosenPlace(choice)?.share ? '' : choice.at) : '';
+  const title = { move: 'Move {{count}} files', tag: 'Tag {{count}} files' }[task];
   return (
     <Modal
-      size={task === 'share' ? 'medium' : 'small'}
+      size="small"
       title={i18n.t(title, { count })}
       onClose={close}
       busy={busy}
-      dirty={task === 'move' ? !!folder : !nothing}
+      dirty={task === 'move' ? !!choice.at : !nothing}
     >
       <Modal.Body className="form">
         {task === 'move' && (
-          <Field label={i18n.t('Folder')}>
-            <Select
-              value={folder}
-              pick={setFolder}
-              options={[{ id: '', text: i18n.t('No folder') }, ...folders.map((id) => ({ id, text: id }))]}
-            />
-          </Field>
+          <ProjectChoice info={info} folders={folders} value={choice} change={setChoice} none={placed} />
         )}
         {warning && (
           <p className="dlg-hint warn" role="status">
@@ -242,27 +290,6 @@ export function BulkDialog({
             )}
           </>
         )}
-        {task === 'share' && (
-          <>
-            <p className="dlg-hint">
-              {i18n.t(
-                'Adds to who each file is already shared with. To stop sharing, open the file’s own Share… menu.'
-              )}
-            </p>
-            {people && (
-              <ShareFields
-                people={people}
-                everyone={everyone}
-                users={users}
-                none={i18n.t('Don’t change')}
-                change={(nextEveryone, nextUsers) => {
-                  setEveryone(nextEveryone);
-                  setUsers(nextUsers);
-                }}
-              />
-            )}
-          </>
-        )}
         {error && (
           <p className="err" role="alert">
             {error}
@@ -270,7 +297,16 @@ export function BulkDialog({
         )}
         <Modal.Actions>
           <Modal.Cancel />
-          <Button variant="primary" disabled={busy || nothing} onClick={() => void save()}>
+          <Button
+            variant="primary"
+            disabled={
+              busy ||
+              nothing ||
+              (task === 'move' && !placed && !choice.at) ||
+              (choice.at === '//new' && !choice.name.trim())
+            }
+            onClick={() => void save()}
+          >
             {i18n.t(task === 'move' ? 'Move' : 'Save')}
           </Button>
         </Modal.Actions>

@@ -1,3 +1,5 @@
+import { FailureAlert, WatchBadge } from './printers/FailureWatch';
+import type { Watch } from './printers/FailureWatch';
 import { SpoolSelect } from './components/SpoolSelect';
 export { default as testI18n } from './i18n';
 export { supportsFilePreview, createFilePreview } from './components/FileDrop';
@@ -35,7 +37,7 @@ import { PastPrintDialog } from './jobs/PastPrintDialog';
 export { canMoveTo } from './library/dragging';
 export { fuzzyMatch } from './library/fuzzy';
 export { exactFirst, selectItems, groupItems, sortGroups, sliceSummary, bytes as fileSize } from './library/types';
-import { EditDialog, FolderDialog } from './library/LibraryDialogs';
+import { FolderDialog, MoveDialog, RenameDialog, TagDialog } from './library/LibraryDialogs';
 import { LibraryRow } from './library/LibraryRows';
 import { MotionPanel } from './control/MotionPanel';
 import { ThermalPanel } from './control/ThermalPanel';
@@ -63,7 +65,8 @@ import type { Spool } from './control/types';
 import { UploadProgress } from './components/UploadProgress';
 export { findPeople } from './components/PersonPicker';
 export { isOutsideDialog } from './components/Modal';
-export { moveQueueItem, dropIndex } from './queue/ApprovedQueue';
+export { moveQueueItem } from './queue/ApprovedQueue';
+export { dropIndex } from './components/Reorder';
 import { ApprovedQueue } from './queue/ApprovedQueue';
 import type { QueueItem } from './types';
 import { NewRequestDialog } from './requests/NewRequestDialog';
@@ -187,20 +190,17 @@ export function renderPastPrintDialog() {
 }
 
 export function renderLibraryDialogs() {
-  return renderToStaticMarkup(
-    <>
-      <EditDialog
-        item={{ id: 'one', name: 'model.stl', addedAt: 0, tags: ['PLA'] }}
-        items={[]}
-        folders={['Parts']}
-        close={() => {}}
-      />
-      <FolderDialog existing={null} folder="Parts" close={() => {}} saved={() => {}} />
-    </>
-  );
+  const item = { id: 'one', name: 'model.stl', addedAt: 0, tags: ['PLA'] },
+    close = () => {};
+  return {
+    rename: renderToStaticMarkup(<RenameDialog item={item} close={close} />),
+    move: renderToStaticMarkup(<MoveDialog item={item} items={[]} folders={['Parts']} close={close} done={close} />),
+    tag: renderToStaticMarkup(<TagDialog item={item} items={[]} close={close} />),
+    folder: renderToStaticMarkup(<FolderDialog existing={null} folder="Parts" close={close} saved={close} />),
+  };
 }
 
-export { inScope } from './library/types';
+export { inScope, splitTests } from './library/types';
 import type { LibraryItem } from './library/types';
 import { VersionEntry } from './library/VersionsDialog';
 export const renderVersion = (props: Pick<Parameters<typeof VersionEntry>[0], 'item' | 'version'>) =>
@@ -222,7 +222,7 @@ export const renderSend = (props: Pick<Parameters<typeof SendDialog>[0], 'item' 
   renderToStaticMarkup(<SendDialog {...props} close={() => {}} sent={() => {}} />);
 export const renderSidebar = (
   props: Pick<Parameters<typeof LibrarySidebar>[0], 'items' | 'folders' | 'scope' | 'folder' | 'canFolder'> &
-    Partial<Pick<Parameters<typeof LibrarySidebar>[0], 'info' | 'share'>>
+    Partial<Pick<Parameters<typeof LibrarySidebar>[0], 'info' | 'canShare'>>
 ) =>
   renderToStaticMarkup(
     <LibrarySidebar
@@ -233,8 +233,8 @@ export const renderSidebar = (
       go={() => {}}
       move={() => {}}
       create={() => {}}
-      rename={() => {}}
-      remove={() => {}}
+      menu={() => {}}
+      actions={() => (props.canShare ? [{ label: 'Share folder…' }] : [{ label: 'Open' }])}
     />
   );
 const nothing = () => {};
@@ -245,7 +245,7 @@ const fileContext: FileContext = {
   details: nothing,
   edit: nothing,
   versions: nothing,
-  share: nothing,
+  link: nothing,
   request: nothing,
   send: nothing,
   report: nothing,
@@ -263,7 +263,8 @@ export const renderFileDetails = (item: LibraryItem) =>
     />
   );
 export { activityText } from './library/Activity';
-export { accepted, uploadFolder } from './library/uploads';
+export { accepted, inProjectOf, uploadFolder } from './library/uploads';
+export { isProject, placeIn } from './library/folders';
 export const renderLibraryActivity = (events: ActivityEvent[]) =>
   renderToStaticMarkup(<ActivityList events={events} />);
 export const renderNewButton = (upload: boolean, actions: string[]) =>
@@ -759,3 +760,16 @@ export const typed = (paragraphs: string[]) =>
     )
   );
 export const renderMarkdown = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
+export { projectPlaces } from './library/ProjectChoice';
+export { visiblePlaces } from './library/ProjectExplorer';
+export { testChange } from './library/BulkActions';
+export { destinationOf, moveNotes, removalOf, topmost } from './library/BulkFolders';
+export { commonName, earlierVersion, joinProblem, plainName } from './library/similar';
+export { logged, currentAlerts } from './StatusLog';
+
+export function renderFailureAlert(watch: Watch) {
+  return renderToStaticMarkup(<FailureAlert printer={{ id: 'sim', status: 'paused', watch }} />);
+}
+export function renderWatchBadge(watch?: Watch) {
+  return renderToStaticMarkup(<WatchBadge watch={watch} />);
+}

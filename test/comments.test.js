@@ -149,10 +149,10 @@ test('a printed request keeps its comments with the file, in its owner’s libra
 });
 
 test('only those who printed a file comment on it, until its owner opens it', async (t) => {
-  const { as, send, people } = await withHub(t);
-  const file = (await send('bia', '/api/library?name=part.gcode', GCODE)).data, url = `/api/comments/file/${file.id}`;
+  const { hub, as, send, people } = await withHub(t);
+  const file = (await send('bia', `/api/library?name=part.gcode${await hub.into(people.bia.cookie)}`, GCODE)).data, url = `/api/comments/file/${file.id}`;
   assert.equal((await as('caio')(url)).status, 404); // not shared
-  await as('bia')(`/api/library/${file.id}/shares`, 'PUT', { everyone: 'use' });
+  await hub.share(people.bia.cookie, 'Files', { everyone: 'use' });
   // The owner has no special right to comment.
   for (const who of ['bia', 'caio']) {
     assert.equal((await as(who)(url)).data.may.comment, false);

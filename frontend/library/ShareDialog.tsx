@@ -7,7 +7,7 @@ import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
 import { sharesOver } from './folders';
 import type { Grants, LibraryInfo } from './folders';
-import type { LibraryItem, ShareLevel } from './types';
+import type { ShareLevel } from './types';
 
 export type Person = { id: string; username: string; library: boolean };
 
@@ -63,7 +63,6 @@ export function ShareFields({
 
 function AccessDialog({
   name,
-  ownerId,
   shares,
   hint,
   viaFolder,
@@ -71,7 +70,6 @@ function AccessDialog({
   close,
 }: {
   name: string;
-  ownerId?: string;
   shares?: Grants;
   hint?: string;
   viaFolder?: Grants;
@@ -87,7 +85,7 @@ function AccessDialog({
     let active = true;
     api<Person[]>('/api/library/people')
       .then((list) => {
-        if (active) setPeople(list.filter((person) => person.id !== ownerId));
+        if (active) setPeople(list);
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
@@ -95,7 +93,7 @@ function AccessDialog({
     return () => {
       active = false;
     };
-  }, [ownerId]);
+  }, []);
   const changed =
     everyone !== (shares?.everyone || '') ||
     [...new Set([...Object.keys(users), ...Object.keys(shares?.users || {})])].some(
@@ -115,8 +113,11 @@ function AccessDialog({
         {hint && <p className="dlg-hint">{hint}</p>}
         <p className="dlg-hint">
           {i18n.t(
-            'View and use opens the current version, to download, slice or print as their permissions allow. Collaborate also adds versions and shows the full history.'
+            'View and use opens the current version, to download, slice or print as their permissions allow. Collaborate also adds files and versions, and shows the full history.'
           )}
+        </p>
+        <p className="dlg-hint">
+          {i18n.t('Files others add stay theirs. If you close the project to them, those files become yours.')}
         </p>
         {through && (
           <p className="dlg-hint">
@@ -164,26 +165,13 @@ function AccessDialog({
   );
 }
 
-export const ShareDialog = ({ item, close }: { item: LibraryItem; close: () => void }) => (
-  <AccessDialog
-    name={item.name}
-    ownerId={item.ownerId}
-    shares={item.shares}
-    viaFolder={item.viaFolder}
-    save={(shares) => api(`/api/library/${encodeURIComponent(item.id)}/shares`, 'PUT', shares)}
-    close={close}
-  />
-);
-
 export function FolderShareDialog({ folder, info, close }: { folder: string; info: LibraryInfo; close: () => void }) {
   const above = sharesOver(info, folder.split('/').slice(0, -1).join('/'));
   return (
     <AccessDialog
       name={folder}
       shares={info.mine.find((share) => share.folder === folder)}
-      hint={i18n.t(
-        'Opens everything in this folder and its subfolders, including what you add later. Files moved out stop being shared, unless shared on their own.'
-      )}
+      hint={i18n.t('Opens everything in it, including what you add later. Files moved out stop being shared.')}
       viaFolder={
         above.length
           ? {

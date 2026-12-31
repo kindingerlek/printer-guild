@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { folderFacts, modified } from '../library/fileFacts';
 import { fuzzyMatch } from '../library/fuzzy';
+import { isProject } from '../library/folders';
 import type { LibraryInfo } from '../library/folders';
 import { findItem, folderOf, inScope, within } from '../library/types';
 import type { LibraryItem, LibraryScope, LibrarySort } from '../library/types';
@@ -18,6 +19,7 @@ export type FolderEntry = {
   size: number;
   modified: number | null;
   owner?: string | null;
+  project?: boolean;
 };
 export type FileEntry = {
   // The id of a library file, the path of one on the printer.
@@ -105,15 +107,23 @@ export function browsePrinter(
 
 // The folders of a part of the library. Those shared by others start with an id.
 export const libraryFolders = (scope: LibraryScope, folders: string[], info: LibraryInfo) =>
-  scope === 'mine'
-    ? folders.map((path) => ({ path, name: baseOf(path), owner: null as string | null }))
-    : info.shared.flatMap((entry) =>
-        ['', ...entry.folders].map((path) => ({
-          path: [entry.id, path].filter(Boolean).join('/'),
-          name: path ? baseOf(path) : entry.name,
-          owner: path ? null : entry.ownerName,
+  scope === 'loose'
+    ? []
+    : scope === 'mine'
+      ? folders.map((path) => ({
+          path,
+          name: baseOf(path),
+          owner: null as string | null,
+          project: isProject(info, 'mine', path),
         }))
-      );
+      : info.shared.flatMap((entry) =>
+          ['', ...entry.folders].map((path) => ({
+            path: [entry.id, path].filter(Boolean).join('/'),
+            name: path ? baseOf(path) : entry.name,
+            owner: path ? null : entry.ownerName,
+            project: !!entry.projects?.includes(path),
+          }))
+        );
 
 export function browseLibrary(
   items: LibraryItem[],

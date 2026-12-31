@@ -28,6 +28,9 @@ test('a print that cannot start says why', () => {
   assert.match(block({ ...one, colors: [] }, {}), /Cannot determine/);
   assert.match(block(one, { 0: '0' }, { unconfirmed: true }), /last start/);
   assert.match(block(null, {}, { failed: true }), /could not be loaded/);
+  assert.match(block({ ...one, finished: true }, { 0: '0' }, { bedClear: false }), /bed is clear/);
+  assert.equal(block({ ...one, finished: true }, { 0: '0' }, { bedClear: true }), null);
+  assert.equal(block(one, { 0: '0' }, { bedClear: false }), null, 'nothing was left on the bed');
 });
 
 test('the stylesheet closes everything it opens', () => {
@@ -201,6 +204,20 @@ test('printing and slicing dialogs in a browser', { skip, timeout: 90000 }, asyn
     await settle();
     assert.deepEqual(await run('sent'), []);
     assert.deepEqual(await titles(), ['Print on Simulator']);
+  });
+
+  await t.test('after a finished print, the bed has to be said to be clear', async () => {
+    await open(print({ ...single, finished: true }));
+    await next();
+    await next();
+    await shot('print-finished.png');
+    await press(button('Start print'));
+    assert.match(await alert(), /bed is clear/);
+    assert.deepEqual(await run('sent'), []);
+    await press(check('the bed is clear'));
+    assert.equal(await alert(), null);
+    await press(button('Start print'));
+    assert.equal((await run('sent')).at(-1)[2].bedClear, true);
   });
 
   await t.test('an approved request sends its own version and shortages', async () => {

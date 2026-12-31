@@ -15,6 +15,7 @@ export interface Job {
   quantity: number;
   quantitySet?: boolean;
   manual?: boolean;
+  test?: boolean;
   endReason?: string;
   progress?: number;
   printSeconds?: number;
@@ -50,13 +51,14 @@ export function periodStart(period: string, now = new Date()): number {
   if (period === 'year') return new Date(now.getFullYear(), 0, 1).getTime();
   return /^\d+$/.test(period) ? now.getTime() - Number(period) * 86400000 : 0;
 }
-export function filterJobs(jobs: Job[], period: string, printer: string, search: string): Job[] {
+export function filterJobs(jobs: Job[], period: string, printer: string, search: string, tests = ''): Job[] {
   const since = periodStart(period),
     query = search.trim().toLowerCase();
   return jobs.filter(
     (job) =>
       job.startedAt >= since &&
       (!printer || job.printerId === printer) &&
+      (!tests || !!job.test === (tests === 'only')) &&
       (!query || job.item.toLowerCase().includes(query) || job.file.toLowerCase().includes(query))
   );
 }

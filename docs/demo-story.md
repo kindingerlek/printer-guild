@@ -66,19 +66,19 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 
 ### Day 3
 
-49. `13:00` Alice uploaded the model “Spiral vase.stl” to the folder Decor.
-50. `13:00` Alice uploaded the model “Star lamp.stl” to the folder Decor/Lamps.
-51. `13:00` Ben uploaded the model “12-tooth gear.stl” to the folder Parts.
-52. `13:00` Admin uploaded the model “Hexagonal pen holder.stl” to the folder Office.
-53. `13:00` Admin uploaded the model “Storage box.stl” to the folder Office.
-54. `13:00` Alice uploaded the print file “Spiral vase_AD5M_PLA.gcode” to the folder Decor.
-55. `13:00` Admin uploaded the print file “Hexagonal pen holder_AD5M_PLA.gcode” to the folder Office.
-56. `13:00` Ben uploaded the print file “12-tooth gear_AD5M_PETG.gcode” to the folder Parts.
-57. `13:00` Admin uploaded the print file “benchy_two_colors_KobraX.gcode” to the folder Calibration.
-58. `13:00` Admin uploaded the print file “Storage box_KobraX_PLA.gcode” to the folder Office.
-59. `13:00` Frank uploaded the model “Wall hook.stl”.
+49. `13:00` Alice uploaded the model “Spiral vase.stl” to the project Decor/Spiral vase.
+50. `13:00` Alice uploaded the model “Star lamp.stl” to the project Decor/Lamps/Star lamp.
+51. `13:00` Ben uploaded the model “12-tooth gear.stl” to the project Parts/12-tooth gear.
+52. `13:00` Admin uploaded the model “Hexagonal pen holder.stl” to the project Office/Pen holder.
+53. `13:00` Admin uploaded the model “Storage box.stl” to the project Office/Storage box.
+54. `13:00` Alice uploaded the print file “Spiral vase_AD5M_PLA.gcode” to the project Decor/Spiral vase.
+55. `13:00` Admin uploaded the print file “Hexagonal pen holder_AD5M_PLA.gcode” to the project Office/Pen holder.
+56. `13:00` Ben uploaded the print file “12-tooth gear_AD5M_PETG.gcode” to the project Parts/12-tooth gear.
+57. `13:00` Admin uploaded the print file “benchy_two_colors_KobraX.gcode” to the project Calibration/Two colors.
+58. `13:00` Admin uploaded the print file “Storage box_KobraX_PLA.gcode” to the project Office/Storage box.
+59. `13:00` Frank uploaded the model “Wall hook.stl” to the project Wall hook.
 60. `13:00` Alice shared the folder Decor with everyone.
-61. `13:00` Ben let Alice add versions to “12-tooth gear.stl” and let Admin use it.
+61. `13:00` Ben let Alice collaborate on the project Parts/12-tooth gear and let Admin use it.
 
 ### Day 4
 
@@ -379,14 +379,14 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 237. `13:05` “Storage box_KobraX_PLA.gcode” finished after 4 h 5 min, using 73.5 g. Admin cleared the plate.
 238. `13:05` Ben noted that “Storage box_KobraX_PLA.gcode” was printed for Alice: “Alice asked for it in the group chat”.
 239. `13:05` Admin closed the cost of “Storage box_KobraX_PLA.gcode” and charged it to Alice.
-240. `13:05` Admin let Alice use “Storage box_KobraX_PLA.gcode”.
+240. `13:05` Admin let Alice use the project Office/Storage box.
 241. `13:05` Alice commented on “Storage box_KobraX_PLA.gcode”, only for its owner: “The lid is a bit tight. Could the next version have 0.2 mm more room?”
 
 ### Day 43
 
 242. `11:00` Admin logged 2 plates of wall hooks, 8 pieces each, printed before the hub was watching.
 243. `11:00` Alice renamed the folder Decor/Lamps to Decor/Lighting.
-244. `11:00` Alice renamed “Wall hook.stl” to “Sturdy wall hook.stl” and moved it to the folder Home.
+244. `11:00` Alice renamed “Wall hook.stl” to “Sturdy wall hook.stl” and moved it to the new project Home/Wall hook.
 
 ### Day 44
 
@@ -488,7 +488,7 @@ Everyone’s password is `123456`: `admin`, `alice.carter`, `ben.walker`, `chloe
 306. `09:00` Emma signed in after a month away and looked at the printers.
 307. `12:00` Alice started printing “Spiral vase_AD5M_PLA.gcode” on the Adventurer 5M with Sunset Orange PLA.
 308. `15:35` “Spiral vase_AD5M_PLA.gcode” finished after 3 h 35 min, using 62.4 g. Alice cleared the plate.
-309. `17:00` Alice uploaded the print file “coaster.gcode” to the folder Decor.
+309. `17:00` Alice uploaded the print file “coaster.gcode” to the project Decor/Coaster.
 310. `17:00` Alice started printing “coaster.gcode” on the Adventurer 5M with Sunset Orange PLA.
 311. `18:30` “coaster.gcode” finished after 1 h 30 min, using 26.4 g. Alice cleared the plate.
 

@@ -1,6 +1,8 @@
 import i18n from '../i18n';
+import { Chevron } from '../components/Chevron';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { hubSettings } from '../hubSettings';
 import { may } from '../permissions';
 import { Checkbox } from '../components/Checkbox';
 import { Hint, HintButton } from '../components/Tooltip';
@@ -8,15 +10,20 @@ import { askConfirm } from '../components/ConfirmDialog';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { useStored } from '../components/useStored';
-import { EditDialog, FolderDialog } from './LibraryDialogs';
-import { BulkBar, BulkDialog, movable, moveItems, removeItems } from './BulkActions';
+import { FolderDialog, MoveDialog, RenameDialog, TagDialog } from './LibraryDialogs';
+import { MoveFoldersDialog, RemoveManyDialog, destinationOf, moveNotes, topmost } from './BulkFolders';
+import { BulkBar, BulkDialog, canRemove, movable, moveItems, removeItems, testChange } from './BulkActions';
+import type { Dragged, Move } from './dragging';
 import { ContextMenu } from './ContextMenu';
 import type { MenuAt } from './ContextMenu';
 import { FileDetails, FolderDetails, covers } from './DetailsPanel';
 import type { DetailsTab, Hold } from './DetailsPanel';
 import type { FileContext } from './fileActions';
+import { ProjectDialog, firstChoice, placeText, placeQuery } from './ProjectChoice';
+import type { Choice } from './ProjectChoice';
+import { EndedShares, LinkDialog, RemoveProjectDialog } from './ProjectDialogs';
 import { folderFacts, madeFor } from './fileFacts';
-import { FolderRow, LibraryRow } from './LibraryRows';
+import { FolderRow, LibraryRow, TestsRow } from './LibraryRows';
 import { Icon, LibrarySidebar, scopeLabels } from './LibrarySidebar';
 import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryRequestDialog } from './RequestFromLibrary';
@@ -24,13 +31,26 @@ import { fuzzyMatch } from './fuzzy';
 import { NewButton } from './NewButton';
 import type { MenuAction } from '../components/RowMenu';
 import { SendDialog } from './SendDialog';
-import { FolderShareDialog, ShareDialog } from './ShareDialog';
-import { folderWarning, moveWarning, noInfo, sharedNames, sharesOver } from './folders';
-import type { LibraryInfo } from './folders';
+import { FolderShareDialog } from './ShareDialog';
+import { folderWarning, isProject, moveWarning, noInfo, placeIn, projectOf, sharedNames, sharesOver } from './folders';
+import type { LibraryInfo, Place } from './folders';
 import { SortHeader } from './SortHeader';
 import { StorageMeter } from './Space';
-import { accepted, droppedFiles, pickedFiles, picksFolders, uploadFolder } from './uploads';
+import {
+  accepted,
+  droppedFiles,
+  inProjectOf,
+  projectNameFor,
+  pickedFiles,
+  picksFolders,
+  newVersions,
+  uploadFolder,
+  uploadUrl,
+} from './uploads';
 import type { Upload } from './uploads';
+import { JoinDialog, NewVersionDialog } from './JoinDialog';
+import type { Onto } from './JoinDialog';
+import { joinProblem } from './similar';
 import { VersionsDialog } from './VersionsDialog';
 import {
   bytes,
@@ -39,9 +59,13 @@ import {
   folderOf,
   groupItems,
   inScope,
+  isSlice,
+  ofKind,
+  scopeOf,
   selectItems,
   sortGroups,
   sortKeys,
+  splitTests,
   within,
 } from './types';
 import type { LibraryItem, LibraryKind, LibraryScope, LibrarySort, Printer, Slicer } from './types';
@@ -63,25 +87,34 @@ export function LibraryPage() {
     [tags, setTags] = useState(new Set<string>()),
     [query, setQuery] = useState('');
   const [kind, setKind] = useStored<LibraryKind>('libKind', 'all', (value) =>
-      ['all', 'model', 'print'].includes(value)
+      ['all', 'model', 'print', 'test'].includes(value)
     ),
     [sort, setSort] = useStored<LibrarySort>('libSort', { by: 'date', desc: true }, (value) =>
       sortKeys.includes(value.by)
     );
   const [expanded, setExpanded] = useState(new Set<string>()),
     [selection, setSelection] = useState(new Set<string>()),
-    [bulk, setBulk] = useState<'move' | 'tag' | 'share' | null>(null),
+    [bulk, setBulk] = useState<'move' | 'tag' | 'join' | null>(null),
     [sending, setSending] = useState(''),
     [placesOpen, setPlacesOpen] = useState(false);
   const page = useRef<HTMLDivElement>(null),
     known = useRef<Set<string> | null>(null);
-  const [editing, setEditing] = useState<LibraryItem | null>(null),
-    [folderDialog, setFolderDialog] = useState<string | null | false>(false),
-    // The folder files dragged in from the computer would go to.
+  const [editing, setEditing] = useState<{ item: LibraryItem; task: 'rename' | 'move' | 'tag' } | null>(null),
+    [folderDialog, setFolderDialog] = useState<{ existing: string | null; project: boolean; at?: string } | null>(null),
+    [removing, setRemoving] = useState(''),
+    // Folders to move or delete, with the files picked beside them.
+    [folderTask, setFolderTask] = useState<{ task: 'move' | 'remove'; paths: string[]; files: LibraryItem[] } | null>(
+      null
+    ),
+    [linking, setLinking] = useState(''),
+    // Files waiting for a project to go in.
+    [versioning, setVersioning] = useState<{ found: Onto; send: (onto: Onto) => void } | null>(null),
+    [asking, setAsking] = useState<{ what: Upload[] | string[]; start: Choice } | null>(null),
+    [testsOpen, setTestsOpen] = useState(false),
+    // Where files dragged in from the computer would go, '' if that has to be asked.
     [over, setOver] = useState<string | null>(null),
     [uploading, setUploading] = useState(false),
     [message, setMessage] = useState(''),
-    [bad, setBad] = useState(false),
     [free, setFree] = useState<number | null>(null);
   const canUpload = may('library:upload'),
     canFolder = may('library:manage'),
@@ -89,7 +122,6 @@ export function LibraryPage() {
     seesAll = may('library:view', 'all');
   const [scope, setScope] = useState<LibraryScope>('mine'),
     [versions, setVersions] = useState(''),
-    [sharing, setSharing] = useState(''),
     [sharingFolder, setSharingFolder] = useState(''),
     [request, setRequest] = useState<{ id: string; version: number } | null>(null);
   // What the details are about; without one, the folder on screen.
@@ -101,7 +133,8 @@ export function LibraryPage() {
     [tab, setTab] = useState<DetailsTab>('details'),
     [menu, setMenu] = useState<MenuAt | null>(null);
   const filePicker = useRef<HTMLInputElement>(null),
-    folderPicker = useRef<HTMLInputElement>(null);
+    folderPicker = useRef<HTMLInputElement>(null),
+    pickingFor = useRef<string>(undefined);
   // Looked up each time, so an open dialog follows live updates.
   const find = (id: string) => items.find((item) => item.id === id);
   const [progress, setProgress] = useState<UploadProgressState>(null);
@@ -111,7 +144,7 @@ export function LibraryPage() {
       if (state) {
         // Something was just sliced: show it under its model.
         const before = known.current,
-          sliced = before ? state.library.filter((item) => item.modelId && !before.has(item.id)) : [];
+          sliced = before ? state.library.filter((item) => isSlice(item) && !before.has(item.id)) : [];
         if (sliced.length) setExpanded((previous) => new Set([...previous, ...sliced.map((item) => item.modelId!)]));
         known.current = new Set(state.library.map((item) => item.id));
         setItems([...state.library]);
@@ -199,9 +232,10 @@ export function LibraryPage() {
       active = false;
     };
   }, [used]);
+  // What went wrong shows in the status bar, which keeps a history of it.
   const report = (text: string, error = false) => {
-    setMessage(text);
-    setBad(error);
+    setMessage(error ? '' : text);
+    window.dispatchEvent(new CustomEvent('hub:notice', { detail: error ? { message: text, bad: true } : null }));
   };
   const go = (nextScope: LibraryScope, nextFolder = '') => {
     if ((nextScope !== scope || nextFolder !== folder) && (covers() || !(pinned || locked))) closeDetails();
@@ -220,6 +254,7 @@ export function LibraryPage() {
     const moved = (path: string) =>
       path === from || path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
     setFolders((current) => [...new Set(current.map(moved))]);
+    setInfo((current) => ({ ...current, projects: current.projects?.map(moved) }));
     setLocked((current) =>
       current && 'folder' in current && current.scope === 'mine'
         ? { scope: 'mine', folder: moved(current.folder) }
@@ -235,10 +270,8 @@ export function LibraryPage() {
   const scoped = items.filter((item) => inScope(item, scope)),
     inFolder = selectItems(scoped, folder, new Set(), ''),
     searched = searching ? inFolder : inFolder.filter((item) => folderOf(item) === folder),
-    matching = selectItems(searched, '', tags, query).filter(
-      (item) => kind === 'all' || (item.kind === 'model') === (kind === 'model')
-    ),
-    groups = exactFirst(
+    matching = selectItems(searched, '', tags, query).filter((item) => ofKind(item, kind)),
+    allGroups = exactFirst(
       sortGroups(groupItems(scoped, folder, tags, query, kind, !searching), sort, ({ item, prints }) =>
         madeFor(item, prints, printers)
       ),
@@ -269,46 +302,88 @@ export function LibraryPage() {
       const names = a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
       return sort.by === 'name' ? (sort.desc ? -names : names) : (sort.desc ? -by : by) || names;
     });
+  const into = scope === 'mine' ? folder : '',
+    here = placeIn(info, scope, folder);
+  // In a project the tests are apart, unless something is looked for.
+  const apart = !!folder && !searching && kind === 'all',
+    { tests, rest: groups } = apart ? splitTests(allGroups) : { tests: [], rest: allGroups },
+    shownGroups = testsOpen ? [...groups, ...tests] : groups;
   const isOpen = (group: (typeof groups)[number]) => group.forced || expanded.has(group.item.id);
   // Only rows on screen count as selected, so nothing out of sight is changed.
-  const rows = groups.flatMap((group) => [group.item, ...(isOpen(group) ? group.prints : [])]),
-    selectable = rows.filter((item) => item.can?.edit || item.can?.share),
+  const rows = shownGroups.flatMap((group) => [group.item, ...(isOpen(group) ? group.prints : [])]),
+    selectable = rows.filter((item) => item.can?.edit || item.can?.move),
     picked = selectable.filter((item) => selection.has(item.id));
+  const folderKey = (path: string) => `folder:${path}`,
+    ownFolders = scope === 'mine' && canFolder ? sortedFolders.map(({ path }) => path) : [],
+    pickedFolders = ownFolders.filter((path) => selection.has(folderKey(path))),
+    chosen = picked.length + pickedFolders.length,
+    choices = selectable.length + ownFolders.length,
+    together = !pickedFolders.length || !!destinationOf(info, topmost(pickedFolders), picked);
+  const joining = joinProblem(picked, info);
+  const startBulk = (task: 'move' | 'tag' | 'join' | 'remove') =>
+    (task === 'move' || task === 'remove') && pickedFolders.length
+      ? setFolderTask({ task, paths: pickedFolders, files: picked })
+      : task !== 'remove' && setBulk(task);
+  // A drag takes all that is selected, when it can go together.
+  const dragged = together
+    ? { ids: picked.filter(movable).map((item) => item.id), folders: topmost(pickedFolders) }
+    : undefined;
   const tagNames = new Map<string, string>();
   for (const item of inFolder)
     for (const tag of item.tags || []) if (!tagNames.has(tag.toLowerCase())) tagNames.set(tag.toLowerCase(), tag);
   for (const tag of tags) if (!tagNames.has(tag)) tagNames.set(tag, tag);
-  const into = scope === 'mine' ? folder : '';
   const folderLabel = (path: string) => path || i18n.t('My files');
-  const upload = async (list: Upload[], target: string) => {
+  const folderOfPlace = ({ folder, share }: Place) => [share, folder].filter(Boolean).join('/');
+  // A project just made may not be in the list from the hub yet.
+  const learn = ({ folder, share }: Place) => {
+    if (share || !folder) return;
+    // The hub's list may have come in meanwhile, so each looks at what is there by then.
+    const withIt = (list: string[]) => (list.includes(folder) ? list : [...list, folder].sort());
+    if (!folders.includes(folder)) relocated.current = { from: '', to: folder };
+    setFolders(withIt);
+    setInfo((current) => ({ ...current, projects: withIt(current.projects || []) }));
+  };
+  // Asks first when some look like new versions of files that are there.
+  const upload = (list: Upload[], target: Place) => {
+    const found = newVersions(list, items, info, target);
+    if (found.size) setVersioning({ found, send: (onto) => void send(list, target, onto) });
+    else return send(list, target);
+  };
+  const send = async (list: Upload[], target: Place, onto?: Onto) => {
     const files = list.filter(({ file }) => accepted(file.name)),
       before = new Set(items.map((item) => item.id)),
       failed: string[] = [];
     let saved = 0,
+      renewed: LibraryItem | null = null,
+      versions = 0,
       known = 0,
       hidden = false;
     setMessage('');
     setUploading(true);
-    for (const { file, path } of files) {
-      const destination = uploadFolder(target, path);
+    for (const entry of files) {
+      const { file, path } = entry,
+        earlier = onto?.get(entry);
       try {
         const item = await window.LibraryBridge.upload(
-          `/api/library?name=${encodeURIComponent(file.name)}${destination ? `&folder=${encodeURIComponent(destination)}` : ''}`,
+          await uploadUrl(entry, { ...target, folder: uploadFolder(target.folder, path) }, earlier),
           file,
           setProgress
         );
         // The same file again gives the one that's here, wherever it is.
-        if (before.has(item.id)) known += 1;
+        if (earlier) {
+          renewed = item;
+          versions += 1;
+        } else if (before.has(item.id)) known += 1;
         else saved += 1;
         before.add(item.id);
-        hidden ||= kind !== 'all' && (item.kind === 'model') !== (kind === 'model');
+        hidden ||= !ofKind(item, kind);
       } catch (err) {
         failed.push(`${file.name}: ${(err as Error).message}`);
       }
     }
     setUploading(false);
-    if (saved) {
-      if (scope !== 'mine') go('mine');
+    if (saved || versions) {
+      if (!here) go(target.share ? 'shared' : 'mine', folderOfPlace(target));
       if (hidden) setKind('all');
     }
     const skipped = list.length - files.length;
@@ -317,9 +392,16 @@ export function LibraryPage() {
         saved === 1 && list.length === 1
           ? i18n.t('Saved {{file}} to {{folder}}', {
               file: files[0].file.name,
-              folder: folderLabel(uploadFolder(target, files[0].path)),
+              folder: placeText(info, { ...target, folder: uploadFolder(target.folder, files[0].path) }),
             })
-          : !!saved && i18n.t('{{count}} files saved to {{folder}}', { count: saved, folder: folderLabel(target) }),
+          : !!saved &&
+            i18n.t('{{count}} files saved to {{folder}}', {
+              count: saved,
+              folder: placeText(info, target),
+            }),
+        versions === 1 && renewed
+          ? i18n.t('Added version {{number}} of {{name}}', { number: renewed.version, name: renewed.name })
+          : !!versions && i18n.t('{{count}} new versions added', { count: versions }),
         !!known && i18n.t('{{count}} files were already in your library', { count: known }),
         !!skipped && i18n.t('{{count}} files skipped, as the library doesn’t take their type', { count: skipped }),
         !!failed.length &&
@@ -328,15 +410,22 @@ export function LibraryPage() {
       ]
         .filter(Boolean)
         .join(' · '),
-      !!failed.length || (!saved && !known)
+      !!failed.length || (!saved && !versions && !known)
     );
   };
-  const latest = useRef(upload);
-  latest.current = upload;
+  // Files need a project: the open one, or else one that is asked for.
+  const add = (list: Upload[], place: Place | null, parent = into) => {
+    if (place || !list.some(({ file }) => accepted(file.name))) return void upload(list, place || { folder: '' });
+    const { file, path } = list.find((entry) => accepted(entry.file.name))!;
+    setAsking({ what: list, start: firstChoice(info, projectNameFor(file.name, path), parent) });
+  };
+  // A folder in the list, or else the open one.
+  const landing = (path?: string) =>
+    path === undefined ? { place: here, parent: into } : { place: placeIn(info, 'mine', path), parent: path };
+  const latest = useRef({ add, landing, label: (place: Place) => placeText(info, place) });
+  latest.current = { add, landing, label: (place) => placeText(info, place) };
   const busy = useRef(uploading);
   busy.current = uploading;
-  const current = useRef(into);
-  current.current = into;
   // Files from the computer can be dropped on the list, or on a folder in it or
   // beside it, while no dialog is open.
   useEffect(() => {
@@ -348,15 +437,16 @@ export function LibraryPage() {
     const target = (event: DragEvent) => {
       const at = event.target instanceof Element && page.current?.contains(event.target) ? event.target : null;
       const row = at?.closest<HTMLElement>('[data-drop-folder]');
-      return row ? row.dataset.dropFolder! : at?.closest('.lib-main') ? current.current : null;
+      return row || at?.closest('.lib-main') ? latest.current.landing(row?.dataset.dropFolder) : null;
     };
     const drag = (event: DragEvent) => {
       if (!ours(event)) return;
       event.preventDefault();
-      const folder = busy.current ? null : target(event);
-      event.dataTransfer!.dropEffect = folder === null ? 'none' : 'copy';
+      const to = busy.current ? null : target(event);
+      event.dataTransfer!.dropEffect = to ? 'copy' : 'none';
       // Shown from the moment files come in, so it's clear where they can go.
-      setOver(busy.current ? null : (folder ?? current.current));
+      const { place } = to || latest.current.landing();
+      setOver(busy.current ? null : place ? latest.current.label(place) : '');
     };
     const leave = (event: DragEvent) => {
       if (!event.relatedTarget) setOver(null);
@@ -365,10 +455,10 @@ export function LibraryPage() {
       setOver(null);
       if (!ours(event) || event.defaultPrevented) return;
       event.preventDefault();
-      const folder = target(event);
-      if (folder === null || busy.current) return;
+      const to = target(event);
+      if (!to || busy.current) return;
       droppedFiles(event.dataTransfer!).then(
-        (list) => latest.current(list, folder),
+        (list) => latest.current.add(list, to.place, to.parent),
         (err: Error) => report(err.message, true)
       );
     };
@@ -383,44 +473,69 @@ export function LibraryPage() {
       window.removeEventListener('drop', drop);
     };
   }, [canUpload]);
-  const move = async (ids: string[], destination: string) => {
+  const move = async (ids: string[], to: Place) => {
     const moving = items.filter((item) => ids.includes(item.id));
-    const warning = moveWarning(info, moving, items, destination);
+    const warning = moveWarning(info, moving, items, to.share ? '' : to.folder);
     if (warning && !(await askConfirm({ message: warning, action: i18n.t('Move'), title: i18n.t('Move anyway?') })))
       return;
     try {
-      await moveItems(moving, destination);
+      await moveItems(moving, to);
       setSelection(new Set());
     } catch (err) {
       report((err as Error).message, true);
     }
   };
-  const moveFolder = async (from: string, destination: string) => {
-    const name = from.split('/').pop()!,
-      to = [destination, name].filter(Boolean).join('/');
+  const relocate: Move = (what, destination) => {
+    if (what.folders?.length) return void moveDragged(what, destination || '');
+    const place = destination === null ? { folder: '' } : placeIn(info, 'mine', destination);
+    if (place) void move(what.ids || [], place);
+    else setAsking({ what: what.ids || [], start: firstChoice(info, '', destination || '') });
+  };
+  // Throws at the first that fails. Those already there stay.
+  const moveFolders = async (paths: string[], destination: string) => {
+    for (const from of paths) {
+      const to = [destination, from.split('/').pop()!].filter(Boolean).join('/');
+      if (to === from) continue;
+      try {
+        // Set first: the new list can come in before the answer does.
+        relocated.current = { from, to };
+        await api('/api/library/folders', 'PATCH', { from, to });
+        follow(from, to);
+      } catch (err) {
+        relocated.current = null;
+        throw err;
+      }
+    }
+  };
+  const moveDragged = async ({ folders: paths = [], ids = [] }: Dragged, destination: string) => {
+    const files = items.filter((item) => ids.includes(item.id)),
+      place = placeIn(info, 'mine', destination);
     const message = [
-      folders.includes(to) &&
-        i18n.t('{{folder}} already has a folder named {{name}}. The two become one.', {
-          folder: folderLabel(destination),
-          name,
-        }),
-      folderWarning(info, folders, items, from, to),
+      moveNotes(info, folders, items, paths, destination),
+      files.length ? moveWarning(info, files, items, destination) : '',
     ]
-      .filter(Boolean)
+      .filter((text, index, all) => text && all.indexOf(text) === index)
       .join(' ');
     if (message && !(await askConfirm({ message, action: i18n.t('Move'), title: i18n.t('Move anyway?') }))) return;
     try {
-      // Set first: the new list can come in before the answer does.
-      relocated.current = { from, to };
-      await api('/api/library/folders', 'PATCH', { from, to });
-      follow(from, to);
-      report(i18n.t('Moved {{name}} to {{folder}}', { name, folder: folderLabel(destination) }));
+      await moveFolders(paths, destination);
+      if (files.length) await moveItems(files, place || { folder: destination });
+      setSelection(new Set());
+      const count = paths.length + files.length;
+      report(
+        count === 1
+          ? i18n.t('Moved {{name}} to {{folder}}', {
+              name: paths[0].split('/').pop(),
+              folder: folderLabel(destination),
+            })
+          : i18n.t('{{count}} items moved to {{folder}}', { count, folder: folderLabel(destination) })
+      );
     } catch (err) {
-      relocated.current = null;
       report((err as Error).message, true);
     }
   };
   const removeFolder = async (value: string) => {
+    if (isProject(info, 'mine', value)) return setRemoving(value);
     const count = items.filter((item) => inScope(item, 'mine') && within(item, value)).length,
       parent = value.split('/').slice(0, -1).join('/') || i18n.t('no folder');
     const shared = info.mine.some((share) => share.folder === value);
@@ -458,16 +573,26 @@ export function LibraryPage() {
         name: root && !index ? root.name : name,
       }));
   const place = crumbs[crumbs.length - 1]?.name || i18n.t(scopeLabels[scope]);
+  const base = folderDialog?.at ?? into; // where a new folder goes
   const audience = into ? sharesOver(info, into) : [];
-  const pickFiles = () => filePicker.current?.click();
+  // Picked files go in the open folder, or in one of the user's.
+  const pickFiles = (path?: string) => {
+    pickingFor.current = path;
+    filePicker.current?.click();
+  };
   const addActions: MenuAction[] = [
     ...(canUpload && !uploading
       ? [
-          { label: i18n.t('Upload files'), run: pickFiles },
+          { label: i18n.t('Upload files'), run: () => pickFiles() },
           ...(picksFolders() ? [{ label: i18n.t('Upload folder'), run: () => folderPicker.current?.click() }] : []),
         ]
       : []),
-    ...(canFolder ? [{ label: i18n.t('New folder'), run: () => setFolderDialog(null) }] : []),
+    ...(canUpload || canFolder
+      ? [{ label: i18n.t('New project'), run: () => setFolderDialog({ existing: null, project: true }) }]
+      : []),
+    ...(canFolder
+      ? [{ label: i18n.t('New folder'), run: () => setFolderDialog({ existing: null, project: false }) }]
+      : []),
   ];
   const showDetails = (what: typeof active) => {
     setActive(what);
@@ -478,22 +603,72 @@ export function LibraryPage() {
     of !== 'mine' || !path
       ? []
       : [
-          ...(canShare ? [{ label: i18n.t('Share folder…'), run: () => setSharingFolder(path) }] : []),
+          ...(canShare
+            ? [
+                {
+                  label: i18n.t(isProject(info, of, path) ? 'Share project…' : 'Share folder…'),
+                  run: () => setSharingFolder(path),
+                },
+              ]
+            : []),
           ...(canFolder
             ? [
-                { label: i18n.t('Rename folder…'), run: () => setFolderDialog(path) },
-                { label: i18n.t('Remove folder…'), run: () => void removeFolder(path), danger: true },
+                {
+                  label: i18n.t(isProject(info, of, path) ? 'Rename project…' : 'Rename folder…'),
+                  run: () => setFolderDialog({ existing: path, project: isProject(info, of, path) }),
+                },
+                {
+                  label: i18n.t('Move…'),
+                  run: () => setFolderTask({ task: 'move', paths: [path], files: [] }),
+                },
+                {
+                  label: i18n.t(isProject(info, of, path) ? 'Delete project…' : 'Remove folder…'),
+                  run: () => void removeFolder(path),
+                  danger: true,
+                },
               ]
             : []),
         ];
+  // Everything that can be done with a place beside the list.
+  const placeActions = (of: LibraryScope, path: string): MenuAction[] => [
+    { label: i18n.t('Open'), run: () => go(of, path) },
+    {
+      label: i18n.t('View details'),
+      run: () => {
+        go(of, path);
+        setDetailsOpen(true);
+      },
+    },
+    ...(of === 'mine' && canUpload && !uploading
+      ? [{ label: i18n.t('Upload files'), run: () => pickFiles(path) }]
+      : []),
+    // A project can't be in another one.
+    ...(of === 'mine' && (canUpload || canFolder) && projectOf(info, path) === null
+      ? [
+          {
+            label: i18n.t('New project'),
+            run: () => setFolderDialog({ existing: null, project: true, at: path }),
+          },
+        ]
+      : []),
+    ...(of === 'mine' && canFolder
+      ? [
+          {
+            label: i18n.t('New folder'),
+            run: () => setFolderDialog({ existing: null, project: false, at: path }),
+          },
+        ]
+      : []),
+    ...ownFolderActions(path, of),
+  ];
   const context: FileContext = {
     items,
     printers,
     slicer,
     details: (item) => showDetails({ file: item.id }),
-    edit: setEditing,
+    edit: (item, task) => setEditing({ item, task }),
     versions: (item) => setVersions(item.id),
-    share: (item) => setSharing(item.id),
+    link: (item) => setLinking(item.id),
     request: (item) => setRequest({ id: item.id, version: item.version || 1 }),
     send: (item) => setSending(item.id),
     report,
@@ -509,15 +684,38 @@ export function LibraryPage() {
       setLocked(locked ? null : activeFile ? { file: activeFile.id } : { scope, folder: activeFolder?.path ?? folder }),
   };
   const shownFile = locked ? ('file' in locked ? find(locked.file) : undefined) : activeFile;
+  const marking = testChange(picked);
   const bulkActions = (): MenuAction[] => [
-    ...(picked.every(movable) ? [{ label: i18n.t('Move…'), run: () => setBulk('move') }] : []),
-    ...(picked.every((item) => item.can?.edit) ? [{ label: i18n.t('Tag…'), run: () => setBulk('tag') }] : []),
-    ...(picked.every((item) => item.can?.share) ? [{ label: i18n.t('Share…'), run: () => setBulk('share') }] : []),
-    ...(picked.every((item) => item.can?.edit)
-      ? [{ label: i18n.t('Delete…'), run: () => void removeItems(picked, report), danger: true }]
+    ...(picked.every(movable) && together ? [{ label: i18n.t('Move…'), run: () => startBulk('move') }] : []),
+    ...(!pickedFolders.length && picked.every((item) => item.can?.edit)
+      ? [{ label: i18n.t('Tag…'), run: () => setBulk('tag') }]
+      : []),
+    ...(marking.denied || pickedFolders.length
+      ? []
+      : [
+          {
+            label: i18n.t(marking.label),
+            run: () => void marking.run(report).then((ok) => ok && setSelection(new Set())),
+          },
+        ]),
+    ...(joining || pickedFolders.length ? [] : [{ label: i18n.t('Join versions…'), run: () => startBulk('join') }]),
+    ...(canRemove(picked)
+      ? [
+          {
+            label: i18n.t('Delete…'),
+            run: () => (pickedFolders.length ? startBulk('remove') : void removeItems(picked, report)),
+            danger: true,
+          },
+        ]
       : []),
     { label: i18n.t('Clear selection'), run: () => setSelection(new Set()) },
   ];
+  const openBulkMenu = (at: MenuAt) =>
+    setMenu({
+      ...at,
+      label: i18n.t(pickedFolders.length ? 'Selected items' : 'Selected files'),
+      actions: bulkActions(),
+    });
   const row = (item: LibraryItem, more: Partial<Parameters<typeof LibraryRow>[0]> = {}) => {
     const selected = picked.includes(item);
     return (
@@ -528,14 +726,13 @@ export function LibraryPage() {
         selected={selected}
         select={selectable.includes(item) ? () => setSelection((previous) => toggled(previous, item.id)) : undefined}
         active={activeFile === item}
-        dragging={selected ? picked.filter(movable).map((entry) => entry.id) : undefined}
+        dragging={selected ? dragged : undefined}
         showFolder={searching}
         query={query}
         tags={tags}
         toggleTag={toggleTag}
         menu={(at) => {
-          if (selected && picked.length > 1)
-            return setMenu({ ...at, label: i18n.t('Selected files'), actions: bulkActions() });
+          if (selected && chosen > 1) return openBulkMenu(at);
           setActive({ file: item.id });
           setMenu(at);
         }}
@@ -543,6 +740,16 @@ export function LibraryPage() {
       />
     );
   };
+  const groupRows = (group: (typeof groups)[number]) => (
+    <Fragment key={group.item.id}>
+      {row(group.item, {
+        prints: group.prints,
+        expanded: isOpen(group),
+        toggle: group.forced ? undefined : () => setExpanded((previous) => toggled(previous, group.item.id)),
+      })}
+      {isOpen(group) && group.prints.map((item) => row(item, { child: true }))}
+    </Fragment>
+  );
   // The folder locked or picked, or else the one on screen.
   const folderDetails = () => {
     const kept = locked && 'folder' in locked ? locked : null,
@@ -558,6 +765,7 @@ export function LibraryPage() {
         setTab={setTab}
         hold={hold}
         name={all.find((entry) => entry.path === path)?.name ?? (path.split('/').pop() || i18n.t(scopeLabels[of]))}
+        project={isProject(info, of, path)}
         place={
           path
             ? [i18n.t(scopeLabels[of]), shareRoot ? above.replace(shareRoot.id, shareRoot.name) : above]
@@ -579,7 +787,8 @@ export function LibraryPage() {
     );
   };
   const fileTypes = i18n.t(
-    'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
+    'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to {{size}} MB each.',
+    { size: hubSettings().uploadMb }
   );
   return (
     <div className="lib-page" ref={page}>
@@ -606,7 +815,7 @@ export function LibraryPage() {
           ))}
         </h2>
         <div className="lib-head-actions">
-          <NewButton actions={addActions} upload={canUpload ? pickFiles : undefined} disabled={uploading} />
+          <NewButton actions={addActions} upload={canUpload ? () => pickFiles() : undefined} disabled={uploading} />
         </div>
         <input
           ref={filePicker}
@@ -615,13 +824,10 @@ export function LibraryPage() {
           multiple
           accept={extensions}
           onChange={(event) => {
-            const files = [...(event.target.files || [])];
+            const files = [...(event.target.files || [])].map((file) => ({ file, path: '' })),
+              { place, parent } = landing(pickingFor.current);
             event.target.value = '';
-            if (files.length)
-              void upload(
-                files.map((file) => ({ file, path: '' })),
-                into
-              );
+            if (files.length) add(files, place, parent);
           }}
         />
         <input
@@ -632,7 +838,7 @@ export function LibraryPage() {
           onChange={(event) => {
             const files = pickedFiles([...(event.target.files || [])]);
             event.target.value = '';
-            if (files.length) void upload(files, into);
+            if (files.length) add(files, here);
           }}
         />
         <button
@@ -642,17 +848,18 @@ export function LibraryPage() {
           aria-controls="lib-places"
           onClick={() => setPlacesOpen(!placesOpen)}
         >
-          <span>{place}</span> <span aria-hidden="true">▾</span>
+          <span>{place}</span> <Chevron down />
         </button>
       </header>
       {!!audience.length && (
         <p className="dlg-hint">
-          {i18n.t('Everything in this folder is open to: {{names}}.', { names: sharedNames(info, audience) })}
+          {i18n.t('Everything here is open to: {{names}}.', { names: sharedNames(info, audience) })}
         </p>
       )}
+      <EndedShares info={info} report={report} />
       <UploadProgress value={progress} />
       {message && (
-        <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>
+        <p className="dlg-hint" role="status">
           {message}
         </p>
       )}
@@ -668,20 +875,27 @@ export function LibraryPage() {
           seesAll={seesAll}
           canFolder={canFolder}
           canUpload={canUpload}
-          share={canShare ? setSharingFolder : undefined}
+          canShare={canShare}
+          actions={placeActions}
+          menu={setMenu}
+          marked={menu?.place}
           go={go}
-          move={(what, destination) =>
-            void ('ids' in what ? move(what.ids, destination) : moveFolder(what.folder, destination))
-          }
-          create={() => setFolderDialog(null)}
-          rename={setFolderDialog}
-          remove={(value) => void removeFolder(value)}
+          move={relocate}
+          create={(project) => setFolderDialog({ existing: null, project })}
         >
           {info.space && <StorageMeter space={info.space} disk={free} />}
         </LibrarySidebar>
         <div className="lib-explorer">
-          {picked.length ? (
-            <BulkBar items={picked} clear={() => setSelection(new Set())} open={setBulk} report={report} />
+          {chosen ? (
+            <BulkBar
+              items={picked}
+              folders={pickedFolders}
+              together={together}
+              joining={joining}
+              clear={() => setSelection(new Set())}
+              open={startBulk}
+              report={report}
+            />
           ) : (
             <LibraryToolbar
               query={query}
@@ -728,20 +942,24 @@ export function LibraryPage() {
                 });
               }}
             >
-              {groups.length || sortedFolders.length ? (
+              {allGroups.length || sortedFolders.length ? (
                 <div className="table-wrap">
                   <table className="table lib-table">
                     <thead>
                       <tr>
                         <th className="lib-check">
-                          {!!selectable.length && (
+                          {!!choices && (
                             <Checkbox
                               aria-label={i18n.t('Select all')}
-                              checked={picked.length === selectable.length}
-                              indeterminate={!!picked.length && picked.length < selectable.length}
+                              checked={chosen === choices}
+                              indeterminate={!!chosen && chosen < choices}
                               onChange={() =>
                                 setSelection(
-                                  new Set(picked.length === selectable.length ? [] : selectable.map((item) => item.id))
+                                  new Set(
+                                    chosen === choices
+                                      ? []
+                                      : [...selectable.map((item) => item.id), ...ownFolders.map(folderKey)]
+                                  )
                                 )
                               }
                             />
@@ -775,14 +993,22 @@ export function LibraryPage() {
                     <tbody>
                       {sortedFolders.map(({ path, name, owner, facts, match }) => {
                         const own = scope === 'mine',
-                          details = () => showDetails({ folder: path });
+                          details = () => showDetails({ folder: path }),
+                          mine = ownFolders.includes(path),
+                          selected = pickedFolders.includes(path);
                         return (
                           <FolderRow
                             key={path}
                             name={name}
+                            project={isProject(info, scope, path)}
                             match={match}
                             drop={own && canUpload ? path : undefined}
-                            accepts={own && canFolder ? path : undefined}
+                            accepts={own && (canFolder || canUpload) ? path : undefined}
+                            selected={selected}
+                            select={
+                              mine ? () => setSelection((previous) => toggled(previous, folderKey(path))) : undefined
+                            }
+                            dragging={mine ? (selected && dragged) || { folders: [path] } : undefined}
                             facts={facts}
                             shared={own && info.mine.some((share) => share.folder === path)}
                             owner={owner}
@@ -795,27 +1021,23 @@ export function LibraryPage() {
                             open={() => go(scope, path)}
                             details={details}
                             menu={(at) => {
+                              if (selected && chosen > 1) return openBulkMenu(at);
                               setActive({ folder: path });
                               setMenu(at);
                             }}
-                            move={(what, destination) =>
-                              void ('ids' in what ? move(what.ids, destination) : moveFolder(what.folder, destination))
-                            }
+                            move={relocate}
                           />
                         );
                       })}
-                      {groups.map((group) => (
-                        <Fragment key={group.item.id}>
-                          {row(group.item, {
-                            prints: group.prints,
-                            expanded: isOpen(group),
-                            toggle: group.forced
-                              ? undefined
-                              : () => setExpanded((previous) => toggled(previous, group.item.id)),
-                          })}
-                          {isOpen(group) && group.prints.map((item) => row(item, { child: true }))}
-                        </Fragment>
-                      ))}
+                      {groups.map(groupRows)}
+                      {!!tests.length && (
+                        <TestsRow
+                          count={tests.reduce((sum, { prints }) => sum + 1 + prints.length, 0)}
+                          open={testsOpen}
+                          toggle={() => setTestsOpen(!testsOpen)}
+                        />
+                      )}
+                      {testsOpen && tests.map(groupRows)}
                     </tbody>
                   </table>
                 </div>
@@ -828,9 +1050,13 @@ export function LibraryPage() {
                         ? i18n.t('Nothing here has been shared with you.')
                         : scope === 'others'
                           ? i18n.t('Nobody else has files here.')
-                          : folder
-                            ? i18n.t('This folder is empty.')
-                            : i18n.t('You have no files yet.')}
+                          : scope === 'loose'
+                            ? i18n.t('Nothing to organize. Files without a project are listed here.')
+                            : folder
+                              ? i18n.t(
+                                  isProject(info, scope, folder) ? 'This project is empty.' : 'This folder is empty.'
+                                )
+                              : i18n.t('You have no projects yet. Files go in one.')}
                   </p>
                   {scope === 'mine' && !filtered && canUpload && (
                     <p className="dlg-hint lib-empty-hint">
@@ -844,7 +1070,11 @@ export function LibraryPage() {
               )}
               {over !== null && (
                 <div className="lib-drop" aria-hidden="true">
-                  <strong>{i18n.t('Drop to upload to {{folder}}', { folder: folderLabel(over) })}</strong>
+                  <strong>
+                    {over
+                      ? i18n.t('Drop to upload to {{folder}}', { folder: over })
+                      : i18n.t('Drop to choose a project')}
+                  </strong>
                 </div>
               )}
             </div>
@@ -857,9 +1087,7 @@ export function LibraryPage() {
                   item={shownFile}
                   context={context}
                   info={info}
-                  openPlace={(item) =>
-                    go(inScope(item, 'mine') ? 'mine' : inScope(item, 'shared') ? 'shared' : 'others', folderOf(item))
-                  }
+                  openPlace={(item) => go(scopeOf(item), folderOf(item))}
                   close={closeDetails}
                 />
               ) : (
@@ -869,7 +1097,17 @@ export function LibraryPage() {
         </div>
       </div>
       {menu && <ContextMenu at={menu} close={() => setMenu(null)} />}
-      {bulk && (
+      {bulk === 'join' && (
+        <JoinDialog
+          items={picked}
+          close={() => setBulk(null)}
+          done={(text) => {
+            report(text);
+            setSelection(new Set());
+          }}
+        />
+      )}
+      {bulk && bulk !== 'join' && (
         <BulkDialog
           task={bulk}
           items={picked}
@@ -904,35 +1142,105 @@ export function LibraryPage() {
           }}
         />
       )}
-      {find(sharing) && <ShareDialog item={find(sharing)!} close={() => setSharing('')} />}
+      {find(linking) && <LinkDialog item={find(linking)!} items={items} info={info} close={() => setLinking('')} />}
+      {folderTask?.task === 'move' && (
+        <MoveFoldersDialog
+          {...folderTask}
+          items={items}
+          folders={folders}
+          info={info}
+          move={moveFolders}
+          close={() => setFolderTask(null)}
+          done={(text) => {
+            report(text);
+            setSelection(new Set());
+          }}
+        />
+      )}
+      {folderTask?.task === 'remove' && (
+        <RemoveManyDialog
+          {...folderTask}
+          items={items}
+          folders={folders}
+          info={info}
+          close={() => setFolderTask(null)}
+          done={(text) => {
+            report(text);
+            setSelection(new Set());
+          }}
+        />
+      )}
+      {folders.includes(removing) && (
+        <RemoveProjectDialog
+          project={removing}
+          info={info}
+          items={items}
+          close={() => setRemoving('')}
+          done={(text) => report(text)}
+        />
+      )}
+      {versioning && (
+        <NewVersionDialog found={versioning.found} close={() => setVersioning(null)} chosen={versioning.send} />
+      )}
+      {asking && (
+        <ProjectDialog
+          title={i18n.t('Choose a project')}
+          hint={i18n.t('Files go in a project, which keeps a model, its print files and its tests together.')}
+          info={info}
+          folders={folders}
+          start={asking.start}
+          close={() => setAsking(null)}
+          chosen={(place) => {
+            learn(place);
+            const { what } = asking;
+            if (typeof what[0] === 'string') return move(what as string[], place);
+            void upload(inProjectOf(what as Upload[], place.folder), place);
+          }}
+        />
+      )}
       {folders.includes(sharingFolder) && (
         <FolderShareDialog folder={sharingFolder} info={info} close={() => setSharingFolder('')} />
       )}
       {request && find(request.id) && (
         <LibraryRequestDialog item={find(request.id)!} version={request.version} close={() => setRequest(null)} />
       )}
-      {editing && (
-        <EditDialog item={editing} items={items} folders={folders} info={info} close={() => setEditing(null)} />
+      {editing?.task === 'rename' && <RenameDialog item={editing.item} close={() => setEditing(null)} />}
+      {editing?.task === 'move' && (
+        <MoveDialog
+          item={editing.item}
+          items={items}
+          folders={folders}
+          info={info}
+          close={() => setEditing(null)}
+          done={(text) => report(text)}
+        />
       )}
-      {folderDialog !== false && (
+      {editing?.task === 'tag' && <TagDialog item={editing.item} items={items} close={() => setEditing(null)} />}
+      {folderDialog && (
         <FolderDialog
           renaming={(from, to) => {
             relocated.current = { from, to };
           }}
-          existing={folderDialog}
-          folder={into}
+          {...folderDialog}
+          // A project can't be in another one.
+          folder={folderDialog.project ? (projectOf(info, base) || `${base}/`).split('/').slice(0, -1).join('/') : base}
           folders={folders}
           items={items}
           info={info}
-          close={() => setFolderDialog(false)}
+          close={() => setFolderDialog(null)}
           saved={(value) => {
-            if (folderDialog) {
-              relocated.current = { from: folderDialog, to: value };
-              return follow(folderDialog, value);
+            if (folderDialog.existing) {
+              relocated.current = { from: folderDialog.existing, to: value };
+              return follow(folderDialog.existing, value);
+            }
+            // A new project is opened, for its files.
+            if (folderDialog.project) {
+              learn({ folder: value });
+              return go('mine', value);
             }
             // A new folder shows in the list, picked.
             setFolders((current) => (current.includes(value) ? current : [...current, value]));
-            if (scope !== 'mine') go('mine');
+            if (scope !== 'mine' || folder !== base) go('mine', base);
             setActive({ folder: value });
           }}
         />

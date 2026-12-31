@@ -16,6 +16,7 @@ interface Storage {
   timelapses: { count: number; bytes: number };
   maintenance?: { count: number; bytes: number };
   photos?: { count: number; bytes: number };
+  failures?: { count: number; bytes: number };
   requests?: { count: number; bytes: number };
   other: { bytes: number };
   total: number;
@@ -144,6 +145,12 @@ export function StoragePage() {
           href: '#requests',
           count: storage.requests?.count ?? 0,
           size: storage.requests?.bytes ?? 0,
+        },
+        {
+          name: 'Pictures of possible failures',
+          href: '#jobs',
+          count: storage.failures?.count ?? 0,
+          size: storage.failures?.bytes ?? 0,
         },
         { name: 'Everything else (settings, job log)', count: null, size: storage.other.bytes },
       ]

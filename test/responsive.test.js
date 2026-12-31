@@ -44,7 +44,7 @@ test('no page is wider than a phone or a tablet', { skip: process.env.CI ? false
     assert.equal(locale.status, 200);
     const long = 'suporte_monitor_articulado_versao_final_revisada_PLA_0.2mm.gcode';
     const gcode = '; filament_type = PLA\n; filament used [g] = 10\n; estimated printing time = 1h\nG1 X1';
-    const upload = await fetch(`${hub.base}/api/library?name=${long}`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: gcode });
+    const upload = await fetch(`${hub.base}/api/library?name=${long}${await hub.into(cookie)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: gcode });
     assert.equal(upload.status, 200);
     const request = await hub.call('/api/print-requests', {
       cookie,

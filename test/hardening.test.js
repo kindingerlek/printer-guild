@@ -67,7 +67,7 @@ test('the page loads a single copy of three.js', () => {
 test('a file missing from disk is a 404, not a crash', async () => {
   const hub = await startHub();
   try {
-    const up = await fetch(`${hub.base}/api/library?name=part.gcode`, {
+    const up = await fetch(`${hub.base}/api/library?name=part.gcode${await hub.into(hub.admin)}`, {
       method: 'POST',
       headers: { Origin: hub.base, Cookie: hub.admin },
       body: 'G1 X1\n',

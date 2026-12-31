@@ -1,6 +1,7 @@
 {
   "port": 3000,
   "pollIntervalMs": 1000,
+  "detectorIntervalMs": 2000,
   "printers": [
     { "id": "ad5m", "name": "Adventurer 5M (demo)", "type": "mock", "startPrinting": true,
       "plugUrl": "http://simulated-home-assistant:8123/plugs/ad5m", "bootSeconds": 10,

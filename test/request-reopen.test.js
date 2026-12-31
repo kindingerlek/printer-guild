@@ -79,7 +79,7 @@ test('over the API: a request that does not fit is refused, and reopening works'
   assert.equal((await ask('x')).status, 201); // the same content takes no more
   assert.equal((await ask('y')).status, 413);
   assert.equal(fs.readdirSync(path.join(hub.dir, 'data', 'request-files')).length, 1); // the refused one isn't kept
-  const upload = await fetch(`${hub.base}/api/library?name=z.gcode`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: big('z') });
+  const upload = await fetch(`${hub.base}/api/library?name=z.gcode${await hub.into(cookie)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: big('z') });
   assert.equal(upload.status, 413); // both share the limit
 
   const url = `/api/print-requests/${made.data.id}`;

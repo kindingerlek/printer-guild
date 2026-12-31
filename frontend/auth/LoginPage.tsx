@@ -16,6 +16,7 @@ export function LoginPage() {
   const [setup, setSetup] = useState<boolean | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
+    [days, setDays] = useState(30),
     [name, setName] = useState(''),
     [errors, setErrors] = useState<Partial<Record<'code' | 'name' | 'username' | 'password' | 'password2', string>>>(
       {}
@@ -30,7 +31,10 @@ export function LoginPage() {
       .then((data) => {
         if (!active) return;
         if (data.user) redirect();
-        else setSetup(!!data.setup);
+        else {
+          if (data.sessionDays) setDays(data.sessionDays);
+          setSetup(!!data.setup);
+        }
       })
       .catch(() => {
         if (active) setError(t('Could not connect to the hub. Refresh to try again.'));
@@ -161,7 +165,11 @@ export function LoginPage() {
               <input name="password2" type="password" autoComplete="new-password" minLength={8} required />
             </Field>
           ) : (
-            <Checkbox name="remember" defaultChecked label={t('Keep me signed in for 30 days')} />
+            <Checkbox
+              name="remember"
+              defaultChecked
+              label={t('Keep me signed in for {{count}} days', { count: days })}
+            />
           )}
           {error && (
             <p className="err" role="alert">

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { MenuItems } from '../components/RowMenu';
 import type { MenuAction } from '../components/RowMenu';
 
-export type MenuAt = { x: number; y: number; label: string; actions: MenuAction[] };
+export type MenuAt = { x: number; y: number; label: string; actions: MenuAction[]; place?: string };
 
 // The menu of a right click. Closes itself rather than as an automatic popover:
 // on a Mac the button is still down when it opens, and letting go would close it.

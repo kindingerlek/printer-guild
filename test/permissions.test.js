@@ -172,7 +172,7 @@ test('history, rolls and library entries follow the printer list', async () => {
         200
       );
     }
-    await fetch(`${hub.base}/api/library?name=x.gcode`, {
+    await fetch(`${hub.base}/api/library?name=x.gcode${await hub.into(hub.admin)}`, {
       method: 'POST',
       headers: { Cookie: hub.admin },
       body: 'G1 X1',
@@ -181,7 +181,7 @@ test('history, rolls and library entries follow the printer list', async () => {
     assert.deepEqual((await hub.call('/api/library', user)).data, []);
     const shared = { everyone: 'use' };
     assert.equal(
-      (await hub.call(`/api/library/${item.id}/shares`, { ...admin, method: 'PUT', body: shared })).status,
+      (await hub.share(hub.admin, 'Files', shared)).status,
       200
     );
     const jobs = (await hub.call('/api/jobs', admin)).data,
@@ -224,8 +224,8 @@ test('user B reaches only their own requests, files and costs', async () => {
     };
     const b = await addUser(hub, 'user-b', claims),
       c = await addUser(hub, 'user-c', claims);
-    const upload = async (user, name, text, folder = '') => {
-      const res = await fetch(`${hub.base}/api/library?name=${name}${folder && `&folder=${folder}`}`, {
+    const upload = async (user, name, text, folder = 'Files') => {
+      const res = await fetch(`${hub.base}/api/library?name=${name}${await hub.into(user.cookie, folder)}`, {
         method: 'POST',
         headers: { Cookie: user.cookie },
         body: text,
@@ -238,7 +238,7 @@ test('user B reaches only their own requests, files and costs', async () => {
       (await hub.call('/api/library', b)).data.map((i) => i.name),
       ['mine.gcode']
     );
-    assert.deepEqual((await hub.call('/api/library/folders', b)).data, []);
+    assert.deepEqual((await hub.call('/api/library/folders', b)).data, ['Files']);
     assert.deepEqual((await hub.call('/api/library/folders', c)).data, ['Secret']);
     // The same answer as for a file that isn't there.
     const missing = await hub.call('/api/library/nothing/download', b);

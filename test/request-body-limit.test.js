@@ -8,7 +8,7 @@ const { startHub } = require('./start-hub');
 const { bundle } = require('./frontend-bundle');
 
 const MB = 1024 * 1024;
-const TOO_LARGE = 'Files over 100 MB can’t be sent for review';
+const TOO_LARGE = 'This file is larger than the hub accepts for review';
 const stored = (hub) => fs.readdirSync(path.join(hub.dir, 'data', 'request-files')).length;
 
 // Sends `mb` MB in pieces. Without `length` the hub can't know the size beforehand.
@@ -79,7 +79,7 @@ test('other bodies over their limit get 413 too, also before signing in', async 
   assert.deepEqual(await send({ ...hub, admin: '' }, 'POST', '/api/auth/login', 1), { status: 413, data: { error: big } });
   assert.deepEqual(await send(hub, 'POST', '/api/print-requests', 1), { status: 413, data: { error: big } });
   assert.deepEqual(await send(hub, 'POST', '/api/photos', 20), { status: 413, data: { error: 'Attachments can be up to 10 MB' } });
-  const model = await (await fetch(`${hub.base}/api/library?name=a.stl`, { method: 'POST', body: 'solid a', headers: { Origin: hub.base, Cookie: hub.admin } })).json();
+  const model = await (await fetch(`${hub.base}/api/library?name=a.stl${await hub.into(hub.admin)}`, { method: 'POST', body: 'solid a', headers: { Origin: hub.base, Cookie: hub.admin } })).json();
   assert.deepEqual(await send(hub, 'POST', `/api/library/${model.id}/thumb`, 6), { status: 413, data: { error: 'Preview is too large' } });
   assert.equal((await hub.call('/api/health')).status, 200);
 });
@@ -90,7 +90,7 @@ test('the browser refuses a file over 100 MB before sending it, and sends others
     export { default as i18n } from './frontend/i18n';
   `);
   i18n.changeLanguage('en');
-  assert.throws(() => requestBody({}, { name: 'part.gcode', size: 100 * MB + 1 }, ''), { message: TOO_LARGE });
+  assert.throws(() => requestBody({}, { name: 'part.gcode', size: 100 * MB + 1 }, ''), { message: 'Files over 100 MB can’t be sent for review' });
   const form = requestBody({ version: 2, photos: ['a'] }, new File(['G1'], 'part.gcode'), '');
   assert.deepEqual([form.get('version'), form.get('photos'), form.get('file').name], ['2', '["a"]', 'part.gcode']);
 });

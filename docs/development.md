@@ -40,6 +40,21 @@ Other names with "light" or "desk" do the same, and the rest are only logged.
 `docker compose -f compose.demo.yaml logs simulated-home-assistant` shows what the
 buttons did.
 
+### Try failure detection
+
+The Docker demo has a pretend detector, `simulated-detector`, that sees what you tell it to. It
+takes a picture every 2 seconds instead of 10, so the first alert can come after a minute. Turn
+failure detection on for a simulated printer with a print running, wait a minute, then choose
+`suspect`, `failure` or `none`:
+
+```bash
+docker compose -f compose.demo.yaml exec simulated-detector wget -qO- http://127.0.0.1:3333/level/failure
+```
+
+Without Docker, run `node test/fake-detector.js` and start the hub with
+`DETECTOR_URL=http://127.0.0.1:3333`. `detectorIntervalMs` in the config file sets the pace. Leave it
+out for real printers: the limits in `lib/failure-watch.js` are for a picture every 10 seconds.
+
 ### Fill the Docker demo with sample data
 
 ```bash

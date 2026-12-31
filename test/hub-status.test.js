@@ -88,7 +88,7 @@ test('the status has the queue, reviews, overdue maintenance, slicing and Spoolm
     assert.ok(!('reviews' in ana) && !('diskFree' in ana) && !('spoolmanOffline' in ana));
     assert.deepEqual(await status(people.bia), { slicing: [] });
 
-    const model = await (await fetch(`${hub.base}/api/library?name=a.stl`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: 'solid a' })).json();
+    const model = await (await fetch(`${hub.base}/api/library?name=a.stl${await hub.into(hub.admin)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: 'solid a' })).json();
     const work = hub.call(`/api/library/${model.id}/slice`, { cookie: hub.admin, body: { printerId: 'one', process: '0.20mm', filament: 'PLA' } });
     const [slice] = await until(async () => { const { slicing } = await status(hub.admin); return slicing.length && slicing; }, 'slicing is not shown');
     assert.deepEqual([slice.name, slice.printer, slice.userId], ['a.stl', 'One', undefined]);

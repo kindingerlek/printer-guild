@@ -4,9 +4,10 @@ import { shortDate } from '../library/fileFacts';
 import { compact, Thumbnail } from '../library/LibraryRows';
 import { DateTime } from '../components/DateTime';
 import { Hint } from '../components/Tooltip';
-import { Icon } from '../library/LibrarySidebar';
+import { FolderIcon, Icon } from '../library/LibrarySidebar';
 import { SortHeader } from '../library/SortHeader';
 import { bytes } from '../library/types';
+import { TestBadge } from '../library/TestBadge';
 import type { LibraryItem, LibrarySort } from '../library/types';
 import { countOf } from './browse';
 import type { FileEntry, FolderEntry, Listing } from './browse';
@@ -71,9 +72,9 @@ export function FileExplorer({
   const picture = ({ name, item }: FileEntry) => (
     <Thumbnail item={item || { id: '', name, addedAt: 0 }} items={item ? items : []} />
   );
-  const folderPicture = (
+  const folderPicture = (project?: boolean) => (
     <span className="lib-thumb lib-folder-icon">
-      <Icon name="folder" />
+      <FolderIcon project={project} />
     </span>
   );
   const nameOf = (entry: FileEntry) => (
@@ -109,7 +110,7 @@ export function FileExplorer({
           <ul className="fx-grid fx-folders" aria-label={i18n.t('Folders')}>
             {listing.folders.map((entry) => (
               <li key={entry.path} {...folderProps(entry)}>
-                {folderPicture}
+                {folderPicture(entry.project)}
                 <span className="lib-text">
                   {folderName(entry)}
                   <span className="lib-sub">{folderAbout(entry)}</span>
@@ -126,6 +127,7 @@ export function FileExplorer({
                 <span className="fx-title">
                   {entry.item && <Kind kind={entry.item.kind} />}
                   {nameOf(entry)}
+                  {entry.item?.isTest && <TestBadge />}
                 </span>
                 <Hint text={summary(entry)} whenCut className="fx-cut">
                   <span className="lib-sub">{summary(entry)}</span>
@@ -150,7 +152,7 @@ export function FileExplorer({
           <tr key={entry.path} {...folderProps(entry)}>
             <td className="lib-item">
               <div className="lib-row">
-                {folderPicture}
+                {folderPicture(entry.project)}
                 <span className="lib-text">
                   {folderName(entry)}
                   <span className="lib-sub">{folderAbout(entry)}</span>
@@ -170,6 +172,7 @@ export function FileExplorer({
                   <span className="fx-title">
                     {entry.item && <Kind kind={entry.item.kind} />}
                     {nameOf(entry)}
+                    {entry.item?.isTest && <TestBadge />}
                   </span>
                   {about(entry) && (
                     <Hint text={about(entry)!} whenCut className="fx-cut">
