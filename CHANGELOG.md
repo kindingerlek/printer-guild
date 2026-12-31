@@ -6,6 +6,17 @@ status bar, with a link to its release.
 Printer Guild is a fork of [Printer Hub](https://github.com/Shawman511/printer-hub).
 Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which builds on 0.26.0.
 
+## Unreleased
+
+### Added
+- **Bed-clear check when starting a print.** On a printer that still shows **Done**, the review
+  asks you to confirm that the bed is clear. The hub then clears the printer and starts, so you
+  don't have to press **Clear** first.
+
+### Fixed
+- **An Adventurer 5M refused a print sent while it still showed the last one.** The hub now
+  dismisses its "clear the platform" prompt and waits for the printer to be ready.
+
 ## 0.32.0 — 2026-12-29
 
 ### Added
