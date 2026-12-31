@@ -2023,7 +2023,8 @@ async function printOptionsWithRolls(printer, filename, known = library.findByNa
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rollFor(user, rolls.find((roll) => roll.slot === slot.index), requester) || null }));
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
-  return { ...result, colors, slots, reported, single, unknownPrinter, print: fileSummary(known, user), content: library.sentHash(known, printer.state.id, filename) };
+  const finished = view(printer.state).status === 'completed'; // its last print may still be on the bed
+  return { ...result, colors, slots, reported, single, unknownPrinter, finished, print: fileSummary(known, user), content: library.sentHash(known, printer.state.id, filename) };
 }
 // What to show of a file before printing it.
 function fileSummary(known, user) {
@@ -2141,6 +2142,7 @@ async function startPrint(p, body, user) {
       throw Object.assign(new Error('Another file with this name was sent to the printer. Send yours again before printing.'), { status: 409 });
   };
   assertSame();
+  let lastFile = null; // of the finished print this one replaces
   await dispatch.start(
     {
       printerId: id, actorId: user.id, fileName: file, request: body.request,
@@ -2150,6 +2152,9 @@ async function startPrint(p, body, user) {
     {
       prepare: async () => {
         assertReadyToStart(p);
+        const finished = view(p.state).status === 'completed';
+        if (finished && body.bedClear !== true) throw new Error('The last print may still be on the bed. Confirm that the bed is clear.');
+        if (finished && p.state.capabilities?.files === false) throw new Error('This printer can’t start prints from the hub');
         assertSame();
         // Sent again even if the dialog did: another file may have taken its name.
         if (asked) await sendRequestFile(asked, p);
@@ -2158,11 +2163,22 @@ async function startPrint(p, body, user) {
         p.hubStart = { file, at: Date.now(), perSlot: withLibraryGrams(file, opts.colors, known).map((c) => ({
           index: c.index, slot: Number(body.mapping[c.index]), grams: c.grams || 0,
         })) };
+        // Last, so a start turned down above leaves the finished print as it was.
+        // The Adventurer 5M refuses a print until its own notice is dismissed.
+        if (finished) {
+          lastFile = p.state.job?.file || '';
+          await p.clear();
+        }
         return plan;
       },
       send: () => p.startPrint(file, { mapping: body.mapping, autoLevel: body.autoLevel }),
     }
   );
+  // Only now: if the start fails, the card keeps showing Done.
+  if (lastFile !== null) {
+    cleared.set(id, lastFile);
+    broadcast('printer', view(p.state));
+  }
 }
 
 function assertJobFinishedForDebit(job) {
