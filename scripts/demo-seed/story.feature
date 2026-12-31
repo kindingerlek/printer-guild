@@ -71,24 +71,24 @@ Feature: The demo's story
 
     Given it is 13:00 on day 3
     When these models are uploaded:
-      | owner | file                     | folder      | tags         | looks like |
-      | Alice | Spiral vase.stl          | Decor       | decor, vase  | vase       |
-      | Alice | Star lamp.stl            | Decor/Lamps | decor, light | star       |
-      | Ben   | 12-tooth gear.stl        | Parts       | mechanical   | gear       |
-      | Admin | Hexagonal pen holder.stl | Office      | organizer    | hex        |
-      | Admin | Storage box.stl          | Office      | organizer    | box        |
+      | owner | file                     | project               | tags         | looks like |
+      | Alice | Spiral vase.stl          | Decor/Spiral vase     | decor, vase  | vase       |
+      | Alice | Star lamp.stl            | Decor/Lamps/Star lamp | decor, light | star       |
+      | Ben   | 12-tooth gear.stl        | Parts/12-tooth gear   | mechanical   | gear       |
+      | Admin | Hexagonal pen holder.stl | Office/Pen holder     | organizer    | hex        |
+      | Admin | Storage box.stl          | Office/Storage box    | organizer    | box        |
     And these print files are uploaded:
-      | owner | file                                | folder      | tags             | looks like | grams      | time       | printer       | filament                        |
-      | Alice | Spiral vase_AD5M_PLA.gcode          | Decor       | vase, pla        | vase       | 62.4       | 3 h 35 min | Adventurer 5M | Sunset Orange PLA               |
-      | Admin | Hexagonal pen holder_AD5M_PLA.gcode | Office      | organizer        | hex        | 48.1       | 2 h 40 min | Adventurer 5M | Sunset Orange PLA               |
-      | Ben   | 12-tooth gear_AD5M_PETG.gcode       | Parts       | mechanical, petg | gear       | 21.7       | 1 h 15 min | Adventurer 5M | Black PETG                      |
-      | Admin | benchy_two_colors_KobraX.gcode      | Calibration | test, multicolor | cone       | 12.4 + 6.2 | 1 h 10 min | Kobra X       | Matte Pink PLA + Snow White PLA |
-      | Admin | Storage box_KobraX_PLA.gcode        | Office      | organizer        | box        | 73.5       | 4 h 5 min  | Kobra X       | Graphite Gray PLA+              |
+      | owner | file                                | project                | tags             | test | looks like | grams      | time       | printer       | filament                        |
+      | Alice | Spiral vase_AD5M_PLA.gcode          | Decor/Spiral vase      | vase, pla        |      | vase       | 62.4       | 3 h 35 min | Adventurer 5M | Sunset Orange PLA               |
+      | Admin | Hexagonal pen holder_AD5M_PLA.gcode | Office/Pen holder      | organizer        |      | hex        | 48.1       | 2 h 40 min | Adventurer 5M | Sunset Orange PLA               |
+      | Ben   | 12-tooth gear_AD5M_PETG.gcode       | Parts/12-tooth gear    | mechanical, petg |      | gear       | 21.7       | 1 h 15 min | Adventurer 5M | Black PETG                      |
+      | Admin | benchy_two_colors_KobraX.gcode      | Calibration/Two colors | test, multicolor | yes  | cone       | 12.4 + 6.2 | 1 h 10 min | Kobra X       | Matte Pink PLA + Snow White PLA |
+      | Admin | Storage box_KobraX_PLA.gcode        | Office/Storage box     | organizer        |      | box        | 73.5       | 4 h 5 min  | Kobra X       | Graphite Gray PLA+              |
     And these models are uploaded:
-      | owner | file          | folder | tags | looks like |
-      | Frank | Wall hook.stl |        | home | cone       |
+      | owner | file          | project   | tags | looks like |
+      | Frank | Wall hook.stl | Wall hook | home | cone       |
     And Alice shares the folder "Decor" with everyone
-    And Ben lets Alice add versions to "12-tooth gear.stl" and lets Admin use it
+    And Ben lets Alice collaborate on the project "Parts/12-tooth gear" and lets Admin use it
 
     Given it is 12:00 on day 4
     When this maintenance is planned:
@@ -400,13 +400,13 @@ Feature: The demo's story
     And the print finishes and Admin clears the plate
     And Ben notes it was printed for Alice: "Alice asked for it in the group chat"
     And Admin closes its cost
-    And Admin lets Alice use "Storage box_KobraX_PLA.gcode"
+    And Admin lets Alice use the project "Office/Storage box"
     And Alice comments on the file "Storage box_KobraX_PLA.gcode", only for its owner: "The lid is a bit tight. Could the next version have 0.2 mm more room?"
 
     Given it is 11:00 on day 43
     When Admin logs 2 plates of wall hooks, 8 pieces each, printed before the hub was watching
     And Alice renames the folder "Decor/Lamps" to "Decor/Lighting"
-    And Alice renames "Wall hook.stl" to "Sturdy wall hook.stl" and moves it to the folder "Home"
+    And Alice renames "Wall hook.stl" to "Sturdy wall hook.stl" and moves it to the new project "Home/Wall hook"
 
     Given it is 09:00 on day 44
     When Alice requests "Vase for the lobby" with the file "Spiral vase_AD5M_PLA.gcode" from the library
@@ -528,8 +528,8 @@ Feature: The demo's story
     And the print finishes and Alice clears the plate
     Given it is 17:00 on day 52
     When these print files are uploaded:
-      | owner | file          | folder | tags | looks like | grams | time       | printer       | filament          |
-      | Alice | coaster.gcode | Decor  | pla  | hex        | 26.4  | 1 h 30 min | Adventurer 5M | Sunset Orange PLA |
+      | owner | file          | project       | tags | looks like | grams | time       | printer       | filament          |
+      | Alice | coaster.gcode | Decor/Coaster | pla  | hex        | 26.4  | 1 h 30 min | Adventurer 5M | Sunset Orange PLA |
     And Alice starts printing "coaster.gcode"
     And the print finishes and Alice clears the plate
 

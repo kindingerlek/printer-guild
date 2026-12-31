@@ -9,6 +9,24 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 ## Unreleased
 
 ### Added
+- **Projects in the library.** A project keeps a model, its print files and its tests together,
+  and can be in any folder. Folders now only organize projects.
+- **To organize:** a private list of your files that have no project yet.
+- **Print files sliced elsewhere are linked to their model** when their name starts with the
+  model's, in the same project. The link can be changed or undone.
+- **Tests.** Files and prints can be marked as tests, one or several at a time, with a flask label and
+  a filter in the library and the job log. Printing a test file marks the print.
+- **Select several projects and folders** in the library, with files or not, to move or delete them
+  together. **Move…** is also in the menu of each one.
+- **Join files as versions.** Select files of a project and choose **Join versions…** to make them
+  versions of one, in the order and with the name you want. **Split version…** undoes it. An upload
+  named like a file of the project can be added as its new version.
+- **Errors in the status bar.** What goes wrong in the library shows in the bar at the bottom.
+  Click it, or the triangle that is always there, for a history of the errors and alerts.
+- **Right click in the library's sidebar.** Folders, projects and places there have the same menu
+  as in the list, with new folders and uploads going where you clicked.
+- **Collaborators can add files and slice in a shared project.** What they add stays theirs and
+  uses their space.
 - **Failure detection.** The hub can watch a printer's camera for spaghetti and loose parts, and
   notify you or pause the print. It's off until you turn it on for each printer, in **Settings →
   Printers**. The alert shows the picture with the failure marked, and lets you keep watching or
@@ -25,6 +43,18 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
   in a print request. Each can also be
   [fixed with a variable](docs/installation.md#limits-and-retention) on the container.
 - **`PUSH_PROMPT=false`** stops the hub from offering push notifications on the first visit.
+
+### Changed
+- **Uploads need a project.** Outside one, the hub asks you to choose or create it. A file sent
+  by a slicer goes to the project its name matches, or to **To organize**.
+- **Only projects and folders are shared.** Files shared one by one no longer are: the library
+  lists yours, with who could open them.
+- **Existing libraries are converted on the first start.** In each branch, the first folder with
+  files becomes a project, and those inside it become its folders. Loose models get a
+  project each, with their print files, and other loose files go to **To organize**. The lists from before are
+  kept in `data/library/` as `*.before-projects`.
+- **Files sent straight to a printer no longer go in the library.** The hub keeps a copy for 30
+  days, for the preview and to print again.
 
 ### Fixed
 - **An Adventurer 5M refused a print sent while it still showed the last one.** The hub now

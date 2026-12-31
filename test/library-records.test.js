@@ -25,28 +25,31 @@ test('folders keep the date they were made when renamed or handed on, and older 
       Object.fromEntries(store.db.prepare('SELECT path, created_at AS at FROM library_folders WHERE owner=? ORDER BY path').all(owner).map((r) => [r.path, r.at]));
     assert.deepEqual(dates('a'), { Old: null });
     lib.addFolder('New', 'a');
-    // Made by an upload, with its parent.
-    const file = await lib.addFromStream('p.stl', body('one'), { ownerId: 'a', folder: 'New/Sub' });
+    // A project, and a folder in it made by an upload.
+    lib.addFolder('New/Work', 'a', { project: true });
+    const file = await lib.addFromStream('p.stl', body('one'), { ownerId: 'a', folder: 'New/Work/Sub' });
     const made = dates('a');
-    assert.ok(made.New > 0 && made['New/Sub'] > 0);
+    assert.ok(made.New > 0 && made['New/Work/Sub'] > 0);
     records.file('tagged', file, 'a');
-    store.db.prepare("UPDATE library_folders SET created_at=5 WHERE path='New/Sub'").run();
+    store.db.prepare("UPDATE library_folders SET created_at=5 WHERE path='New/Work/Sub'").run();
     lib.renameFolder('New', 'Fresh', 'a');
-    assert.deepEqual(dates('a'), { Fresh: made.New, 'Fresh/Sub': 5, Old: null });
-    assert.deepEqual(records.ofFolder('a', 'Fresh').map((e) => [e.action, e.folder]), [['tagged', 'Fresh/Sub']]);
+    assert.deepEqual(dates('a'), { Fresh: made.New, 'Fresh/Work': made['New/Work'], 'Fresh/Work/Sub': 5, Old: null });
+    assert.deepEqual(records.ofFolder('a', 'Fresh').map((e) => [e.action, e.folder]), [['tagged', 'Fresh/Work/Sub']]);
     assert.equal(records.ofFolder('a', 'Old').length, 0);
-    // Joining a folder that exists keeps that one's date.
-    lib.renameFolder('Fresh/Sub', 'Old', 'a');
-    assert.equal(dates('a').Old, null);
+    // Joining one that exists keeps that one's date.
+    lib.addFolder('Old/Work', 'a', { project: true });
+    const older = dates('a')['Old/Work'];
+    lib.renameFolder('Fresh/Work', 'Old/Work', 'a');
+    assert.equal(dates('a')['Old/Work'], older);
     lib.leave('a', 'b');
     assert.deepEqual(dates('a'), {});
-    assert.deepEqual(dates('b'), { Fresh: made.New, Old: null });
+    assert.deepEqual(dates('b'), { Fresh: made.New, Old: null, 'Old/Work': older, 'Old/Work/Sub': 5 });
     assert.equal(records.ofFolder('b', 'Old').length, 1);
     lib.removeFolder('Old', 'b');
-    assert.deepEqual(Object.keys(dates('b')), ['Fresh']);
+    assert.deepEqual(dates('b'), { Fresh: made.New, Work: older, 'Work/Sub': 5 });
     // The next start changes nothing.
     new LibraryRecords(store.db, new Library(dir)).start();
-    assert.deepEqual(dates('b'), { Fresh: made.New });
+    assert.deepEqual(dates('b'), { Fresh: made.New, Work: older, 'Work/Sub': 5 });
     records.forget('b');
     assert.equal(records.ofFolder('b', '').length, 0);
   } finally {
@@ -62,6 +65,7 @@ test('a folder stays when the last file or folder in it is moved out', async () 
     lib.addFolder('A/Sub', 'a');
     lib.addFolder('B', 'a');
     lib.renameFolder('A/Sub', 'B/Sub', 'a');
+    lib.addFolder('Up', 'a', { project: true });
     const file = await lib.addFromStream('p.stl', body('one'), { ownerId: 'a', folder: 'Up/Load' });
     lib.update(file.id, { folder: '' });
     lib.removeFolder('B/Sub', 'a');
@@ -86,7 +90,7 @@ test('activity is shown to those who work on a file, without the owner’s folde
     assert.equal(made.status, 200, JSON.stringify(made.data));
     const bia = (await call('/api/auth/login', { body: { username: 'bia', password: 'bia-password-1' } })).cookie;
     const upload = async (name, folder, text) =>
-      (await fetch(`${base}/api/library?name=${name}&folder=${folder}`, { method: 'POST', headers: { Origin: base, Cookie: bia }, body: text })).json();
+      (await fetch(`${base}/api/library?name=${name}${await hub.into(bia, folder)}`, { method: 'POST', headers: { Origin: base, Cookie: bia }, body: text })).json();
     const file = await upload('part.stl', 'Secret', 'solid one');
     const url = `/api/library/${file.id}`;
     const activity = async (cookie, at = `${url}/activity`) => { const res = await call(at, { cookie }); assert.equal(res.status, 200, JSON.stringify(res)); return res.data; };
@@ -111,9 +115,9 @@ test('activity is shown to those who work on a file, without the owner’s folde
     assert.equal((await call(`${url}/activity`, { cookie: bia })).status, 400);
 
     // Someone it's only shared with to use has no history.
-    const mine = await (await fetch(`${base}/api/library?name=mine.stl`, { method: 'POST', headers: { Origin: base, Cookie: admin }, body: 'solid two' })).json();
+    const mine = await (await fetch(`${base}/api/library?name=mine.stl${await hub.into(admin)}`, { method: 'POST', headers: { Origin: base, Cookie: admin }, body: 'solid two' })).json();
     const users = { [made.data.id]: 'use' };
-    assert.equal((await call(`/api/library/${mine.id}/shares`, { method: 'PUT', cookie: admin, body: { users } })).status, 200);
+    assert.equal((await hub.share(admin, 'Files', { users })).status, 200);
     assert.equal((await call(`/api/library/${mine.id}`, { cookie: bia })).status !== 200, true);
     assert.equal((await call(`/api/library/${mine.id}/activity`, { cookie: bia })).status, 403);
   } finally {

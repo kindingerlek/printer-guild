@@ -1,3 +1,4 @@
+import { Chevron } from '../components/Chevron';
 import { SpoolAccess, type Access } from '../spools/SpoolAccess';
 import { MaterialSelect, NameSelect } from '../spools/NameSelect';
 import { BED, EXTRUDER } from '../spools/temperatures';
@@ -488,7 +489,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                                   </span>
                                 </span>
                               )}
-                              <span aria-hidden="true">{pickerOpen ? '▴' : '▾'}</span>
+                              <Chevron down />
                             </button>
                           )}
                           {pickerOpen && (

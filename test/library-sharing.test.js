@@ -110,22 +110,26 @@ test('files of replaced versions go after 30 days with what was sliced from them
     );
   }));
 
-test('files from before owners existed are adopted once and stay open to everyone', () =>
+test('files from before owners existed are adopted once, open to everyone until there are projects', () =>
   local(async (lib, dir) => {
+    lib.addFolder('Gifts', '', { project: true });
+    lib.addFolder('Mine', 'b', { project: true });
     const old = await lib.addFromStream('old.stl', body('old'), { folder: 'Gifts' });
     const orphan = await lib.addFromStream('orphan.stl', body('orphan'), { ownerId: 'gone' });
     const own = await lib.addFromStream('own.stl', body('own'), { ownerId: 'b', folder: 'Mine' });
     fs.writeFileSync(lib.foldersFile, JSON.stringify(['Empty']));
+    fs.rmSync(lib.projectsFile);
     const next = new Library(dir);
     next.adopt('admin', (id) => ['admin', 'b'].includes(id));
-    assert.deepEqual([next.get(old.id).ownerId, next.access(next.get(old.id), 'b')], ['admin', 'use']);
+    assert.deepEqual([next.get(old.id).ownerId, next.get(old.id).shares], ['admin', { everyone: 'use', users: {} }]);
     assert.deepEqual([next.get(orphan.id).ownerId, next.access(next.get(orphan.id), 'b')], ['admin', null]);
     assert.equal(next.get(own.id).ownerId, 'b');
     assert.deepEqual(next.folders('admin'), ['Empty', 'Gifts']);
     assert.deepEqual(next.folders('b'), ['Mine']);
-    next.setShares(old.id, {});
+    next.toProjects();
     next.adopt('admin', () => true);
-    assert.equal(next.access(next.get(old.id), 'b'), null, 'taking the share back is not undone');
+    assert.deepEqual([next.access(next.get(old.id), 'b'), next.get(old.id).shares], [null, undefined]);
+    assert.deepEqual(next.endedShares.admin.map((e) => [e.name, e.everyone]), [['old.stl', 'use']]);
   }));
 
 const PASSWORD = 'some-password-1';
@@ -153,26 +157,26 @@ async function hubWith(names, claims = CLAIMS) {
     const res = await fetch(hub.base + url, { method: 'POST', headers: { Cookie: user.cookie }, body: text });
     return { status: res.status, data: await res.json() };
   };
-  const share = (user, id, shares) => hub.call(`/api/library/${id}/shares`, { ...user, method: 'PUT', body: shares });
+  const share = (user, project, shares) => hub.share(user.cookie, project, shares);
   return { hub, users, send, share, admin: { cookie: hub.admin } };
 }
 
-test('sharing opens a file at the chosen level, and taking it back closes it at once', async () => {
+test('sharing a project opens its files at the chosen level, and taking it back closes it at once', async () => {
   const { hub, users, send, share, admin } = await hubWith(['ana', 'bia', 'caio']);
   try {
     const { ana, bia, caio } = users;
-    const item = (await send(ana, '/api/library?name=part.stl&folder=Private', 'one')).data;
+    const item = (await send(ana, `/api/library?name=part.stl${await hub.into(ana.cookie, 'Private')}`, 'one')).data;
     const url = `/api/library/${item.id}`;
     assert.equal((await send(ana, `${url}/versions?name=part.stl&base=1&message=Fix`, 'two')).status, 200);
     const status = async (user, path = '', options = {}) =>
       (await hub.call(url + path, { ...user, ...options })).status;
     assert.equal(await status(bia, '/thumb'), 400);
-    assert.equal((await share(bia, item.id, { everyone: 'edit' })).status, 400);
+    assert.equal((await share(bia, 'Private', { everyone: 'edit' })).status, 400);
 
-    assert.equal((await share(ana, item.id, { users: { [bia.id]: 'use' } })).status, 200);
+    assert.equal((await share(ana, 'Private', { users: { [bia.id]: 'use' } })).status, 200);
     const seen = (await hub.call('/api/library', bia)).data[0];
     assert.deepEqual([seen.access, seen.ownerName, seen.version], ['use', 'ana', 2]);
-    assert.deepEqual(seen.can, { edit: false, share: false, versions: false, addVersion: false });
+    assert.deepEqual(seen.can, { edit: false, remove: false, move: false, link: false, share: false, versions: false, addVersion: false });
     for (const key of ['folder', 'shares', 'versions', 'message']) assert.equal(key in seen, false, key);
     assert.deepEqual((await hub.call('/api/library/folders', bia)).data, []);
     assert.equal(await (await fetch(`${hub.base}${url}/download`, { headers: { Cookie: bia.cookie } })).text(), 'two');
@@ -183,7 +187,7 @@ test('sharing opens a file at the chosen level, and taking it back closes it at 
     assert.equal(await status(bia, '', { method: 'DELETE' }), 403);
     assert.equal(await status(caio, '/download'), 400);
 
-    assert.equal((await share(ana, item.id, { everyone: 'use', users: { [bia.id]: 'edit' } })).status, 200);
+    assert.equal((await share(ana, 'Private', { everyone: 'use', users: { [bia.id]: 'edit' } })).status, 200);
     assert.equal(await status(caio, '/versions'), 403);
     const history = (await hub.call(`${url}/versions`, bia)).data;
     assert.deepEqual(
@@ -199,7 +203,7 @@ test('sharing opens a file at the chosen level, and taking it back closes it at 
     assert.equal(await status(bia, '/versions/1/restore', { body: { base: 3 } }), 200);
     // Pinning, sharing and deleting stay with the owner.
     assert.equal(await status(bia, '/versions/1/pin', { method: 'PUT', body: { pinned: true } }), 403);
-    assert.equal((await share(bia, item.id, {})).status, 403);
+    assert.equal((await share(bia, 'Private', {})).status, 400);
     assert.equal(await status(ana, '/versions/1/pin', { method: 'PUT', body: { pinned: true } }), 200);
     assert.equal((await hub.call(`${url}/versions`, ana)).data.at(-1).pinned, true);
 
@@ -209,8 +213,8 @@ test('sharing opens a file at the chosen level, and taking it back closes it at 
       { users: { nobody: 'use' } },
       { users: [], everyone: 'x' },
     ])
-      assert.equal((await share(ana, item.id, bad)).status, 400, JSON.stringify(bad));
-    assert.equal((await share(ana, item.id, {})).status, 200);
+      assert.equal((await share(ana, 'Private', bad)).status, 400, JSON.stringify(bad));
+    assert.equal((await share(ana, 'Private', {})).status, 200);
     for (const user of [bia, caio]) {
       assert.deepEqual((await hub.call('/api/library', user)).data, []);
       assert.equal(await status(user, '/download'), 400);
@@ -230,7 +234,7 @@ test('a request from the library keeps the version it was made from', async () =
   const { hub, users, send, share } = await hubWith(['ana', 'bia']);
   try {
     const { ana, bia } = users;
-    const item = (await send(ana, '/api/library?name=part.stl', 'one')).data;
+    const item = (await send(ana, `/api/library?name=part.stl${await hub.into(ana.cookie)}`, 'one')).data;
     const ask = (user, more) =>
       hub.call('/api/print-requests', { ...user, body: { title: 'T', libraryId: item.id, ...more } });
     assert.equal((await ask(bia)).status, 404);
@@ -239,7 +243,7 @@ test('a request from the library keeps the version it was made from', async () =
     await send(ana, `/api/library/${item.id}/versions?name=part.stl&base=1`, 'two');
     const file = await fetch(`${hub.base}/api/print-requests/${made.id}/file`, { headers: { Cookie: ana.cookie } });
     assert.equal(await file.text(), 'one');
-    await share(ana, item.id, { users: { [bia.id]: 'use' } });
+    await share(ana, 'Files', { users: { [bia.id]: 'use' } });
     assert.equal((await ask(bia, { libraryVersion: 1 })).status, 404);
     assert.equal((await ask(bia, { libraryVersion: 2 })).status, 201);
     const next = await hub.call(`/api/print-requests/${made.id}/file`, {
@@ -265,7 +269,7 @@ test('the hub removes expired files at startup, except what an open request uses
     const { ana } = users;
     const ids = [];
     for (const name of ['kept', 'gone']) {
-      const item = (await send(ana, `/api/library?name=${name}.stl`, `${name} one`)).data;
+      const item = (await send(ana, `/api/library?name=${name}.stl${await hub.into(ana.cookie)}`, `${name} one`)).data;
       if (name === 'kept') await hub.call('/api/print-requests', { ...ana, body: { title: 'T', libraryId: item.id } });
       await send(ana, `/api/library/${item.id}/versions?name=${name}.stl&base=1`, `${name} two`);
       ids.push(item.id);
@@ -289,9 +293,9 @@ test('deleting a user asks what happens to their library', async () => {
   const { hub, users, send, share, admin } = await hubWith(['ana', 'bia', 'caio']);
   try {
     const { ana, bia, caio } = users;
-    const a = (await send(ana, '/api/library?name=a.stl&folder=F', 'a')).data;
-    const b = (await send(bia, '/api/library?name=b.stl', 'b')).data;
-    await share(bia, b.id, { users: { [ana.id]: 'edit' } });
+    const a = (await send(ana, `/api/library?name=a.stl${await hub.into(ana.cookie, 'F')}`, 'a')).data;
+    const b = (await send(bia, `/api/library?name=b.stl${await hub.into(bia.cookie, 'G')}`, 'b')).data;
+    await share(bia, 'G', { users: { [ana.id]: 'edit' } });
     const remove = (id, body) => hub.call(`/api/users/${id}`, { ...admin, method: 'DELETE', body });
     assert.equal((await hub.call(`/api/users/${ana.id}/library`, admin)).data.count, 1);
     assert.equal((await remove(ana.id, {})).status, 409);
@@ -302,7 +306,7 @@ test('deleting a user asks what happens to their library', async () => {
     const mine = (await hub.call('/api/library', bia)).data;
     assert.deepEqual(mine.map((i) => i.name).sort(), ['a.stl', 'b.stl']);
     assert.ok(mine.every((i) => i.access === 'owner' && !i.shares));
-    assert.deepEqual((await hub.call('/api/library/folders', bia)).data, ['F']);
+    assert.deepEqual((await hub.call('/api/library/folders', bia)).data, ['F', 'G']);
     assert.equal((await remove(bia.id, { library: 'delete' })).status, 200);
     assert.equal(fs.existsSync(path.join(hub.dir, 'data', 'library', a.id)), false);
     assert.equal((await remove(caio.id, {})).status, 200, 'no library, no question');
@@ -323,11 +327,13 @@ test('only admins start with access to other people’s files, and members with 
 
 test('moving a model takes along what was sliced from it and kept beside it', () =>
   local(async (lib) => {
+    for (const name of ['A', 'B', 'C', 'D']) lib.addFolder(name, 'a', { project: true });
+    lib.setFolderShares('a', 'A', { users: { b: 'edit' } });
     const { id } = await lib.addFromStream('part.stl', body('one'), { ownerId: 'a', folder: 'A' });
     const add = (name, extra) => lib.addFromStream(name, body(name), { ownerId: 'a', modelId: id, folder: 'A', ...extra });
     const beside = await add('beside.gcode');
     const elsewhere = await add('elsewhere.gcode', { folder: 'B' });
-    const others = await add('others.gcode', { ownerId: 'b' });
+    const others = await add('others.gcode', { ownerId: 'b', hostId: 'a' });
     const loose = await add('loose.gcode', { modelId: undefined });
     lib.update(id, { folder: 'C' });
     assert.deepEqual([id, beside.id, elsewhere.id, others.id, loose.id].map((i) => lib.get(i).folder), ['C', 'C', 'B', 'A', 'A']);

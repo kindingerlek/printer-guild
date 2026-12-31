@@ -11,6 +11,9 @@ import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
 import { Hint, IconButton } from '../components/Tooltip';
 import { Note } from '../printing/Note';
+import { noInfo } from '../library/folders';
+import { ProjectChoice, choiceOf, firstChoice, settlePlace } from '../library/ProjectChoice';
+import { projectNameFor } from '../library/uploads';
 import type { LibraryItem } from '../library/types';
 
 type Profiles = {
@@ -138,6 +141,13 @@ export function SliceDialog({
     [error, setError] = useState(''),
     [result, setResult] = useState<Result | null>(null);
   // What the dialog filled in by itself, to tell what the person changed.
+  // Someone who can only use the model keeps the result in a project of their own.
+  const [library] = useState(() => {
+      const { folders, info = noInfo } = window.LibraryBridge.snapshot();
+      return { folders, info: { ...info, shared: [] } };
+    }),
+    apart = !!model.access && !['owner', 'edit'].includes(model.access),
+    [place, setPlace] = useState(() => firstChoice(library.info, projectNameFor(model.name)));
   const [filled, setFilled] = useState({
     ...{ printerId, copies, infill, supports, walls, brim, orient, more },
     ...{ process: '', filament: '', bedType: '' },
@@ -319,7 +329,13 @@ export function SliceDialog({
     setError('');
     setTab('basics');
     try {
-      const sliced = await api<Result>(`/api/library/${encodeURIComponent(model.id)}/slice`, 'POST', body);
+      const folder = apart ? (await settlePlace(place)).folder : undefined;
+      // Made once, also if slicing fails and is tried again.
+      if (folder) setPlace(choiceOf(folder));
+      const sliced = await api<Result>(`/api/library/${encodeURIComponent(model.id)}/slice`, 'POST', {
+        ...body,
+        ...(folder ? { folder } : {}),
+      });
       if (left.current) toast(`${i18n.t('Slicing finished')}: ${sliced.name}`);
       setResult(sliced);
     } catch (err) {
@@ -345,7 +361,9 @@ export function SliceDialog({
               ? i18n.t('Choose a filament.')
               : total > MAX_OBJECTS
                 ? i18n.t('At most 64 objects fit on one plate.')
-                : null;
+                : apart && (!place.at || (place.at === '//new' && !place.name.trim()))
+                  ? i18n.t('Choose a project for the sliced file.')
+                  : null;
   return (
     <Modal
       size="medium"
@@ -372,6 +390,18 @@ export function SliceDialog({
               ))}
             </div>
             <div className="sd-panel" hidden={tab !== 'basics'}>
+              {apart && (
+                <ProjectChoice
+                  info={library.info}
+                  folders={
+                    place.at && !place.at.startsWith('//')
+                      ? [...new Set([...library.folders, place.at])]
+                      : library.folders
+                  }
+                  value={place}
+                  change={setPlace}
+                />
+              )}
               <div className="form-row">
                 <Field label={i18n.t('Printer')}>
                   <Select
@@ -681,7 +711,7 @@ export function SliceDialog({
             ) : (
               <Button
                 variant="primary"
-                disabled={busy || projectLoading || !profiles || !process || !filament || total > MAX_OBJECTS}
+                disabled={busy || !!reason}
                 aria-describedby={reasonId}
                 onClick={() => void slice()}
               >

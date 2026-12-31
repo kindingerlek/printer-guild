@@ -2,6 +2,8 @@
 // hub's file library. Uses api(), toast() and cards from app.js.
 const Files = (() => {
   let library = [];
+  // Files only sent to a printer, which the library doesn't list.
+  let copies = [];
   let folders = [];
   let info = { mine: [], shared: [], names: {} };
   const enc = encodeURIComponent;
@@ -51,11 +53,12 @@ const Files = (() => {
 
   // `sent`: the library file just sent, as other people's can have the same name.
   function openPrint(printerId, file, sent) {
-    const libraryItem = library.find((item) => item.id === sent?.id)
-      || library.find((item) => item.name === file && item.sentTo?.includes(printerId))
-      || library.find((item) => item.name === file)
-      || library.find((item) => item.sentAs?.some((copy) => copy.printerId === printerId && copy.file === file))
-      || library.find((item) => item.previousNames?.includes(file));
+    const known = [...library, ...copies];
+    const libraryItem = known.find((item) => item.id === sent?.id)
+      || known.find((item) => item.name === file && item.sentTo?.includes(printerId))
+      || known.find((item) => item.name === file)
+      || known.find((item) => item.sentAs?.some((copy) => copy.printerId === printerId && copy.file === file))
+      || known.find((item) => item.previousNames?.includes(file));
     window.dispatchEvent(new CustomEvent('hub:open-print', { detail: { printerId, printerName: printerName(printerId), file, libraryItem: libraryItem ? { id: libraryItem.id, name: libraryItem.name } : null, content: sent?.content } }));
   }
 
@@ -104,12 +107,12 @@ const Files = (() => {
   }
 
   function renderLibrary() { drawNextModelThumb(); }
-  function setLibrary(items) { library = items; storageInfo(true).catch(() => {}); window.dispatchEvent(new Event('hub:library')); drawNextModelThumb(); }
+  function setLibrary(items) { library = items.filter((item) => !item.hidden); copies = items.filter((item) => item.hidden); storageInfo(true).catch(() => {}); window.dispatchEvent(new Event('hub:library')); drawNextModelThumb(); }
   function setFolders(list) { folders = list; window.dispatchEvent(new Event('hub:library')); }
   function setInfo(value) { info = value; window.dispatchEvent(new Event('hub:library')); }
 
   window.LibraryBridge = {
-    snapshot: () => ({ library, folders, info, slicer }),
+    snapshot: () => ({ library, copies, folders, info, slicer }),
     upload,
     slice: openSlice,
     preview: (item) => /\.(gcode|bgcode|3mf|stl)$/i.test(item.name) || /\.gcode\.3mf$/i.test(item.name) ? window.Preview.open(item) : showImage(item),

@@ -117,7 +117,7 @@ async function setUp() {
   const hub = await startHub({ printers: [{ id: 'kx', name: 'Kobra', type: 'mock', slicer: { vendor: 'Anycubic', machine: MACHINE } }] });
   const admin = (p, body, method) => hub.call(p, { cookie: hub.admin, body, method });
   const upload = async (name, content) =>
-    (await fetch(`${hub.base}/api/library?name=${name}`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: content })).json();
+    (await fetch(`${hub.base}/api/library?name=${name}${await hub.into(hub.admin)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: content })).json();
   return { pancake, hub, admin, upload, stop: async () => { await hub.stop(); pancake.close(); } };
 }
 

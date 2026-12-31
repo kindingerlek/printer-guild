@@ -91,6 +91,7 @@ test('versions count for the owner until their files go', () =>
     limits.ana = 10;
     assert.equal(lib.items.length, 1);
     await assert.rejects(lib.addFromStream('q.stl', text(1, 'q'), own), full);
+    lib.addFolder('F', 'ana', { project: true });
     lib.update(id, { name: 'renamed.stl', folder: 'F' });
     delete limits.ana;
     await lib.addFromStream('q.stl', text(200, 'q'), own);
@@ -170,13 +171,13 @@ test('the hub refuses what does not fit on every route, and shows the space', as
     assert.equal((await limit(ana, 0)).status, 400);
     assert.equal((await limit(ana, 2)).data.quotaMb, 2);
 
-    const model = (await send(ana, '/api/library?name=a.stl', MB, 'a')).data;
+    const model = (await send(ana, `/api/library?name=a.stl${await hub.into(ana.cookie)}`, MB, 'a')).data;
     // Too large to be sent before the answer comes, so this also checks that it arrives.
-    const refused = await send(ana, '/api/library?name=b.stl', 20 * MB, 'b');
+    const refused = await send(ana, `/api/library?name=b.stl${await hub.into(ana.cookie)}`, 20 * MB, 'b');
     assert.deepEqual([refused.status, /space left in your library/.test(refused.data.error)], [413, true]);
     assert.equal((await send(ana, '/api/printers/sim/upload?name=b.gcode', MB + 1, 'b')).status, 413);
 
-    await hub.call(`/api/library/${model.id}/shares`, { ...ana, method: 'PUT', body: { users: { [bia.id]: 'edit' } } });
+    await hub.share(ana.cookie, 'Files', { users: { [bia.id]: 'edit' } });
     const byBia = await send(bia, `/api/library/${model.id}/versions?name=a.stl&base=1`, MB + 1, 'c');
     assert.deepEqual([byBia.status, /owner’s library/.test(byBia.data.error)], [413, true]);
     assert.equal((await send(bia, `/api/library/${model.id}/versions?name=a.stl&base=1`, MB / 2, 'c')).status, 200);

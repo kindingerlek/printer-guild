@@ -256,6 +256,9 @@ Decide what each screen is for on a phone, then remove the rest:
   filters caused it, offer **Clear filters** instead.
 - **Loading:** keep the layout in place. After an error, say what failed and offer to
   try again.
+- **An action that failed**, outside a dialog, shows in the status bar: send `hub:notice`
+  with `bad: true`. The bar keeps it under **Errors and alerts**. In a dialog or a field
+  the error stays there.
 - **No access:** people normally never see this page, because menus, links and buttons
   leave out what they can't open. It's for those who open an address directly.
   - It has a picture and a light joke about 3D printing, such as "This page is stuck
@@ -286,6 +289,8 @@ All in `frontend/components/`, unless noted.
 | Field and its errors | `Field`, `checkFields`; `Checkbox` |
 | Page header, views | `PageHeader`, `SectionTabs`, `SegmentedControl` |
 | Filters | `FilterBar` |
+| The arrow of what opens and closes | `Chevron`: **>** closed and **v** open, never ▸ or ▾. A `<summary>` has it already |
+| Putting in order by hand | `useReorder` in `Reorder.tsx`: a handle to drag, which also works by keyboard |
 | Sorting | `SortHeader`, `compareValues`; `SortPicker` where a phone hides the column titles |
 | Row actions, menu | `RowActions`, `RowMenu` |
 | Status | `Badge` |

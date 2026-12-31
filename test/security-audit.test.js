@@ -33,7 +33,7 @@ async function hubWith(t, options) {
     return { id: data.id, cookie, call: (url, body, method) => hub.call(url, { cookie, body, method }) };
   };
   const upload = async (user, name, body) =>
-    (await fetch(`${hub.base}/api/library?name=${name}`, { method: 'POST', headers: { Origin: hub.base, Cookie: user.cookie }, body })).json();
+    (await fetch(`${hub.base}/api/library?name=${name}${await hub.into(user.cookie)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: user.cookie }, body })).json();
   return { ...hub, add, upload, as: admin };
 }
 const only = (...claims) => ({ role: 'member', permissions: { printers: 'all', claims: Object.fromEntries(claims.map((c) => [c, 'all'])) } });
@@ -147,8 +147,8 @@ test('broken JSON is refused instead of read as empty, and large bodies are answ
   const hub = await hubWith(t);
   const [ana, bia] = [await hub.add('ana', { role: 'operator' }), await hub.add('bia', { role: 'operator' })];
   const file = await hub.upload(ana, 'a.gcode', gcode('a'));
-  const url = `/api/library/${file.id}/shares`;
-  assert.equal((await ana.call(url, { users: { [bia.id]: 'use' } }, 'PUT')).status, 200);
+  const url = '/api/library/folders/shares';
+  assert.equal((await ana.call(url, { folder: 'Files', users: { [bia.id]: 'use' } }, 'PUT')).status, 200);
   const send = async (body) =>
     (await fetch(hub.base + url, { method: 'PUT', headers: { Origin: hub.base, Cookie: ana.cookie, 'Content-Type': 'application/json' }, body })).status;
   assert.equal(await send('{broken'), 400);

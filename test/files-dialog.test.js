@@ -35,7 +35,7 @@ test('the file browser takes dropped files and offers what fits them', { skip: p
     const cookie = hub.admin;
     const gcode = (note) => `; ${note}\n; filament_type = PLA\n; filament used [g] = 10\nG1 X1`;
     const post = (url, body) => fetch(hub.base + url, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body });
-    assert.equal((await post('/api/library?name=clip.gcode&folder=parts', gcode('clip'))).status, 200);
+    assert.equal((await post(`/api/library?name=clip.gcode${await hub.into(cookie, 'parts')}`, gcode('clip'))).status, 200);
     assert.equal((await post('/api/printers/sim/upload?name=gear.gcode&folder=gears', gcode('gear'))).status, 200);
 
     browser = await startBrowser();

@@ -1,12 +1,15 @@
 import i18n from '../i18n';
+import { Chevron } from '../components/Chevron';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { dragSource, dropTarget } from './dragging';
 import type { Move } from './dragging';
 import { RowMenu } from '../components/RowMenu';
+import type { MenuAction } from '../components/RowMenu';
+import type { MenuAt } from './ContextMenu';
 import { Hint } from '../components/Tooltip';
-import { noInfo } from './folders';
+import { isProject, noInfo } from './folders';
 import type { LibraryInfo } from './folders';
 import { inScope, within } from './types';
 import type { LibraryItem, LibraryScope } from './types';
@@ -26,6 +29,12 @@ const paths = {
   lock: 'M5 11h14v10H5zM8 11V7.500a4 4 0 0 1 8 0V11',
   unlock: 'M5 11h14v10H5zM8 11V7.500a4 4 0 0 1 7.700-1.500',
   folder: 'M3 6h6l2 2.5h10V19H3z',
+  // The same folder with an isometric cube at its corner, and a tray of things to file.
+  project:
+    'M21 9.800V8.500H11L9 6H3v13h8.300M17.300 11.900l4.240 2.450v4.900l-4.240 2.450-4.240-2.450v-4.900zM13.060 14.350l4.240 2.450 4.240-2.450M17.300 16.800v4.900',
+  loose: 'M4 13l2.500-8h11L20 13v6H4zM4 13h4.500l1.500 2.500h4l1.500-2.500H20',
+  // A round flask, half full.
+  flask: 'M9 3h6M10 3v6.300a6 6 0 1 0 4 0V3M6 15h12',
   printer: 'M4 4h16v16H4zM4 8h16M12 8v4M8 16h8',
   upload: 'M12 16V4M7.500 8.500 12 4l4.500 4.500M4 15v5h16v-5',
   check: 'M5 12.500l4.500 4.500L19 7',
@@ -55,8 +64,18 @@ export const KindIcon = ({ kind }: { kind?: string }) => {
     </Hint>
   );
 };
+// Tells projects, which hold files, from folders, which organize them.
+export const FolderIcon = ({ project }: { project?: boolean }) => {
+  const label = i18n.t(project ? 'Project' : 'Folder');
+  return (
+    <Hint className="lib-kind" role="img" text={label} aria-label={label}>
+      <Icon name={project ? 'project' : 'folder'} />
+    </Hint>
+  );
+};
 export const scopeLabels: Record<LibraryScope, string> = {
   mine: 'My files',
+  loose: 'To organize',
   shared: 'Shared with me',
   others: 'Other users’ files',
 };
@@ -72,12 +91,13 @@ export function LibrarySidebar({
   seesAll,
   canFolder,
   canUpload = false,
-  share,
+  canShare = false,
+  actions,
+  menu,
+  marked,
   go,
   move,
   create,
-  rename,
-  remove,
   children,
 }: {
   id: string;
@@ -90,13 +110,15 @@ export function LibrarySidebar({
   seesAll: boolean;
   canFolder: boolean;
   canUpload?: boolean;
-  // Only for those who may share.
-  share?: (folder: string) => void;
+  canShare?: boolean;
+  // What can be done with a place, and where a right click opens it.
+  actions: (scope: LibraryScope, folder: string) => MenuAction[];
+  menu: (at: MenuAt) => void;
+  // The place whose menu is open, as `scope/folder`.
+  marked?: string;
   go: (scope: LibraryScope, folder: string) => void;
   move: Move;
-  create: () => void;
-  rename: (folder: string) => void;
-  remove: (folder: string) => void;
+  create: (project: boolean) => void;
   // Shown below the places.
   children?: ReactNode;
 }) {
@@ -125,15 +147,27 @@ export function LibrarySidebar({
     parent = false,
     name = value
   ) => {
-    const target = to === 'mine' && canFolder,
+    const target = to === 'loose' ? null : to === 'mine' && (canFolder || canUpload) ? value : undefined,
       isFolder = !!value,
-      expanded = !closed.has(value);
+      expanded = !closed.has(value),
+      menuLabel = i18n.t('Actions for folder {{name}}', { name: name || label });
     return (
       <li
         key={`${to}/${value}`}
-        className="lib-place"
+        className={`lib-place${marked === `${to}/${value}` ? ' marked' : ''}`}
+        onContextMenu={(event) => {
+          if ((event.target as Element).closest('.row-menu')) return;
+          event.preventDefault();
+          menu({
+            x: event.clientX,
+            y: event.clientY,
+            label: menuLabel,
+            actions: actions(to, value),
+            place: `${to}/${value}`,
+          });
+        }}
         style={{ paddingLeft: Math.max(0, depth - 1) * 16 }}
-        {...dragSource(target && isFolder ? { folder: value } : undefined)}
+        {...dragSource(canFolder && to === 'mine' && isFolder ? { folders: [value] } : undefined)}
         onDragEnter={(event) => {
           if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
           if (parent && !expanded) openSoon(value);
@@ -160,7 +194,7 @@ export function LibrarySidebar({
               })
             }
           >
-            ▸
+            <Chevron />
           </button>
         ) : (
           !!depth && <span className="lib-twist" />
@@ -172,7 +206,7 @@ export function LibrarySidebar({
           aria-current={scope === to && folder === value ? 'true' : undefined}
           onClick={() => go(to, value)}
           data-drop-folder={to === 'mine' && canUpload ? value : undefined}
-          {...dropTarget(target ? value : undefined, move)}
+          {...dropTarget(target, move)}
         >
           {icon}
           <Hint className="lib-folder-name" text={isFolder ? name : label} whenCut={!isFolder || name === label}>
@@ -185,19 +219,8 @@ export function LibrarySidebar({
           )}
           <span className="count">{count || ''}</span>
         </button>
-        {to === 'mine' && (canFolder || share) && isFolder && (
-          <RowMenu
-            label={i18n.t('Actions for folder {{name}}', { name: value })}
-            actions={[
-              ...(share ? [{ label: i18n.t('Share folder…'), run: () => share(value) }] : []),
-              ...(canFolder
-                ? [
-                    { label: i18n.t('Rename folder…'), run: () => rename(value) },
-                    { label: i18n.t('Remove folder…'), run: () => remove(value), danger: true },
-                  ]
-                : []),
-            ]}
-          />
+        {to === 'mine' && isFolder && (canFolder || canShare) && (
+          <RowMenu label={menuLabel} actions={actions(to, value)} />
         )}
       </li>
     );
@@ -216,17 +239,33 @@ export function LibrarySidebar({
             value,
             parts[parts.length - 1],
             mine.filter((item) => within(item, value)).length,
-            <Icon name="folder" />,
+            <FolderIcon project={isProject(info, 'mine', value)} />,
             parts.length,
             folders.some((other) => other.startsWith(`${value}/`))
           );
         })}
       </ul>
-      {canFolder && (
-        <Button id="lib-new-folder" size="small" variant="ghost" onClick={create}>
-          + {i18n.t('New folder')}
-        </Button>
+      {(canFolder || canUpload) && (
+        <div className="lib-create">
+          <Button id="lib-new-project" size="small" variant="ghost" onClick={() => create(true)}>
+            + {i18n.t('New project')}
+          </Button>
+          {canFolder && (
+            <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => create(false)}>
+              + {i18n.t('New folder')}
+            </Button>
+          )}
+        </div>
       )}
+      <ul className="lib-scopes">
+        {entry(
+          'loose',
+          '',
+          i18n.t('To organize'),
+          items.filter((item) => inScope(item, 'loose')).length,
+          <Icon name="loose" />
+        )}
+      </ul>
       <ul className="lib-scopes">
         {entry('shared', '', i18n.t('Shared with me'), shared.length, <Icon name="people" />)}
         {info.shared.flatMap((root) =>
@@ -239,7 +278,7 @@ export function LibrarySidebar({
                 value,
                 path.split('/').pop() || root.name,
                 shared.filter((item) => within(item, value)).length,
-                <Icon name="folder" />,
+                <FolderIcon project={isProject(info, 'shared', value)} />,
                 value.split('/').length,
                 root.folders.some((other) => (path ? other.startsWith(`${path}/`) : true)),
                 [root.name, path].filter(Boolean).join('/') + (root.ownerName ? ` (${root.ownerName})` : '')

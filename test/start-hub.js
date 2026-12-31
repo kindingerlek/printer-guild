@@ -78,10 +78,19 @@ async function startHub({ printers = ['sim'], dir = null, env = {}, config = {} 
   const admin = again
     ? null
     : (await call('/api/auth/setup', { body: { code, username: 'admin', password: 'admin-password-1' } })).cookie;
+  // Library files go in a project: makes one if needed, for the end of an upload's address.
+  const into = async (cookie, project = 'Files') => {
+    const { status, data } = await call('/api/library/folders', { cookie, body: { folder: project, project: true } });
+    if (status !== 200) throw new Error(`No project: ${data.error}`);
+    return `&folder=${encodeURIComponent(project)}`;
+  };
+  const share = (cookie, folder, shares) => call('/api/library/folders/shares', { cookie, method: 'PUT', body: { folder, ...shares } });
   return {
     dir,
     base,
     call,
+    into,
+    share,
     raw,
     admin,
     alive: () => !exited,

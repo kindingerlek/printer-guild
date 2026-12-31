@@ -19,6 +19,8 @@ export interface LibraryVersion {
   pinned: boolean;
   expiresAt: number | null;
   removedAt: number | null;
+  // What it was called as a file, before it was joined with others.
+  originalName?: string | null;
   prints: { id: string; name: string; ownerName: string | null; removedAt: number | null }[];
 }
 export interface LibraryItem {
@@ -34,6 +36,13 @@ export interface LibraryItem {
   sha256?: string;
   thumb?: boolean;
   modelId?: string;
+  // How a print file sliced elsewhere got its model: by name, or chosen.
+  linked?: 'auto' | 'manual';
+  // Marked as a test, and whether it counts as one: also through its model.
+  test?: boolean;
+  isTest?: boolean;
+  // Only sent to a printer: a copy the library doesn't list.
+  hidden?: boolean;
   addedAt: number;
   ownerId?: string;
   ownerName?: string | null;
@@ -43,8 +52,15 @@ export interface LibraryItem {
   expiresAt?: number | null;
   // How the signed-in user got to see it; 'all' is through their permissions.
   access?: 'owner' | 'edit' | 'use' | 'all';
-  can?: { edit: boolean; share: boolean; versions: boolean; addVersion: boolean };
-  shares?: Grants;
+  can?: {
+    edit: boolean;
+    remove?: boolean;
+    move?: boolean;
+    link?: boolean;
+    share: boolean;
+    versions: boolean;
+    addVersion: boolean;
+  };
   // Who gets to it through the folders it's in, for those who may share it.
   viaFolder?: Grants;
   // Where it is in a folder someone else shared: `path` is below that folder.
@@ -88,7 +104,13 @@ export interface Slicer {
 declare global {
   interface Window {
     LibraryBridge: {
-      snapshot: () => { library: LibraryItem[]; folders: string[]; info?: LibraryInfo; slicer: Slicer };
+      snapshot: () => {
+        library: LibraryItem[];
+        copies?: LibraryItem[];
+        folders: string[];
+        info?: LibraryInfo;
+        slicer: Slicer;
+      };
       upload: (url: string, file: File, onProgress: (value: UploadProgressState) => void) => Promise<LibraryItem>;
       slice: (item: LibraryItem, printerId?: string) => void;
       preview: (item: LibraryItem) => void;
@@ -97,13 +119,35 @@ declare global {
     };
   }
 }
-export type LibraryScope = 'mine' | 'shared' | 'others';
-export const inScope = (item: LibraryItem, scope: LibraryScope) =>
-  scope === 'mine'
-    ? !item.access || item.access === 'owner'
-    : scope === 'others'
-      ? item.access === 'all'
-      : item.access === 'use' || item.access === 'edit';
+// Where a file is: in the user's own projects, in none yet, in others' or unshared.
+export type LibraryScope = 'mine' | 'loose' | 'shared' | 'others';
+// Whether the hub sliced it, rather than someone linking it to its model.
+export const isSlice = (item: LibraryItem) => !!item.modelId && !item.linked;
+export const scopeOf = (item: LibraryItem): LibraryScope =>
+  item.folder
+    ? 'mine'
+    : item.sharedFolder || ['use', 'edit'].includes(item.access || '')
+      ? 'shared'
+      : item.access === 'all'
+        ? 'others'
+        : 'loose';
+export const inScope = (item: LibraryItem, scope: LibraryScope) => scopeOf(item) === scope;
+export const ofKind = (item: LibraryItem, kind: LibraryKind) =>
+  kind === 'all' || (kind === 'test' ? !!item.isTest : (item.kind === 'model') === (kind === 'model'));
+// Tests apart from the rest. The test prints of a model that isn't one go on their own.
+export function splitTests(groups: LibraryGroup[]) {
+  const alone = groups.flatMap(({ item, prints }) =>
+    item.isTest
+      ? []
+      : prints.filter((print) => print.isTest).map((print) => ({ item: print, prints: [], forced: false }))
+  );
+  return {
+    tests: [...groups.filter(({ item }) => item.isTest), ...alone] as LibraryGroup[],
+    rest: groups
+      .filter(({ item }) => !item.isTest)
+      .map((group) => ({ ...group, prints: group.prints.filter((print) => !print.isTest) })),
+  };
+}
 export const thumbUrl = (item: Pick<LibraryItem, 'id' | 'version'>) =>
   `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}`;
 // Folders shared by others go by the id of the shared folder instead of a name.
@@ -160,7 +204,7 @@ export function selectItems(items: LibraryItem[], folder: string, tags: Set<stri
   );
 }
 
-export type LibraryKind = 'all' | 'model' | 'print';
+export type LibraryKind = 'all' | 'model' | 'print' | 'test';
 // A model with the print files sliced from it, or a print file on its own.
 // `forced`: listed only because of the print files that match, so they show.
 export type LibraryGroup = { item: LibraryItem; prints: LibraryItem[]; forced: boolean };
@@ -174,6 +218,15 @@ export function groupItems(
   // Only what is right in the folder, not in those inside it.
   direct = false
 ): LibraryGroup[] {
+  if (kind === 'test')
+    return groupItems(
+      items.filter((item) => item.isTest),
+      folder,
+      tags,
+      query,
+      'all',
+      direct
+    );
   const inFolder = direct
       ? items.filter((item) => folderOf(item) === folder)
       : selectItems(items, folder, new Set(), ''),

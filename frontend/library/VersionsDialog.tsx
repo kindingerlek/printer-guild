@@ -6,6 +6,7 @@ import { hubSettings } from '../hubSettings';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Badge } from '../components/Badge';
+import { askConfirm } from '../components/ConfirmDialog';
 import { DateTime } from '../components/DateTime';
 import { Field } from '../components/Field';
 import { Modal } from '../components/Modal';
@@ -23,6 +24,7 @@ export function VersionEntry({
   busy,
   restore,
   pin,
+  split,
   request,
 }: {
   item: LibraryItem;
@@ -30,6 +32,7 @@ export function VersionEntry({
   busy: boolean;
   restore: (version: number) => void;
   pin: (version: number, pinned: boolean) => void;
+  split?: (version: LibraryVersion) => void;
   request?: (version: number) => void;
 }) {
   const url = `/api/library/${encodeURIComponent(item.id)}/versions/${version.version}`;
@@ -47,6 +50,9 @@ export function VersionEntry({
           {version.pinned && <Badge>{i18n.t('Pinned')}</Badge>}
         </p>
         {version.message && <p className="lib-version-message">{version.message}</p>}
+        {version.originalName && (
+          <p className="lib-version-message">{i18n.t('Was {{name}}', { name: version.originalName })}</p>
+        )}
         {version.restoredFrom && (
           <p className="lib-version-message">
             {i18n.t('Restored from version {{number}}', { number: version.restoredFrom })}
@@ -97,6 +103,11 @@ export function VersionEntry({
               label: i18n.t(version.pinned ? 'Unpin' : 'Pin'),
               disabled: busy,
               run: () => pin(version.version, !version.pinned),
+            },
+            split && {
+              label: i18n.t('Split version…'),
+              disabled: busy,
+              run: () => split(version),
             },
           ]}
         />
@@ -220,6 +231,19 @@ export function VersionsDialog({
               busy={busy}
               restore={(number) => void run(() => api(`${base}/versions/${number}/restore`, 'POST', { base: current }))}
               pin={(number, pinned) => void run(() => api(`${base}/versions/${number}/pin`, 'PUT', { pinned }))}
+              split={
+                item.can?.remove && versions.length > 1
+                  ? (entry) =>
+                      void askConfirm({
+                        title: i18n.t('Split version {{number}}?', { number: entry.version }),
+                        message: i18n.t(
+                          'It becomes a file of its own in the same project, {{name}}, with its prints. Comments stay with {{file}}.',
+                          { name: entry.originalName || entry.name, file: item.name }
+                        ),
+                        action: i18n.t('Split'),
+                      }).then((yes) => yes && run(() => api(`${base}/versions/${entry.version}/split`, 'POST', {})))
+                  : undefined
+              }
               request={may('print:submit') ? request : undefined}
             />
           ))}
