@@ -14,6 +14,7 @@ const { PrusaLinkDriver } = require('./drivers/prusalink');
 const { savePerf } = require('./lib/perf-log');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
+const { FailureWatch } = require('./lib/failure-watch');
 const { storageReport } = require('./lib/storage');
 const { readUploadForm } = require('./lib/upload-form');
 const { JobLog, planFilamentUse } = require('./lib/jobs');
@@ -180,6 +181,17 @@ jobs.startedAnew = (printerId, file, since) => (dispatch.waiting(printerId, file
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
+// Failure detection by camera. The detector is a container of its own, which
+// fetches each picture from the hub: by its container's name, unless told otherwise.
+const besideHub = /^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(process.env.DETECTOR_URL || '');
+const failureWatch = new FailureWatch(expenses.db, dataDir, {
+  url: process.env.DETECTOR_URL,
+  hubUrl: process.env.DETECTOR_HUB_URL || `http://${besideHub ? '127.0.0.1' : require('node:os').hostname()}:${port}`,
+  intervalMs: config.detectorIntervalMs,
+  frame: (driver) => timelapses.frame(driver),
+  driver: (id) => printers.get(id),
+  openJob: (id) => jobs.openJob(id),
+});
 // The library's copy of the file a job prints, in the version it started with.
 function jobFile(job) {
   const ref = job.libraryFile;
@@ -235,7 +247,12 @@ const mediaStreams = new Map(); // open camera response -> session and user
 // Finished jobs cleared from the hub (Clear): printer id -> file. The printer
 // shows as ready until it reports something else (a new job, or idle itself).
 const cleared = new Map();
-const view = (state) => homeActions.decorate(withoutCleared(state));
+const view = (state) => homeActions.decorate(withWatch(withoutCleared(state)));
+// What failure detection makes of the running print, for the camera and the alert.
+function withWatch(state) {
+  const driver = printers.get(state.id), watch = driver && failureWatch.view(driver);
+  return watch ? { ...state, watch } : state;
+}
 function withoutCleared(state) {
   const file = cleared.get(state.id);
   if (file === undefined) return state;
@@ -587,6 +604,7 @@ const notifier = new Notifier({
   requests: printRequests,
   library,
   expenses,
+  pausedByHub: (job) => failureWatch.pausedPrint(job),
 });
 // Telling people about something must never get in the way of doing it.
 const tell = (work) => {
@@ -684,6 +702,20 @@ function parseDuration(text) {
   return total || null;
 }
 
+function stepWatch(driver) {
+  try {
+    failureWatch.step(driver);
+  } catch (err) {
+    console.error('Could not follow a print for failures:', err.message);
+  }
+}
+failureWatch.on('change', (id) => {
+  const driver = printers.get(id);
+  if (driver) broadcast('printer', view(driver.state));
+});
+failureWatch.on('alert', (job, alert) => tell(() => notifier.failureFound(job, alert)));
+failureWatch.on('over', (job) => tell(() => notifier.failureOver(job)));
+
 function onPrinterUpdate(state) {
   // Before the printer reports a remaining time (e.g. while preparing), use
   // the slicer's estimate from the library copy of the file.
@@ -715,6 +747,7 @@ function onPrinterUpdate(state) {
       console.error('Could not follow the layers:', err.message);
     }
     timelapses.observe(driver, state);
+    stepWatch(driver); // before the notifier, which asks who paused
     tell(() => notifier.observe(state));
     tell(() => homeActions.observe(state));
   }
@@ -785,9 +818,9 @@ async function testPrinter(cfg) {
 layerPreviews.tidy(jobs.jobs.filter((j) => j.outcome === 'printing').map((j) => j.id));
 for (const cfg of printerStore.all()) attach(cfg);
 // True when two printer configs differ only in hub-side settings (camera crop,
-// timelapses) that don't need the printer reconnected.
+// timelapses, failure detection) that don't need the printer reconnected.
 const onlyCropChanged = (a, b) => {
-  const strip = ({ cameraCrop, timelapse, timelapseEvery, timelapseLength, ...rest }) => JSON.stringify(rest);
+  const strip = ({ cameraCrop, timelapse, timelapseEvery, timelapseLength, failureWatch: _watch, ...rest }) => JSON.stringify(rest);
   return !!a && !!b && strip(a) === strip(b);
 };
 
@@ -804,6 +837,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
   if (removed) slicerBridge.forgetPrinter(removed);
   if (removed) dispatch.printerRemoved(removed);
   if (removed) layerPreviews.drop(removed);
+  if (removed) failureWatch.forget(removed);
   if (removed || updated) await detach(removed || updated.id);
   if (added || updated) attach(added || updated);
   broadcast('printers', snapshot());
@@ -865,6 +899,7 @@ jobs.on('job', (job) => {
 });
 jobs.on('reset', () => {
   followJobs(() => attempts.follow(jobs.jobs));
+  followJobs(() => failureWatch.follow(jobs.jobs));
   broadcast('jobs', jobs.list());
   broadcast('spools', spools.list());
 });
@@ -1692,7 +1727,7 @@ async function withRequestFile(req, user, save) {
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments, printRequests);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments, printRequests, failureWatch);
   const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
   // Also who has a limit but no files yet.
@@ -2623,6 +2658,16 @@ async function notificationRoutes(req, res, url, parts, ctx) {
   return json(res, 404, { error: 'Not found' });
 }
 
+// The possible failures of a print, for its record in the job log.
+const failuresOf = (job) =>
+  failureWatch.ofJob(job).map(({ id, at, level, pause, answer, answeredBy, boxes, width, height }) => ({
+    id, at, level, pause, answer, answeredBy: userName(answeredBy), boxes, width, height,
+  }));
+function sendFailure(req, res, job, id) {
+  const photo = job && /^\d+$/.test(id || '') && failureWatch.photo(job, Number(id));
+  return photo && fs.existsSync(photo.file) ? sendFile(req, res, photo.file, photo.type) : json(res, 404, { error: 'Not found' });
+}
+
 // GET /api/ha/camera/<id>/stream|snapshot?token=…
 async function haCamera(req, res, url, parts) {
   if (!CAMERA_TOKEN) return json(res, 404, { error: 'Not found' });
@@ -2677,6 +2722,15 @@ async function handle(req, res) {
   // Camera links for Home Assistant: the camera token instead of a session,
   // for these two read-only routes only.
   if (parts[1] === 'ha' && parts[2] === 'camera') return haCamera(req, res, url, parts);
+
+  // The picture failure detection is asking its detector about. The secret in the
+  // address is the sign-in, and it's gone once the detector has answered.
+  if (parts[1] === 'detector') {
+    const picture = req.method === 'GET' && parts.length === 3 && failureWatch.picture(parts[2]);
+    if (!picture) return json(res, 404, { error: 'Not found' });
+    res.writeHead(200, { 'Content-Type': picture.type, 'Content-Length': picture.data.length, 'Cache-Control': 'no-store' });
+    return res.end(picture.data);
+  }
 
   // Home Assistant says whether a printer's plug is on. The secret in the address is the sign-in.
   if (parts[1] === 'hooks' && parts[2] === 'power' && parts.length === 4) {
@@ -3311,7 +3365,7 @@ async function handle(req, res) {
       if (parts[2] && parts[3] === 'attempt') {
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         const people = () => (can(user, 'history:manage') ? auth.listUsers().map(({ id, username }) => ({ id, username })) : []);
-        const answer = () => json(res, 200, attempts.detail(job, user, people()));
+        const answer = () => json(res, 200, { ...attempts.detail(job, user, people()), alerts: failuresOf(job.id) });
         await measureStop(job);
         if (parts.length === 4 && req.method === 'GET') return answer();
         if (parts.length !== 5 || req.method !== 'POST' || !['link', 'reconcile'].includes(parts[4]))
@@ -3325,6 +3379,7 @@ async function handle(req, res) {
         broadcast('jobs', jobs.list()); // it may enter or leave someone's own history
         return answer();
       }
+      if (parts.length === 5 && parts[3] === 'failures' && req.method === 'GET') return sendFailure(req, res, parts[2], parts[4]);
       if (parts.length === 4 && parts[3] === 'filament-assessment' && req.method === 'GET') {
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
@@ -3412,6 +3467,8 @@ async function handle(req, res) {
       return json(res, 400, { error: err.message });
     }
   }
+
+  if (parts[1] === 'failure-detector' && parts.length === 2) return json(res, 200, await failureWatch.health());
 
   // /api/printer-setup[/:id], /types, /test — Settings → Printers
   if (parts[1] === 'printer-setup') {
@@ -3926,6 +3983,8 @@ async function handle(req, res) {
         if (own) return sendThumb(res, own);
         return json(res, 404, { error: 'No preview' });
       }
+      // The picture of an alert about the running print. Later it's in the job log.
+      if (resource === 'watch') return sendFailure(req, res, jobs.openJob(printer.state.id)?.id, parts[4]);
       if (resource === 'layers' && parts[4]) {
         const { id } = printer.state, job = url.searchParams.get('job');
         const next = parts[4] === 'atlas' && !jobs.openJob(id) ? nextAtlas(printer) : null;
@@ -4007,6 +4066,13 @@ async function handle(req, res) {
         if (homeActions.active(printer.state) && !can(user, 'printers:power-off-active')) return denied();
         await homeActions.off(id, { confirm, by: user.username });
       }
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && resource === 'watch') {
+      await failureWatch.answer(printer, await readBody(req), user.id, async () => {
+        notifier.acted(printer.state.id, 'resume', user.id);
+        await printer.resume();
+      });
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && ACTIONS[resource]) {
@@ -4095,6 +4161,9 @@ setInterval(() => {
   checkMaintenance();
   tell(() => notifier.sweep());
 }, 30 * 1000).unref();
+setInterval(() => {
+  for (const driver of printers.values()) stepWatch(driver);
+}, 1000).unref();
 setTimeout(checkDisk, 60 * 1000).unref();
 setInterval(checkDisk, 10 * 60 * 1000).unref();
 setInterval(() => notifications.purge(), 6 * 3600 * 1000).unref();

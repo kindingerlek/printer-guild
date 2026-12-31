@@ -7,8 +7,9 @@ data-*
 .git
 *.log
 test/*
-# The demo runs these as its Home Assistant.
+# The demo runs these as its Home Assistant and its failure detector.
 !test/fake-home-assistant.js
+!test/fake-detector.js
 !test/fake-broker.js
 docs
 deploy

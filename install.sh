@@ -24,6 +24,21 @@ fetch() {
   fi
 }
 
+# Leaves out what doesn't run on this machine: $slicer and $detector are yes or no.
+write_override() {
+  if [ "$slicer$detector" = yesyes ]; then rm -f docker-compose.override.yml; return; fi
+  {
+    echo "# Written by install.sh: leaves out what doesn't run on this machine."
+    echo "services:"
+    if [ "$slicer" = no ]; then printf '  slicer:\n    profiles: ["no-slicer"]\n'; fi
+    if [ "$detector" = no ]; then printf '  detector:\n    profiles: ["no-detector"]\n'; fi
+    printf '  printer-guild:\n    environment:\n'
+    if [ "$slicer" = no ]; then echo '      SLICER_DEFAULT_URL: ""'; fi
+    # One on another machine can still be set in .env.
+    if [ "$detector" = no ]; then echo '      DETECTOR_URL: "${DETECTOR_URL:-}"'; fi
+  } > docker-compose.override.yml
+}
+
 # All in a function, so the shell reads the whole script before running any of it. Piped into
 # sh, a command could otherwise take the rest as its input, or a cut download run in part.
 main() {
@@ -61,25 +76,43 @@ port=$(sed -n 's/^HUB_PORT=//p' .env | tail -n 1)
 port=${port:-3000}
 
 # OrcaSlicer only has x86-64 Linux builds; elsewhere run the hub without it.
+slicer=yes
 case "$(uname -m)" in
-  x86_64 | amd64) rm -f docker-compose.override.yml ;;
+  x86_64 | amd64) ;;
   *)
+    slicer=no
     say "This is a $(uname -m) machine: slicing needs x86-64, so the slicer is left out."
     say "Everything else works. To slice here, add PancakeSlicer: docker compose --profile pancake up -d"
-    cat > docker-compose.override.yml <<'EOF'
-# Written by install.sh: no slicer on this (non-x86) machine.
-services:
-  slicer:
-    profiles: ["no-slicer"]
-  printer-guild:
-    environment:
-      SLICER_DEFAULT_URL: ""
-EOF
     ;;
 esac
 
+# The failure detector takes about 400 MB of memory all the time. A machine sold with
+# 2 GB reports a little less, so the line is drawn at 1700 MB.
+detector=yes
+memory=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
+case "$memory" in '' | *[!0-9]*) memory=0 ;; esac
+memory=$((memory / 1048576))
+if [ "$memory" -gt 0 ] && [ "$memory" -lt 1700 ]; then
+  detector=no
+  say "Docker has $memory MB of memory here. Failure detection needs a machine with 2 GB, so it's left out."
+fi
+
 step "Downloading images (the first time takes a few minutes)"
-docker compose pull
+write_override
+# Downloaded on its own, so that a problem with it doesn't keep the hub from starting.
+if [ "$detector" = yes ] && ! docker compose pull detector; then
+  image=$(docker compose config --images | grep obico-ml-api | head -n 1)
+  if docker image inspect "$image" >/dev/null 2>&1; then
+    say "The failure detector couldn't be updated, so the copy already here is used."
+  else
+    detector=no
+    say "The failure detector couldn't be downloaded, so it's left out. Run this installer again to add it."
+    write_override
+  fi
+fi
+if [ "$detector" = no ]; then docker rm -f printer-guild-detector >/dev/null 2>&1 || true; fi
+# shellcheck disable=SC2046 # one word per service
+docker compose pull $(docker compose config --services | grep -v '^detector$')
 step "Starting"
 docker compose up -d --remove-orphans
 

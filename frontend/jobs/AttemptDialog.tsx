@@ -13,6 +13,8 @@ import { SectionTabs } from '../components/SettingsTabs';
 import i18n from '../i18n';
 import { formatNumber } from '../number';
 import { may } from '../permissions';
+import { FailurePicture, failureTitle } from '../printers/FailureWatch';
+import type { Failure } from '../printers/FailureWatch';
 import { ClosingPanel } from './ClosingPanel';
 import { Facts } from './Facts';
 import { duration, endReason, outcomeName, outcomeTone } from './model';
@@ -39,6 +41,7 @@ export interface Detail {
   requests?: { id: string; version: number; title: string; owner?: string | null }[];
   may: { link: boolean; requests: boolean; reconcile: boolean };
   reconciled: boolean;
+  alerts?: (Failure & { answer?: 'watch' | 'silence' | null; answeredBy?: string | null })[];
   own?: boolean; // theirs, and someone else has to give it to another person
 }
 type Save = (action: string, body: object) => Promise<void>;
@@ -115,6 +118,40 @@ function Usage({ data }: { data: Detail }) {
   );
 }
 
+// What failure detection saw during the print, and what people said about it.
+function Failures({ data, job }: { data: Detail; job: Job }) {
+  if (!data.alerts?.length) return null;
+  return (
+    <>
+      <h4>{i18n.t('Possible failures')}</h4>
+      <ul className="failure-list">
+        {data.alerts.map((alert) => (
+          <li key={alert.id}>
+            <FailurePicture failure={alert} src={`/api/jobs/${encodeURIComponent(job.id)}/failures/${alert.id}`} />
+            <div className="failure-text">
+              <strong>{failureTitle(alert.level)}</strong>
+              <DateTime value={alert.at} focusable />
+              {alert.pause && (
+                <span>{i18n.t(alert.pause === 'failed' ? 'The hub couldn’t pause it' : 'Paused by the hub')}</span>
+              )}
+              {alert.answer && (
+                <span>
+                  {[
+                    i18n.t(alert.answer === 'silence' ? 'Silenced for the rest of the print' : 'Kept watching'),
+                    alert.answeredBy,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function AttemptSummary({ data, job, close }: { data: Detail; job: Job; close?: () => void }) {
   const { request } = data;
   return (
@@ -146,6 +183,7 @@ export function AttemptSummary({ data, job, close }: { data: Detail; job: Job; c
           [i18n.t('Items / plate'), job.quantitySet && formatNumber(job.quantity)],
         ]}
       />
+      <Failures data={data} job={job} />
       <Usage data={data} />
       {data.settled && (may('history:manage') || may('inventory:reconcile')) && (
         <p className="dlg-hint">

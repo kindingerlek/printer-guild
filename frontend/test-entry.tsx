@@ -1,3 +1,5 @@
+import { FailureAlert, WatchBadge } from './printers/FailureWatch';
+import type { Watch } from './printers/FailureWatch';
 import { SpoolSelect } from './components/SpoolSelect';
 export { default as testI18n } from './i18n';
 export { supportsFilePreview, createFilePreview } from './components/FileDrop';
@@ -759,3 +761,10 @@ export const typed = (paragraphs: string[]) =>
     )
   );
 export const renderMarkdown = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
+
+export function renderFailureAlert(watch: Watch) {
+  return renderToStaticMarkup(<FailureAlert printer={{ id: 'sim', status: 'paused', watch }} />);
+}
+export function renderWatchBadge(watch?: Watch) {
+  return renderToStaticMarkup(<WatchBadge watch={watch} />);
+}

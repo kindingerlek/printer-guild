@@ -482,6 +482,37 @@ The hub records a timelapse of every print on printers with a camera, and the
   the live stream with FFmpeg (included in the Docker image). Running without
   Docker needs FFmpeg installed for the videos.
 
+## Failure detection
+
+The hub can watch the camera during a print for signs that it's failing: spaghetti, blobs or a
+part that came loose. It's **off until an admin turns it on** for each printer, in **Settings →
+Printers → Edit → Failure detection**:
+
+- **If the print is probably failing:** *Only notify* (the default) or *Notify and pause*.
+- **Sensitivity:** *High* notices failures sooner, with more false alarms.
+
+It takes a picture every 10 seconds and goes by the trend, never by a single one. A badge on the
+camera says **Watching**, **Possible failure** or **Not watching** and why.
+
+- **The first 5 minutes** of a print never raise an alert.
+- **It alerts twice at most:** when a failure looks possible, and when it's probable. Only then
+  does it pause, if you chose that. It never cancels, resumes, moves or heats anything by itself.
+- **Open the printer's page** to see the picture with the failure marked. If it's a false alarm,
+  **Keep watching** gives it another 5 minutes without alerts, and **Silence for this print**
+  leaves it alone until the end. After a pause both also resume the print, and say so. This needs
+  **Pause and resume**. Resuming anywhere else keeps watching.
+- **If a pause doesn't work**, you are told that the printer is still printing.
+- **The pictures of alerts** stay in the print's details in the job log and are deleted with its
+  record. The others aren't kept.
+
+It can be wrong both ways, so try *Only notify* for a few prints first, and don't leave a printer
+alone because of it. It learns what each camera normally shows as you print: a failure in the first
+minutes of the first print with a new camera, or after changing its crop, can go unnoticed. Parts
+of the picture outside the [crop](#control-panel) don't count, so cropping to the plate helps.
+
+If the detector or the camera stops answering, the print goes on. See
+[Installation](installation.md#failure-detection) for what it needs.
+
 ## My requests
 
 **Management → My requests** lists everything you asked to print and where it is: in

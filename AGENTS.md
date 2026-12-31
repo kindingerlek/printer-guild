@@ -31,10 +31,10 @@ docker info --format '{{.ServerVersion}} {{.Architecture}}'
 
 Both must succeed. If Docker is missing, ask before installing it
 ([guide](https://docs.docker.com/engine/install/)). If the socket is denied, use
-`sudo` or ask to add the user to the `docker` group. Needs 1 GB of RAM and the
+`sudo` or ask to add the user to the `docker` group. Needs 2 GB of RAM (1 GB without failure detection) and the
 free disk space in the [installation guide](docs/installation.md#before-you-start).
 Slicing needs x86-64; on ARM the installer leaves the slicer out and everything
-else works.
+else works. With less than 2 GB of RAM it leaves failure detection out too: tell the person.
 
 ## 2. Install
 
@@ -136,6 +136,9 @@ can be changed later under **Settings → Printers**:
   The default is every layer and an automatic length. To change them, `PATCH` with
   `{"timelapseEvery":{"layers":5}}` or `{"timelapseEvery":{"seconds":60}}`, and
   `{"timelapseLength":30}` in seconds (`0` for automatic).
+- **Failure detection:** off by default, and needs a camera. It can only notify, or also pause
+  the print, which is an action on a real printer: don't choose `pause` for them. To turn it on, `PATCH` with
+  `{"failureWatch":{"action":"notify","sensitivity":"medium"}}`; `null` turns it off.
 - **Camera crop:** drawn on the picture in the browser, so leave it to them.
 - **Slicer profile:** picked under **Slice with**. To set it, list the choices
   with `GET /api/printer-setup/machines`, then `PATCH` with

@@ -13,6 +13,8 @@ import { FullscreenButton } from '../components/FullscreenButton';
 import { usePowerPhase } from './power-phase';
 import { CameraEmpty } from '../camera/CameraEmpty';
 import { CameraOverlay } from '../camera/CameraOverlay';
+import { failureTitle, WatchBadge } from './FailureWatch';
+import type { Watch } from './FailureWatch';
 
 interface Printer {
   id: string;
@@ -30,6 +32,7 @@ interface Printer {
   temps?: Record<string, { cur?: number; target?: number }>;
   power?: PowerPrinter['power'];
   automations?: PowerPrinter['automations'];
+  watch?: Watch;
   job?: {
     file?: string;
     thumb?: boolean;
@@ -121,6 +124,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
         <CameraEmpty printer={printer} onReload={() => window.PrinterDashboard.reloadCamera(printer.id)} />
         <FullscreenButton onClick={() => window.PrinterDashboard.fullscreen(printer.id)} />
         <CameraOverlay printer={printer} />
+        <WatchBadge watch={printer.watch} />
       </div>
       <div className="body">
         <div className="head">
@@ -203,6 +207,12 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
                 </div>
               ))}
             </div>
+          )}
+          {printer.watch?.alert && (
+            <p className="failure-link">
+              {failureTitle(printer.watch.alert.level)}{' '}
+              <a href={`#control/${encodeURIComponent(printer.id)}`}>{i18n.t('See the picture')}</a>
+            </p>
           )}
           {(problem || error) && <p className="err">{problem ? i18n.t(problem) : error}</p>}
           <PowerControls
