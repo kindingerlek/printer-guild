@@ -89,6 +89,7 @@ test('folder paths are tidied, and never reach the disk', () => {
 test('folders list their parents, and empty ones survive a restart', async () => {
   const { dir, lib, add, done } = await setup();
   try {
+    lib.addFolder('Magnets/Oval', '', { project: true });
     await add('a.gcode', { folder: 'Magnets/Oval' });
     lib.addFolder('Gifts');
     assert.deepEqual(lib.folders(), ['Gifts', 'Magnets', 'Magnets/Oval']);
@@ -99,6 +100,7 @@ test('folders list their parents, and empty ones survive a restart', async () =>
 test('renaming a folder carries its files and subfolders', async () => {
   const { lib, add, done } = await setup();
   try {
+    for (const name of ['Magnets', 'Magnets2']) lib.addFolder(name, '', { project: true });
     const a = await add('a.gcode', { folder: 'Magnets' });
     const b = await add('b.gcode', { folder: 'Magnets/Oval' });
     const c = await add('c.gcode', { folder: 'Magnets2' });
@@ -117,15 +119,12 @@ test('renaming a folder carries its files and subfolders', async () => {
 test('removing a folder keeps its files, a level up', async () => {
   const { lib, add, done } = await setup();
   try {
+    lib.addFolder('A', '', { project: true });
     const a = await add('a.gcode', { folder: 'A/B' });
     const b = await add('b.gcode', { folder: 'A/B/C' });
-    const top = await add('c.gcode', { folder: 'Top' });
     lib.removeFolder('A/B');
     assert.equal(lib.get(a.id).folder, 'A');
     assert.equal(lib.get(b.id).folder, 'A/C');
-    lib.removeFolder('Top');
-    assert.equal(lib.get(top.id).folder, undefined);
-    assert.ok(fs.existsSync(lib.filePath(lib.get(top.id))));
     assert.deepEqual(lib.folders(), ['A', 'A/C']);
   } finally { done(); }
 });
@@ -133,6 +132,7 @@ test('removing a folder keeps its files, a level up', async () => {
 test('deleting the last file leaves its folder', async () => {
   const { lib, add, done } = await setup();
   try {
+    lib.addFolder('Magnets', '', { project: true });
     const a = await add('a.gcode', { folder: 'Magnets' });
     lib.remove(a.id);
     assert.deepEqual(lib.folders(), ['Magnets']);

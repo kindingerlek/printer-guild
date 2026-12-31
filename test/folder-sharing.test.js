@@ -13,7 +13,11 @@ async function local(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'folder-sharing-'));
   try {
     const lib = new Library(dir);
-    const add = (name, folder, ownerId = 'ana') => lib.addFromStream(name, body(`${ownerId} ${name}`), { ownerId, ...(folder ? { folder } : {}) });
+    const add = (name, folder, ownerId = 'ana') => {
+      // Files go in projects: the folder is one, unless it's in one already.
+      if (folder && !lib.projectAt(ownerId, folder)) lib.addFolder(folder, ownerId, { project: true });
+      return lib.addFromStream(name, body(`${ownerId} ${name}`), { ownerId, ...(folder ? { folder } : {}) });
+    };
     await run(lib, add, dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -31,13 +35,12 @@ test('a shared folder opens what is inside it, at the highest level that applies
     const access = (item, user = 'bia') => lib.access(lib.get(item.id), user);
     assert.deepEqual([top, deep, near, loose].map((i) => access(i)), ['use', 'use', null, null]);
     assert.equal(lib.get(deep.id).shares, undefined, 'nothing is copied to the file');
-    lib.setShares(deep.id, { users: { bia: 'edit' } });
-    assert.equal(access(deep), 'edit');
     lib.setFolderShares('ana', 'Work/Acme', { everyone: 'edit' });
+    assert.equal(access(deep), 'edit');
     assert.deepEqual([access(deep, 'caio'), access(top, 'caio')], ['edit', null]);
     lib.setFolderShares('ana', 'Work', {});
     lib.setFolderShares('ana', 'Work/Acme', {});
-    assert.deepEqual([access(top), access(deep), access(deep, 'caio')], [null, 'edit', null], 'its own sharing stays');
+    assert.deepEqual([access(top), access(deep), access(deep, 'caio')], [null, null, null]);
     lib.setFolderShares('ana', 'Work', use);
     assert.equal(new Library(dir).access(new Library(dir).get(top.id), 'bia'), 'use');
     for (const bad of [{ everyone: 'all' }, { users: { bia: 'owner' } }, { users: [], everyone: 1 }])
@@ -48,16 +51,15 @@ test('a shared folder opens what is inside it, at the highest level that applies
 
 test('files moved in and out, and folders renamed, merged, emptied or removed', () =>
   local(async (lib, add) => {
+    lib.addFolder('Work', 'ana', { project: true });
+    lib.addFolder('Else', 'ana', { project: true });
     const a = await add('a.stl', 'Work/Sub');
     const b = await add('b.stl', 'Other');
     lib.setFolderShares('ana', 'Work', use);
     const access = (item) => lib.access(lib.get(item.id), 'bia');
     lib.update(b.id, { folder: 'Work/Sub' });
     assert.equal(access(b), 'use');
-    lib.setShares(b.id, { users: { bia: 'edit' } });
     lib.update(b.id, { folder: 'Else' });
-    assert.equal(access(b), 'edit', 'its own sharing moves with it');
-    lib.setShares(b.id, {});
     assert.equal(access(b), null);
 
     lib.renameFolder('Work', 'Clients/Work', 'ana');
@@ -73,12 +75,11 @@ test('files moved in and out, and folders renamed, merged, emptied or removed', 
     assert.ok(lib.folders('ana').includes('Private'), 'an empty shared folder stays in sight');
     lib.update(c.id, { folder: 'Private/In' });
     lib.setFolderShares('ana', 'Private/In', { users: { caio: 'use' } });
-    lib.removeFolder('Private', 'ana');
-    assert.deepEqual([lib.get(c.id).folder, access(c), lib.access(lib.get(c.id), 'caio')], ['In', null, 'use']);
-    lib.removeFolder('In', 'ana');
-    assert.equal(lib.access(lib.get(c.id), 'caio'), null);
+    assert.throws(() => lib.removeFolder('Private', 'ana'), /what happens to the files/);
+    lib.removeProject('Private', 'ana', { to: 'Else' });
+    assert.deepEqual([lib.get(c.id).folder, access(c), lib.access(lib.get(c.id), 'caio')], ['Else/In', null, null]);
     await add('d.stl', 'Private');
-    assert.equal(lib.sharesOver('ana', 'Private').length, 0, 'a new folder of that name starts private');
+    assert.equal(lib.sharesOver('ana', 'Private').length, 0, 'a new project of that name starts private');
   }));
 
 test('a recipient sees the folder from where it is shared, not what it is inside of', () =>
@@ -88,7 +89,7 @@ test('a recipient sees the folder from where it is shared, not what it is inside
     lib.setFolderShares('ana', 'Secret client/Acme/Parts', { users: { bia: 'edit', caio: 'use' } });
     const { id, ...place } = lib.sharedPlace(lib.get(item.id), 'bia');
     assert.deepEqual(place, { name: 'Acme', path: 'Parts' });
-    assert.deepEqual(lib.sharedFolders('bia'), [{ id, name: 'Acme', ownerId: 'ana', folders: ['Parts'] }]);
+    assert.deepEqual(lib.sharedFolders('bia'), [{ id, name: 'Acme', ownerId: 'ana', folders: ['Parts'], projects: ['Parts'], inProject: false, access: 'use' }]);
     assert.deepEqual(lib.sharedFolders('caio').map((f) => [f.name, f.folders]), [['Parts', []]]);
     assert.deepEqual(lib.sharedFolders('ana'), []);
     assert.equal(lib.sharedPlace(lib.get(item.id), 'ana'), null);
@@ -186,6 +187,7 @@ test('a shared folder opens and closes every way to reach its files', async () =
     };
     const share = (user, shares, more = {}) =>
       hub.call('/api/library/folders/shares', { ...user, method: 'PUT', body: { folder: 'Top/Work', ...shares, ...more } });
+    await hub.into(ana.cookie, 'Top');
     const model = (await send(ana, '/api/library?name=part.stl&folder=Top/Work', 'one')).data;
     const print = (await send(ana, '/api/library?name=part.gcode&folder=Top/Work/Sub', '; one\nG1 X1\n')).data;
     const hidden = (await send(ana, '/api/library?name=hidden.stl&folder=Top', 'hidden')).data;
@@ -227,7 +229,10 @@ test('a shared folder opens and closes every way to reach its files', async () =
     for (const key of ['folder', 'shares', 'viaFolder']) assert.equal(key in seen, false, key);
     const { space, ...info } = (await hub.call('/api/library/info', bia)).data;
     assert.deepEqual(space, { used: 3, older: 0, requests: 3, quota: null }); // the request she sent
-    assert.deepEqual(info, { mine: [], names: {}, shared: [{ id: seen.sharedFolder.id, name: 'Work', ownerId: ana.id, ownerName: 'ana', folders: ['Sub'] }] });
+    assert.deepEqual(info, {
+      mine: [], projects: [], names: {},
+      shared: [{ id: seen.sharedFolder.id, name: 'Work', ownerId: ana.id, ownerName: 'ana', folders: ['Sub'], projects: [], inProject: true, access: 'use' }],
+    });
     const bell = (await hub.call('/api/notifications', bia)).data.items.find((n) => n.type === 'library.shared');
     assert.equal(bell.params.name, 'Work');
     // Nothing the recipient gets names the folder above.
@@ -241,7 +246,8 @@ test('a shared folder opens and closes every way to reach its files', async () =
     assert.deepEqual([await get(bia, `${url}/versions`), await get(bia, `${url}/versions/1/download`)], [200, 200]);
     for (const options of [{ method: 'DELETE' }, { method: 'PATCH', body: { folder: 'Mine' } }])
       assert.equal((await hub.call(url, { ...bia, ...options })).status, 403);
-    assert.equal((await hub.call(`${url}/shares`, { ...bia, method: 'PUT', body: { everyone: 'use' } })).status, 403);
+    // Single files aren't shared, by anyone.
+    for (const user of [ana, bia]) assert.equal((await hub.call(`${url}/shares`, { ...user, method: 'PUT', body: { everyone: 'use' } })).status, user === ana ? 404 : 403);
 
     // Moving files in and out.
     assert.equal((await hub.call(url, { ...ana, method: 'PATCH', body: { folder: 'Top' } })).status, 200);

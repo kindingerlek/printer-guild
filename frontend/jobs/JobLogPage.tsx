@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { api } from '../api';
 import { Badge } from '../components/Badge';
+import { TestBadge } from '../library/TestBadge';
 import { Button } from '../components/Button';
 import { askConfirm } from '../components/ConfirmDialog';
 import { DateTime } from '../components/DateTime';
@@ -83,6 +84,11 @@ const itemHeaders: Column<ItemColumn>[] = [
   { by: 'last', label: 'Last printed', className: 'fold', startsDesc: true },
 ];
 
+const testFilters = [
+  ['', 'Prints and tests'],
+  ['none', 'Without tests'],
+  ['only', 'Only tests'],
+] as const;
 const firstPart = { earlier: 0, later: 0 };
 // The print in an address such as #jobs/print/<id>.
 function linkedPrint(): string {
@@ -146,6 +152,7 @@ function JobRow({
   record,
   printers,
   remove,
+  mark,
   open,
 }: {
   job: Job;
@@ -154,6 +161,7 @@ function JobRow({
   record: (job: Job, usage: SpoolUsage[]) => void;
   printers: JobPrinter[];
   remove: (job: Job) => void;
+  mark: (job: Job) => void;
   open: (dialog: Dialog) => void;
 }) {
   const ended = job.outcome !== 'printing',
@@ -208,6 +216,7 @@ function JobRow({
           {!ended && ` ${Math.round(printer?.job?.progress ?? job.progress ?? 0)}%`}
         </Badge>
         {job.manual && <Badge className="wide-only">{i18n.t('manual')}</Badge>}
+        {job.test && <TestBadge />}
       </td>
       <td className="num fold-first" role="cell">
         {job.quantitySet ? formatNumber(job.quantity) : '—'}
@@ -246,6 +255,10 @@ function JobRow({
                   run: () => record(job, usage.spools),
                 },
             canEdit && { label: i18n.t('Change outcome…'), run: () => open({ kind: 'outcome', job }) },
+            may('history:manage') && {
+              label: i18n.t(job.test ? 'Not a test' : 'Mark as test'),
+              run: () => mark(job),
+            },
             canEdit && { label: i18n.t('Delete'), danger: true, run: () => remove(job) },
           ]}
         />
@@ -430,6 +443,7 @@ export function JobLogPage() {
     [printers, setPrinters] = useState<JobPrinter[]>(() => window.PrinterDashboard?.list() || []);
   const [period, setPeriod] = useState('all'),
     [printer, setPrinter] = useState(''),
+    [tests, setTests] = useState(''),
     [search, setSearch] = useState('');
   const [jobSort, setJobSort] = useStored<Sort<JobColumn>>(
       'jobsSort',
@@ -476,6 +490,7 @@ export function JobLogPage() {
       if (!print) return;
       setPeriod('all');
       setPrinter('');
+      setTests('');
       setSearch('');
     };
     window.addEventListener('hub:jobs', all);
@@ -571,6 +586,14 @@ export function JobLogPage() {
       setError((err as Error).message);
     }
   }
+  async function mark(job: Job) {
+    try {
+      setError('');
+      await api(`/api/jobs/${encodeURIComponent(job.id)}`, 'PATCH', { test: !job.test });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
   // Another filter or order starts the list over.
   const fresh =
     <T,>(set: (value: T) => void) =>
@@ -579,7 +602,7 @@ export function JobLogPage() {
       setLinked('');
       setParts(firstPart);
     };
-  const list = filterJobs(jobs, period, printer, search),
+  const list = filterJobs(jobs, period, printer, search, tests),
     totals = summarizeJobs(list);
   const jobRows = sortJobs(list, jobSort),
     itemRows = sortItems(totals.rows, itemSort);
@@ -603,10 +626,17 @@ export function JobLogPage() {
       label: printers.find((entry) => entry.id === printer)?.name ?? printer,
       remove: () => fresh(setPrinter)(''),
     });
+  if (tests)
+    chips.push({
+      key: 'tests',
+      label: i18n.t(testFilters.find(([id]) => id === tests)![1]),
+      remove: () => fresh(setTests)(''),
+    });
   const filtered = !!chips.length || !!search.trim();
   const clear = () => {
     setPeriod('all');
     setPrinter('');
+    setTests('');
     fresh(setSearch)('');
   };
   const canAdd = may('history:manage');
@@ -677,6 +707,13 @@ export function JobLogPage() {
             ...printers.map((entry) => ({ id: entry.id, text: entry.name })),
           ]}
         />
+        <Select
+          label={i18n.t('Tests')}
+          value={tests}
+          pick={fresh(setTests)}
+          active={!!tests}
+          options={testFilters.map(([id, text]) => ({ id, text: i18n.t(text) }))}
+        />
         {items ? (
           <SortChoice columns={itemHeaders} sort={itemSort} setSort={fresh(setItemSort)} />
         ) : (
@@ -717,6 +754,7 @@ export function JobLogPage() {
                 record={(...given) => void askRecord(...given)}
                 printers={printers}
                 remove={(gone) => void remove(gone)}
+                mark={(job) => void mark(job)}
                 open={setDialog}
               />
             ))}

@@ -8,10 +8,46 @@ export interface LibraryInfo {
   mine: (Grants & { folder: string })[];
   names: Record<string, string>;
   // What others share with them. `folders` are the subfolders, from there down.
-  shared: { id: string; name: string; ownerId: string; ownerName: string | null; folders: string[] }[];
+  // `projects` are those among them, '' for the shared folder itself. `inProject`
+  // when that one is a project or in one.
+  shared: {
+    id: string;
+    name: string;
+    ownerId: string;
+    ownerName: string | null;
+    folders: string[];
+    projects?: string[];
+    inProject?: boolean;
+    access?: 'use' | 'edit';
+  }[];
+  // Which of the user's folders are projects: only they hold files.
+  projects?: string[];
+  // Files shared on their own until that ended.
+  ended?: (Grants & { id: string; name: string })[];
   space?: Space;
 }
 export const noInfo: LibraryInfo = { mine: [], names: {}, shared: [] };
+
+// Where files go: a folder of the user's own, or one below a folder shared with them.
+export type Place = { folder: string; share?: string };
+const covers = (project: string, folder: string) => !project || folder === project || folder.startsWith(`${project}/`);
+// The project one of the user's folders is or is in, or null.
+export const projectOf = (info: LibraryInfo, folder: string) =>
+  (folder && info.projects?.find((project) => covers(project, folder))) || null;
+// Where files put in an open folder go, or null if they need a project first.
+export function placeIn(info: LibraryInfo, scope: string, folder: string): Place | null {
+  if (scope === 'mine') return projectOf(info, folder) ? { folder } : null;
+  const [share, ...rest] = folder.split('/'),
+    root = scope === 'shared' ? info.shared.find((entry) => entry.id === share) : undefined,
+    path = rest.join('/');
+  if (root?.access !== 'edit') return null;
+  return root.inProject || root.projects?.some((project) => covers(project, path)) ? { share, folder: path } : null;
+}
+export const isProject = (info: LibraryInfo, scope: string, path: string) => {
+  if (scope === 'mine') return !!info.projects?.includes(path);
+  const [id, ...rest] = path.split('/');
+  return !!info.shared.find((entry) => entry.id === id)?.projects?.includes(rest.join('/'));
+};
 
 export const sharesOver = (info: LibraryInfo, folder = '') =>
   info.mine.filter((share) => folder === share.folder || folder.startsWith(`${share.folder}/`));
@@ -74,13 +110,7 @@ export function moveWarning(info: LibraryInfo, moving: LibraryItem[], all: Libra
   ]);
   return accessChange(
     info,
-    files.map((item) => {
-      const own = item.shares ? [item.shares] : [];
-      return {
-        before: [...own, ...sharesOver(info, item.folder)],
-        after: [...own, ...sharesOver(info, destination)],
-      };
-    })
+    files.map((item) => ({ before: sharesOver(info, item.folder), after: sharesOver(info, destination) }))
   );
 }
 
@@ -102,13 +132,7 @@ export function folderWarning(info: LibraryInfo, folders: string[], items: Libra
   return accessChange(
     info,
     items
-      .filter((item) => (!item.access || item.access === 'owner') && inside(item.folder || ''))
-      .map((item) => {
-        const own = item.shares ? [item.shares] : [];
-        return {
-          before: [...own, ...sharesOver(info, item.folder)],
-          after: [...own, ...sharesOver(next, moved(item.folder!))],
-        };
-      })
+      .filter((item) => inside(item.folder || ''))
+      .map((item) => ({ before: sharesOver(info, item.folder), after: sharesOver(next, moved(item.folder!)) }))
   );
 }

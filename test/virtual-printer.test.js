@@ -210,7 +210,7 @@ test('the hub finds the model of a print, and gives it only for that print', asy
     assert.equal(res.status, 200, await res.text());
   };
   const model = shapes.stl('gear');
-  await send('/api/library?name=gear.stl', model);
+  await send(`/api/library?name=gear.stl${await hub.into(cookie)}`, model);
   await send('/api/printers/sim/upload?name=Gear_KobraX.gcode', shapes.gcode({ shape: 'gear', grams: 5, min: 30, printer: 'kobrax' }).data);
   await hub.call('/api/spools', { cookie, body: { printerId: 'sim', slot: 0, material: 'PLA' } });
   const options = (await hub.call('/api/printers/sim/print-options?file=Gear_KobraX.gcode', { cookie })).data;

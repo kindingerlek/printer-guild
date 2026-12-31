@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { followPushes } from './highlight';
 import i18n from './i18n';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { RequestsPage } from './RequestsPage';
 import { MyRequestsPage } from './requests/MyRequestsPage';
 import { RequestDetailPage } from './requests/RequestDetailPage';
@@ -42,6 +42,7 @@ import { api } from './api';
 import { busyStatuses, duration } from './control/types';
 import { useTooltip } from './components/Tooltip';
 import { bytes } from './library/types';
+import { StatusLogPanel, currentAlerts, useStatusLog, type LogEntry } from './StatusLog';
 import { useHubStatus, useUploads, type HubStatus, type Upload } from './hubStatus';
 
 type Hub = { version: string; released?: string; development?: { branch: string; worktree: string } };
@@ -211,6 +212,8 @@ export function StatusLine({
   uploads = [],
   notice = null,
   onDismissNotice,
+  log,
+  clearLog = () => {},
 }: {
   state: ChromeState;
   summary: string;
@@ -220,11 +223,17 @@ export function StatusLine({
   uploads?: Upload[];
   notice?: Notice | null; // takes the free space in the middle, so nothing moves
   onDismissNotice?: () => void;
+  log?: LogEntry[]; // the errors and alerts so far, which open above the bar
+  clearLog?: () => void;
 }) {
   const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
   const { user, hub, live } = state;
-  const bar = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null),
+    // Where it opens from, in pixels from the left, while it is.
+    [logAt, setLogAt] = useState<number | null>(null);
+  const toggleLog = (event: MouseEvent<HTMLElement>) =>
+    setLogAt(logAt === null ? event.currentTarget.getBoundingClientRect().left : null);
   // After every change, as any of them can change the room there is.
   useLayoutEffect(() => {
     if (bar.current) fitNotice(bar.current);
@@ -295,6 +304,16 @@ export function StatusLine({
           {notice && (
             <StatusItem key={notice.id} className={`status-notice${notice.bad ? ' bad' : ''}`} tip={notice.message}>
               <span role={notice.bad ? 'alert' : 'status'}>{notice.message}</span>
+              {notice.bad && log && (
+                <button
+                  type="button"
+                  className="status-notice-open"
+                  data-status-log
+                  aria-label={t('Errors and alerts')}
+                  aria-expanded={logAt !== null}
+                  onClick={toggleLog}
+                />
+              )}
               {notice.persistent && (
                 <button type="button" className="status-notice-close" aria-label={t('Close')} onClick={onDismissNotice}>
                   ×
@@ -304,6 +323,22 @@ export function StatusLine({
           )}
           {/* From the right end: what matters most first, as a message covers the other end. */}
           <div className="status-right">
+            {log && (
+              <StatusItem tip={t('Errors and alerts')} className="status-log-item">
+                <button
+                  type="button"
+                  data-status-log
+                  aria-label={
+                    log.length ? t('Errors and alerts: {{count}}', { count: log.length }) : t('Errors and alerts')
+                  }
+                  aria-expanded={logAt !== null}
+                  onClick={toggleLog}
+                >
+                  <StatusIcon path="M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1" />
+                  {log.length || null}
+                </button>
+              </StatusItem>
+            )}
             {failed.map((printer) => (
               <StatusItem
                 key={printer.id}
@@ -416,6 +451,9 @@ export function StatusLine({
           </div>
         </div>
       </div>
+      {logAt !== null && log && (
+        <StatusLogPanel entries={log} clear={clearLog} close={() => setLogAt(null)} at={logAt} bar={bar} />
+      )}
     </footer>
   );
 }
@@ -611,6 +649,12 @@ export function App() {
     hash === '#settings' && !canOpenPage(chrome.user, 'settings') && canOpenPage(chrome.user, 'general')
       ? 'general'
       : route;
+  const status = useHubStatus(chrome.user?.id, chrome.live),
+    uploads = useUploads();
+  const slicerOffline = can(chrome.user, 'library:slice') && !!chrome.slicer && !chrome.slicer.available,
+    log = useStatusLog(chrome.user?.id, currentAlerts(printers, status, slicerOffline), chrome.live),
+    addToLog = useRef(log.add);
+  addToLog.current = log.add;
   useEffect(() => {
     if (chrome.user?.locale) void i18n.changeLanguage(chrome.user.locale);
   }, [chrome.user?.locale]);
@@ -624,15 +668,18 @@ export function App() {
     const notify = (event: Event) => {
       const data = (event as CustomEvent<{ message: string; bad: boolean }>).detail,
         id = Date.now() + Math.random();
+      if (data.bad) addToLog.current(data.message);
       setNotifications((old) => [...old, { ...data, id }]);
       setTimeout(() => setNotifications((old) => old.filter((item) => item.id !== id)), 4000);
     };
     const updateNotice = (event: Event) => {
       const data = (event as CustomEvent<Omit<Notice, 'id'> | null>).detail;
+      if (data?.bad) addToLog.current(data.message);
       setNotice(data && { ...data, id: Date.now() + Math.random() });
     };
     const persistentNotice = (event: Event) => {
       const data = (event as CustomEvent<Omit<Notice, 'id'>>).detail;
+      if (data.bad) addToLog.current(data.message);
       setPersistentNotices((old) => [...old, { ...data, id: Date.now() + Math.random(), persistent: true }]);
     };
     window.addEventListener('hub:persistent-notice', persistentNotice);
@@ -696,8 +743,6 @@ export function App() {
             .filter(Boolean)
             .join(' · ')
         : i18n.t('Connecting…');
-  const status = useHubStatus(chrome.user?.id, chrome.live),
-    uploads = useUploads();
   // Until the user is known, only the page's place is shown.
   const show = (name: string, place = false) =>
     view === name && (chrome.user ? canOpenPage(chrome.user, name) : place || name === 'account');
@@ -714,6 +759,8 @@ export function App() {
         uploads={uploads}
         notice={persistentNotices[0] || notice}
         onDismissNotice={() => setPersistentNotices((old) => old.slice(1))}
+        log={log.entries}
+        clearLog={log.clear}
       />
       {!!chrome.user && !canOpenPage(chrome.user, view) && (
         <section className="view page">

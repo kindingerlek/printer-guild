@@ -16,6 +16,7 @@ export type ActivityEvent = {
   printer?: string;
   outcome?: string;
   tags?: string[];
+  count?: number;
 };
 const outcomes: Record<string, string> = {
   printing: 'Printing',
@@ -26,7 +27,7 @@ const outcomes: Record<string, string> = {
 };
 
 export function activityText(event: ActivityEvent) {
-  const root = i18n.t('My files'),
+  const root = i18n.t('To organize'),
     { name, folder } = event;
   switch (event.action) {
     case 'added':
@@ -43,6 +44,10 @@ export function activityText(event: ActivityEvent) {
         number: event.version,
         name,
       });
+    case 'joined':
+      return i18n.t('Joined {{count}} files as versions of {{name}}', { count: event.count, name });
+    case 'split':
+      return i18n.t('Split version {{number}} of {{name}} into {{to}}', { number: event.version, name, to: event.to });
     case 'printed':
       return i18n.t('Printed {{name}} on {{printer}}', { name, printer: event.printer });
     case 'sent':
@@ -51,6 +56,11 @@ export function activityText(event: ActivityEvent) {
       return i18n.t('Renamed {{from}} to {{to}}', { from: event.from, to: event.to });
     case 'moved':
       return i18n.t('Moved {{name}} from {{from}} to {{to}}', { name, from: event.from || root, to: event.to || root });
+    case 'taken-over':
+      return i18n.t('{{name}}, added by {{from}}, passed to the project’s owner', {
+        name,
+        from: event.from || i18n.t('Former member'),
+      });
     case 'tagged':
       return event.tags?.length
         ? i18n.t('Tagged {{name}}: {{tags}}', { name, tags: event.tags.join(', ') })

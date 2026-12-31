@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { Chevron } from '../components/Chevron';
 import { Fragment, useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { Checkbox } from '../components/Checkbox';
@@ -12,11 +13,12 @@ import type { FileContext } from './fileActions';
 import { Highlight } from './fuzzy';
 import type { Match } from './fuzzy';
 import { dragSource, dropTarget } from './dragging';
-import type { Move } from './dragging';
-import { Icon, KindIcon } from './LibrarySidebar';
+import type { Dragged, Move } from './dragging';
+import { FolderIcon, Icon, KindIcon } from './LibrarySidebar';
+import { TestBadge } from './TestBadge';
 import { Popover, RowMenu } from '../components/RowMenu';
 import type { MenuAction } from '../components/RowMenu';
-import { bytes, findItem, folderName, thumbUrl } from './types';
+import { bytes, findItem, folderName, isSlice, thumbUrl } from './types';
 import type { LibraryItem } from './types';
 
 // Where folders open with one click, as there's no room or no mouse for two.
@@ -69,9 +71,13 @@ export function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryIt
 
 export function FolderRow({
   name,
+  project,
   match,
   drop,
   accepts,
+  selected = false,
+  select,
+  dragging,
   facts,
   shared,
   owner,
@@ -83,10 +89,15 @@ export function FolderRow({
   move,
 }: {
   name: string;
+  project?: boolean;
   match?: Match | null;
   // Its path, when files from the computer can go in it, and those of the list.
   drop?: string;
   accepts?: string;
+  selected?: boolean;
+  select?: () => void;
+  // What a drag of this row takes.
+  dragging?: Dragged;
   facts: ReturnType<typeof folderFacts>;
   shared?: boolean;
   owner?: string | null;
@@ -101,18 +112,19 @@ export function FolderRow({
     clicks = useClicks();
   return (
     <tr
-      className={classes('lib-folder-row', active && 'lib-active')}
+      className={classes('lib-folder-row', selected && 'lib-selected', active && 'lib-active')}
       data-drop-folder={drop}
-      {...dragSource(accepts === undefined ? undefined : { folder: accepts })}
+      {...dragSource(dragging)}
       {...dropTarget(accepts, move)}
       onClick={(event) => {
         if (control(event)) return;
+        if ((event.metaKey || event.ctrlKey) && select) return select();
         // Enter on the name counts as a click with no pointer.
         if (compact() || event.detail === 0) open();
         else clicks.single(event, details);
       }}
       onDoubleClick={(event) => {
-        if (control(event)) return;
+        if (control(event) || event.metaKey || event.ctrlKey) return;
         clicks.cancel();
         open();
       }}
@@ -123,11 +135,13 @@ export function FolderRow({
         menu({ x: event.clientX, y: event.clientY, label, actions });
       }}
     >
-      <td className="lib-check" />
+      <td className="lib-check">
+        {select && <Checkbox checked={selected} aria-label={i18n.t('Select {{name}}', { name })} onChange={select} />}
+      </td>
       <td className="item lib-item">
         <div className="lib-row">
           <span className="lib-thumb lib-folder-icon">
-            <Icon name="folder" />
+            <FolderIcon project={project} />
           </span>
           <span className="lib-text">
             <span className="lib-title">
@@ -162,6 +176,20 @@ export function FolderRow({
   );
 }
 
+// Keeps the tests of a project out of the way.
+export function TestsRow({ count, open, toggle }: { count: number; open: boolean; toggle: () => void }) {
+  return (
+    <tr className="lib-tests">
+      <td className="lib-check" />
+      <td colSpan={5}>
+        <button type="button" className="lib-expand" aria-expanded={open} onClick={toggle}>
+          <Chevron /> <Icon name="flask" /> {i18n.t('Tests')} ({count})
+        </button>
+      </td>
+    </tr>
+  );
+}
+
 type Props = {
   item: LibraryItem;
   context: FileContext;
@@ -175,7 +203,7 @@ type Props = {
   // The one the details are about.
   active?: boolean;
   // What dragging this row moves.
-  dragging?: string[];
+  dragging?: Dragged;
   // Names the folder, where files of several are listed.
   showFolder?: boolean;
   // What was searched for, marked where it was found.
@@ -219,7 +247,7 @@ export function LibraryRow({
   return (
     <tr
       className={classes(child && 'lib-child', selected && 'lib-selected', active && 'lib-active')}
-      {...dragSource(item.can?.edit && mine ? { ids: dragging || [item.id] } : undefined)}
+      {...dragSource(item.can?.move ? dragging || { ids: [item.id] } : undefined)}
       onClick={(event) => {
         if (control(event)) return;
         if ((event.metaKey || event.ctrlKey) && select) select();
@@ -256,7 +284,7 @@ export function LibraryRow({
                 </button>
               </Hint>
               {(item.version || 1) > 1 &&
-                (item.can?.versions && !item.modelId ? (
+                (item.can?.versions && !isSlice(item) ? (
                   <Hint className="hint-box" text={versionTitle}>
                     <button
                       type="button"
@@ -272,7 +300,8 @@ export function LibraryRow({
                     {version}
                   </Hint>
                 ))}
-              {(item.shares || item.viaFolder) && (
+              {item.isTest && <TestBadge />}
+              {item.viaFolder && (
                 <Hint className="lib-mark" role="img" text={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
                   <Icon name="people" />
                 </Hint>
@@ -286,7 +315,7 @@ export function LibraryRow({
             <span className="lib-row-tags">
               {!!prints.length && toggle && (
                 <button type="button" className="lib-expand" aria-expanded={expanded} onClick={toggle}>
-                  <span aria-hidden="true">▸</span> {i18n.t('{{count}} print files', { count: prints.length })}
+                  <Chevron /> {i18n.t('{{count}} print files', { count: prints.length })}
                 </button>
               )}
               {(item.tags || []).map((tag) => {

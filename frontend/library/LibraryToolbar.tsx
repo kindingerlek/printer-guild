@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { Chevron } from '../components/Chevron';
 import type { ReactNode } from 'react';
 import { Checkbox } from '../components/Checkbox';
 import { FilterBar } from '../components/FilterBar';
@@ -7,7 +8,7 @@ import { Select } from '../components/Select';
 import { Icon } from './LibrarySidebar';
 import type { LibraryKind } from './types';
 
-const kinds = { model: 'Models', print: 'Print files' };
+const kinds = { model: 'Models', print: 'Print files', test: 'Tests' };
 
 export function LibraryToolbar({
   query,
@@ -55,13 +56,19 @@ export function LibraryToolbar({
             { id: 'all', text: i18n.t('All types'), icon: <Icon name="file" /> },
             { id: 'model', text: i18n.t(kinds.model), icon: <Icon name="model" /> },
             { id: 'print', text: i18n.t(kinds.print), icon: <Icon name="print" /> },
+            { id: 'test', text: i18n.t(kinds.test), icon: <Icon name="flask" /> },
           ]}
         />
         {!!tagNames.length && (
           <Popover
             className="btn"
             label={i18n.t('Filter by tag')}
-            content={`${i18n.t('Tags')}${active.length ? ` (${active.length})` : ''} ▾`}
+            content={
+              <>
+                {i18n.t('Tags')}
+                {!!active.length && ` (${active.length})`} <Chevron down />
+              </>
+            }
           >
             {() =>
               tagNames.map((tag) => (

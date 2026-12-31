@@ -65,7 +65,7 @@ test('a request left open doesn’t outlive the access it started with', async (
   const hub = await hubWith(t);
   const boss = await hub.add('boss', { role: 'admin' });
   const promote = hub.slow('PATCH', `/api/users/${boss.id}`, boss.cookie, { role: 'admin' });
-  const upload = hub.slow('POST', '/api/library?name=late.gcode', boss.cookie, gcode('late'));
+  const upload = hub.slow('POST', `/api/library?name=late.gcode${await hub.into(boss.cookie)}`, boss.cookie, gcode('late'));
   const create = hub.slow('POST', '/api/users', boss.cookie, { username: 'backdoor', password: PASSWORD, role: 'admin' });
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal((await hub.as(`/api/users/${boss.id}`, { role: 'viewer' }, 'PATCH')).status, 200);
@@ -216,7 +216,7 @@ test('deleting others’ comments is a permission, not a role name', async (t) =
   const named = await hub.add('named', { role: 'admin', permissions: { printers: 'all', claims: { 'library:view': 'all' } } });
   const mod = await hub.add('moderator', { role: 'member', permissions: { printers: 'all', claims: { 'library:view': 'all', 'comments:remove': 'all' } } });
   const ana = await hub.add('ana', { role: 'operator' });
-  const file = await (await fetch(`${hub.base}/api/library?name=c.gcode`, { method: 'POST', headers: { Origin: hub.base, Cookie: ana.cookie }, body: gcode('c') })).json();
+  const file = await (await fetch(`${hub.base}/api/library?name=c.gcode${await hub.into(ana.cookie)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: ana.cookie }, body: gcode('c') })).json();
   await ana.call(`/api/comments/file/${file.id}/access`, { open: true }, 'PUT');
   const { data } = await ana.call(`/api/comments/file/${file.id}`, { text: 'hello', everyone: true });
   const url = `/api/comments/${data.comments[0].id}`;

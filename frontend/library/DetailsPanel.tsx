@@ -12,11 +12,12 @@ import { useFileActions } from './fileActions';
 import type { FileContext } from './fileActions';
 import { sharedNames } from './folders';
 import type { Grants, LibraryInfo } from './folders';
-import { Icon, KindIcon } from './LibrarySidebar';
+import { FolderIcon, Icon, KindIcon } from './LibrarySidebar';
+import { TestBadge } from './TestBadge';
 import { compact } from './LibraryRows';
 import { RowMenu } from '../components/RowMenu';
 import type { MenuAction } from '../components/RowMenu';
-import { bytes, folderName, sliceSummary, thumbUrl } from './types';
+import { bytes, folderName, isSlice, sliceSummary, thumbUrl } from './types';
 import type { LibraryItem } from './types';
 
 export type DetailsTab = 'details' | 'comments' | 'activity';
@@ -171,7 +172,7 @@ export function FileDetails({
     picture = item.thumb ? item : model ? prints.find((entry) => entry.thumb) : undefined,
     source = item.modelId ? items.find((entry) => entry.id === item.modelId) : undefined,
     others = (item.plate || []).slice(1),
-    place = folderName(item) || (mine ? i18n.t('My files') : item.access === 'all' ? '' : i18n.t('Shared with me')),
+    place = folderName(item) || (mine ? i18n.t('To organize') : item.access === 'all' ? '' : i18n.t('Shared with me')),
     warnings = fileWarnings(item, items);
   return (
     <Panel
@@ -214,7 +215,12 @@ export function FileDetails({
       ))}
       <Facts
         facts={[
-          [i18n.t('Type'), i18n.t(model ? 'Model' : 'Print file')],
+          [
+            i18n.t('Type'),
+            <>
+              {i18n.t(model ? 'Model' : 'Print file')} {item.isTest && <TestBadge />}
+            </>,
+          ],
           place && [
             i18n.t('Location'),
             <button type="button" className="lib-location" onClick={() => openPlace(item)}>
@@ -227,7 +233,7 @@ export function FileDetails({
           [i18n.t('Added'), <DateTime value={item.addedAt} focusable />],
           (item.version || 1) > 1 && [i18n.t('Version'), item.version],
           item.expiresAt && [i18n.t('File removed on'), fullDate(item.expiresAt)],
-          source && [i18n.t('Sliced from'), source.name],
+          source && [i18n.t(isSlice(item) ? 'Sliced from' : 'Model'), source.name],
           !!others.length && [i18n.t('Same plate'), others.map((part) => part.name).join(', ')],
           !!prints.length && [i18n.t('Print files'), prints.length],
           [i18n.t('Printer'), madeFor(item, prints, printers)],
@@ -256,7 +262,7 @@ export function FileDetails({
             item.sentTo.map((id) => printerName(printers, id)).join(', '),
           ],
           [i18n.t('Tags'), item.tags?.join(', ')],
-          [i18n.t('Shared with'), grantNames(info, [item.shares, item.viaFolder])],
+          [i18n.t('Shared with'), grantNames(info, [item.viaFolder])],
         ]}
       />
     </Panel>
@@ -265,6 +271,7 @@ export function FileDetails({
 
 export function FolderDetails({
   name,
+  project,
   place,
   owner,
   facts,
@@ -279,6 +286,7 @@ export function FolderDetails({
   ...tabs
 }: Tabs & {
   name: string;
+  project?: boolean;
   place: string;
   owner: string;
   facts: ReturnType<typeof folderFacts>;
@@ -293,7 +301,14 @@ export function FolderDetails({
   close: () => void;
 }) {
   return (
-    <Panel {...tabs} icon={<Icon name="folder" />} title={name} close={close} activity={activity} stamp={stamp}>
+    <Panel
+      {...tabs}
+      icon={<FolderIcon project={project} />}
+      title={name}
+      close={close}
+      activity={activity}
+      stamp={stamp}
+    >
       {(open || !!actions.length) && (
         <div className="lib-details-actions">
           {open && <Button onClick={open}>{i18n.t('Open')}</Button>}
@@ -302,7 +317,7 @@ export function FolderDetails({
       )}
       <Facts
         facts={[
-          [i18n.t('Type'), i18n.t('Folder')],
+          [i18n.t('Type'), i18n.t(project ? 'Project' : 'Folder')],
           [i18n.t('Location'), place],
           [i18n.t('Owner'), owner],
           [

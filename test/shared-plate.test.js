@@ -49,7 +49,7 @@ test('models share a plate, and only ones the user can open', async () => {
     };
     const ana = await signIn('ana'), bob = await signIn('bob');
     const upload = async (who, name, content) =>
-      (await (await fetch(`${hub.base}/api/library?name=${name}`, { method: 'POST', headers: { Origin: hub.base, Cookie: who.cookie }, body: content })).json());
+      (await (await fetch(`${hub.base}/api/library?name=${name}${await hub.into(who.cookie, name)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: who.cookie }, body: content })).json());
     const slice = (who, id, extras, more = {}) =>
       hub.call(`/api/library/${id}/slice`, { cookie: who.cookie, body: { printerId: 'sim', process: '0.20mm', filament: 'PLA', copies: 2, extras, ...more } });
     const board = await upload(ana, 'board.stl', 'solid board');
@@ -84,7 +84,9 @@ test('models share a plate, and only ones the user can open', async () => {
     assert.equal(slicer.calls.length, sent, 'nothing refused reaches the slicer');
 
     // Someone the print is shared with sees names, not links to models they can't open.
-    const shared = await hub.call(`/api/library/${done.data.id}/shares`, { method: 'PUT', cookie: ana.cookie, body: { users: { [bob.id]: 'use' } } });
+    await hub.into(ana.cookie, 'Done');
+    await hub.call(`/api/library/${done.data.id}`, { method: 'PATCH', cookie: ana.cookie, body: { folder: 'Done' } });
+    const shared = await hub.share(ana.cookie, 'Done', { users: { [bob.id]: 'use' } });
     assert.equal(shared.status, 200, JSON.stringify(shared.data));
     const seen = (await hub.call('/api/library', { cookie: bob.cookie })).data.find((i) => i.id === done.data.id);
     assert.deepEqual(seen.plate.map((p) => [p.name, p.modelId]), [['board.stl', undefined], ['clip.stl', undefined]]);

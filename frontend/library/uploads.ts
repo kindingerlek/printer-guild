@@ -1,4 +1,9 @@
+import { api } from '../api';
+import { placeQuery } from './ProjectChoice';
+import { earlierVersion } from './similar';
 import { extensions } from './types';
+import type { LibraryInfo, Place } from './folders';
+import type { LibraryItem } from './types';
 
 // A file to upload and the folder it was in, '' for a file on its own.
 export type Upload = { file: File; path: string };
@@ -47,3 +52,30 @@ export function droppedFiles(data: DataTransfer): Promise<Upload[]> {
     return found;
   })();
 }
+
+// The files that look like new versions of one of the user's in the same project.
+export function newVersions(list: Upload[], items: LibraryItem[], info: LibraryInfo, place: Place) {
+  const found = new Map<Upload, LibraryItem>();
+  for (const entry of list) {
+    const item = accepted(entry.file.name) && earlierVersion(items, info, entry.file.name, place);
+    // With the same name and size it's most likely the same file, which the hub knows.
+    if (item && !(item.name === entry.file.name && item.size === entry.file.size)) found.set(entry, item);
+  }
+  return found;
+}
+// Where a file is sent: to a place, or to a file as its next version, whichever that is by now.
+export async function uploadUrl({ file }: Upload, place: Place, onto?: LibraryItem) {
+  if (!onto) return `/api/library?name=${encodeURIComponent(file.name)}${placeQuery(place)}`;
+  const url = `/api/library/${encodeURIComponent(onto.id)}/versions`,
+    current = (await api<{ version: number; current: boolean }[]>(url)).find((entry) => entry.current);
+  return `${url}?${new URLSearchParams({ name: file.name, base: String(current?.version ?? onto.version) })}`;
+}
+
+// A project's name from its first file's, or from the folder it came in.
+export const projectNameFor = (name: string, path = '') =>
+  (path.split('/')[0] || name.replace(/(\.gcode)?\.[^.]+$/i, '')).slice(0, 60).trim();
+// Files for a project, without the outer folder if that is what it's named after.
+export const inProjectOf = (list: Upload[], folder: string): Upload[] => {
+  const top = `${folder.split('/').pop()}/`;
+  return list.map(({ file, path }) => ({ file, path: `${path}/`.startsWith(top) ? path.slice(top.length) : path }));
+};

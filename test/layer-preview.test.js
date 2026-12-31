@@ -270,7 +270,7 @@ test('the bar has pictures while the printer still prepares, and as it heats', a
   t.after(() => hub.stop());
   const call = (p, body) => hub.call(p, { cookie: hub.admin, body });
   const tail = ['; filament used [g] = 3', '; filament_type = PLA', '; filament_colour = #FF0000'];
-  const upload = await fetch(`${hub.base}/api/library?name=box.gcode`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: box(30, { tail }).join('\n') });
+  const upload = await fetch(`${hub.base}/api/library?name=box.gcode${await hub.into(hub.admin)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: hub.admin }, body: box(30, { tail }).join('\n') });
   const { id } = await upload.json();
   await until(async () => (await call('/api/library')).data.find((i) => i.id === id)?.atlas, 'atlas');
   await call(`/api/library/${id}/send`, { printerId: 'sim' });

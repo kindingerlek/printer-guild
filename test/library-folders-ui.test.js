@@ -36,14 +36,10 @@ test('moving warns only when it changes who can open the file', () => {
   assert.equal(warn(item(), 'Workshop'), '');
   assert.equal(warn(item({ folder: 'Work' }), 'Work/Sub'), '');
   assert.equal(warn(item({ folder: 'Work' }), ''), 'No longer able to open the files: Bia.');
-  assert.equal(warn(item({ shares: { users: { bia: 'use' } } }), 'Work'), '');
-  assert.equal(warn(item({ folder: 'Work', shares: { users: { bia: 'edit' } } }), ''), '');
   assert.equal(warn(item(), 'Team'), 'This opens the files to: everyone.');
-  assert.equal(warn(item({ shares: { users: { caio: 'use' } } }), 'Team'), 'This opens the files to: everyone. Access level changes for: Caio.');
-  // The print file beside it moves along, without the model's own sharing.
-  const shared = item({ shares: { users: { bia: 'use' } } });
+  // The print file beside it moves along.
   const print = item({ id: 'p', kind: 'print', modelId: 'a' });
-  assert.equal(warn(shared, 'Work', [shared, print]), 'This opens the files to: Bia.');
+  assert.equal(warn(item(), 'Work', [item(), print]), 'This opens the files to: Bia.');
 });
 
 test('renaming or removing a folder warns when its files end up open to others', () => {
@@ -67,7 +63,7 @@ test('folders shared by others are listed under Shared with me and can be search
     scope: 'shared',
     folder: 'f1/Parts',
     canFolder: true,
-    share: () => {},
+    canShare: true,
   });
   assert.match(html, /aria-description="Acme \(Ana\)"[\s\S]*?Acme<\/span><span class="count">1</);
   assert.match(html, /aria-description="Acme\/Parts \(Ana\)" aria-current="true"/);

@@ -336,7 +336,7 @@ const bigFile = () => {
   return out.join('\n');
 };
 async function upload(hub, cookie, name, text) {
-  const res = await fetch(`${hub.base}/api/library?name=${name}`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: text });
+  const res = await fetch(`${hub.base}/api/library?name=${name}${await hub.into(cookie)}`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: text });
   assert.equal(res.status, 200);
   return `/api/library/${(await res.json()).id}/download`;
 }

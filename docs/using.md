@@ -154,6 +154,14 @@ Spoolman's own comment.
 
 ## Files: library, uploads and starting prints
 
+- **Projects:** files go in a project, which keeps a model, its print files and its
+  tests together. Folders only organize projects: a project can be at the top or in
+  any folder, but not in another project, and can have folders of its own. Outside a
+  project, an upload asks you to choose or create one, in a list of your folders and
+  projects with a search.
+- **To organize:** your files that have no project yet, such as those a slicer sent and
+  the hub couldn't place. Nobody else sees them. Move each one to a project with
+  **Move…**, or drag it there.
 - **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
   files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
@@ -166,11 +174,32 @@ Spoolman's own comment.
   up to 100 MB. A STEP model uses the picture of its latest slice. Anything else
   shows its file type.
 - **Models and print files:** a cube before the name marks a model to slice, and a
-  nozzle a file ready to print.
+  nozzle a file ready to print. A print file sliced elsewhere is listed below the model of
+  its project whose name it starts with: `Hook_0.2mm_PLA.gcode` goes below `hook.stl`.
+  Case, spaces, `_` and `-` don't matter, and the longest name wins. If two models match
+  equally, nothing is linked. **Link to a model…** changes or undoes it.
+- **Tests:** **Mark as test** sets test files apart, at the end of their project, with a
+  flask label. It also works with several files selected. The print files of a test model count too. Printing one marks the print as a
+  test, which you can change in the print dialog or in the job log.
+- **Several at once:** tick files, projects and folders to move or delete them together, or
+  drag them. Projects go in folders, and files in projects. Tags and tests are for files only.
+- **Files that are versions of the same thing:** select them and choose **Join versions…**.
+  Set the order, the last being the current version, and a name for all. Older ones are
+  pinned, so they stay past the 30 days, and prints, requests and comments follow. They have to
+  be of the same project, person and type, and not printing. What the hub sliced can't be
+  joined: it follows its model. **Split version…**, under **Versions…**, makes a version a file
+  again.
+- **Uploading a newer one:** if your project has a file with the same name apart from plate,
+  material, layer height, print time or a number like `(1)`, the hub asks if it's a new
+  version. Files a slicer sends are always kept apart.
 - **Clicking a file:** one click shows its details beside the list, and two open a
   preview. **Print…** or **Slice…** shows on the row you point at. A right click, or
-  **⋯**, has everything you can do with it. On a phone, one tap shows a file's
+  **⋯**, has everything you can do with it, also on the folders and projects in the sidebar.
+  On a phone, one tap shows a file's
   details, with those buttons, or opens a folder.
+- **When something fails,** the bar at the bottom says so. Click the message, or the
+  triangle that is always there, for the history of errors and alerts such as a
+  printer's error or little disk space. It's kept until you close the browser tab.
 - **Sort:** click a column title, and again to reverse the order. Folders stay on
   top.
 - **Details:** what the slicer and the hub know about a file, or what a folder
@@ -179,23 +208,30 @@ Spoolman's own comment.
   for files you collaborate on. The ⓘ button shows or hides the details.
   They close when you go to another folder. The pin keeps them open and follows what
   you open; the padlock keeps them on the file or folder they show.
-- **Rename, tag and move:** **Rename, move or tag…** changes a file's name, folder
-  and tags. The extension stays. A printer keeps any copy it already has under the
+- **Rename, move and tag:** **Rename…**, **Move…** and **Tag…** in a file's menu each
+  open their own window. The extension stays. A printer keeps any copy it already has under the
   old name, and the next **Send** or **Print…** uploads the new name. Prints
   already running or logged keep working, and past job log entries keep the old
   name, so **By item** lists the new name separately.
 - **Folders:** listed before the files, and beside the table. The arrow next to
-  **New** makes a folder inside the one you're viewing or uploads one from your
-  computer with its subfolders; new uploads go into the one you're viewing. Drag a
-  file or a folder onto another folder, in the list or beside it, to move it; holding it
-  over a closed one beside the list opens that. On **My files** it goes to the top level. Searching or filtering by tag looks in subfolders too.
-  Removing a folder never deletes files: they move up a level. Files sliced from
-  a model start in the model's folder with its tags. Folders go 5 levels deep.
-- **Share a folder:** choose **Share folder…** in its menu and pick who gets
-  **View and use** or **Collaborate**, the same levels as for a file. It opens
-  everything of yours in the folder and its subfolders, now and later. Others find
-  it under **Shared with me**, and can't share, move or delete what's in it.
-  - A file also shared on its own keeps the higher of the two levels.
+  **New** makes a project or a folder where you are, or uploads a folder from your
+  computer with its subfolders. Drag a file, a project or a folder onto another, in the
+  list or beside it, to move it; holding it over a closed one beside the list opens that.
+  Searching or filtering by tag looks in subfolders too. Removing a folder never deletes
+  files: what is in it moves up a level. Files sliced from a model start beside it with
+  its tags. Folders and projects go 5 levels deep.
+- **Delete a project:** **Delete project…** asks whether its files move to another project
+  or are deleted with it. Files that others added go back to them, under **To organize**.
+- **Share a project or folder:** choose **Share project…** or **Share folder…** in its menu
+  and pick who gets **View and use** or **Collaborate**. It opens everything in it, now and
+  later. Files aren't shared one by one. Others find it under **Shared with me**.
+  - **View and use** opens the current version of each file. Who slices a model picks a
+    project of their own for the result.
+  - **Collaborate** also adds files, versions and slices to the project. A file added
+    belongs to whoever added it and uses their space. The project's owner can organize it
+    or take it out, not delete it.
+  - Someone who loses access to a project leaves the files they added there, and those
+    become its owner's, even if the owner has no space left.
   - Moving a file in opens it to those people, and moving it out closes it. The
     hub warns you when a move changes who can open the file.
   - A renamed or moved folder stays shared. If it joins a folder that already
@@ -221,9 +257,11 @@ Spoolman's own comment.
   models while the slicer is off.
   After **Only send**, the file is picked on the printer, ready to print.
   - Drag files onto the window, or use **Upload files**, to add them to the open
-    folder. Sent to a printer, they are also kept at the top of your library.
+    project. Sent to a printer, print files don't go in the library: the hub only keeps a
+    copy for 30 days, for the preview and to print again. It doesn't use your space.
   - Klipper, OctoPrint and PrusaLink printers take files in the open folder. Others
-    keep everything in one place. A model dropped on a printer goes to the library.
+    keep everything in one place. A model dropped on a printer goes to the library, in the project you
+    choose.
 - **Print dialog:** on the Kobra X, each color in the file is mapped to an ACE
   slot. The default is the loaded slot with the same material and the closest
   color, and you can change it. Both printers have an auto-level option.
@@ -267,7 +305,7 @@ author and the file's owner, unless you tick **Share with everyone who can open 
 file**. The owner can also let everyone who can open the file comment.
 
 If you printed it from a request, you can comment from the request too. If its file
-isn't in your library, the hub saves it there, where it uses your space.
+isn't in your library, the hub saves it there, under **To organize**, where it uses your space.
 
 A comment can have up to 10 photos. They are made smaller in the browser, without their
 location, and stored in the hub's data folder. You can change or delete your comment for
