@@ -62,7 +62,8 @@ export function PushDialog({
 }
 
 // Asks each account once per browser, and brings push back where it was already on.
-export function PushPrompt({ user }: { user: string }) {
+// The hub can be told not to ask (PUSH_PROMPT=false); the settings page still offers it.
+export function PushPrompt({ user, asks }: { user: string; asks: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -70,12 +71,12 @@ export function PushPrompt({ user }: { user: string }) {
   useEffect(() => {
     let current = true;
     renewPush(user)
-      .then((on) => current && setOpen(!on && offersPush(user)))
+      .then((on) => current && setOpen(asks && !on && offersPush(user)))
       .catch((e: Error) => console.warn(`Push could not be renewed: ${e.message}`));
     return () => {
       current = false;
     };
-  }, [user]);
+  }, [user, asks]);
   if (!open) return null;
   const close = () => {
     answerPush(user);

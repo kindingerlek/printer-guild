@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { hubSettings } from '../hubSettings';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { DateTime } from '../components/DateTime';
@@ -180,6 +181,7 @@ export function NewVersionDialog({
   close: () => void;
   chosen: (onto: Onto) => void;
 }) {
+  const { versionDays } = hubSettings();
   const [apart, setApart] = useState(new Set<Upload>());
   return (
     <Modal size="medium" title={i18n.t('New version or another file?')} onClose={close} dirty={!!apart.size}>
@@ -191,7 +193,12 @@ export function NewVersionDialog({
             label={entry.file.name}
             help={
               !apart.has(entry) &&
-              i18n.t('What it replaces keeps its file for 30 days, or for good if you pin it under Versions.')
+              (versionDays
+                ? i18n.t(
+                    'What it replaces keeps its file for {{count}} days, or for good if you pin it under Versions.',
+                    { count: versionDays }
+                  )
+                : i18n.t('Replaced versions keep their files.'))
             }
           >
             <Select<'version' | 'file'>

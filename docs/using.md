@@ -71,6 +71,9 @@ that printer:
   platform" prompt (needs the serial number and check code), and Klipper
   printers reset like Mainsail's clear button. Other printers are shown as
   ready by the hub until they start something new.
+  You don't have to press **Clear** first: starting a print on a printer that
+  shows **Done** asks you to confirm that the bed is clear, then clears it and
+  starts.
 - **Move:** XY jog pad, Z up/down, step size 0.1 / 1 / 10 / 50 mm, and home XY,
   Z or all.
 - **Temperatures:** nozzle and bed targets (slider or number), plus PLA, PETG
@@ -163,7 +166,7 @@ Spoolman's own comment.
   the hub couldn't place. Nobody else sees them. Move each one to a project with
   **Move…**, or drag it there.
 - **Library tab:** click **New**, or drag `.gcode`, `.gx`, `.3mf` or `.bgcode`
-  files (up to 512 MB) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
+  files (up to 512 MB, unless an admin changed it) onto the list, to store them on the hub, in `data/library/` (the `printer-guild-data` volume in
   Docker). The hub reads the slicer header to show which printer and material
   each file was sliced for, and suggests a matching printer. **Send** copies the
   file to a printer. **Print…** sends it if needed, then opens the print dialog.
@@ -185,7 +188,7 @@ Spoolman's own comment.
   drag them. Projects go in folders, and files in projects. Tags and tests are for files only.
 - **Files that are versions of the same thing:** select them and choose **Join versions…**.
   Set the order, the last being the current version, and a name for all. Older ones are
-  pinned, so they stay past the 30 days, and prints, requests and comments follow. They have to
+  pinned, so their files are never cleaned up, and prints, requests and comments follow. They have to
   be of the same project, person and type, and not printing. What the hub sliced can't be
   joined: it follows its model. **Split version…**, under **Versions…**, makes a version a file
   again.
@@ -520,11 +523,42 @@ The hub records a timelapse of every print on printers with a camera, and the
   the live stream with FFmpeg (included in the Docker image). Running without
   Docker needs FFmpeg installed for the videos.
 
+## Failure detection
+
+The hub can watch the camera during a print for signs that it's failing: spaghetti, blobs or a
+part that came loose. It's **off until an admin turns it on** for each printer, in **Settings →
+Printers → Edit → Failure detection**:
+
+- **If the print is probably failing:** *Only notify* (the default) or *Notify and pause*.
+- **Sensitivity:** *High* notices failures sooner, with more false alarms.
+
+It takes a picture every 10 seconds and goes by the trend, never by a single one. A badge on the
+camera says **Watching**, **Possible failure** or **Not watching** and why.
+
+- **The first 5 minutes** of a print never raise an alert.
+- **It alerts twice at most:** when a failure looks possible, and when it's probable. Only then
+  does it pause, if you chose that. It never cancels, resumes, moves or heats anything by itself.
+- **Open the printer's page** to see the picture with the failure marked. If it's a false alarm,
+  **Keep watching** gives it another 5 minutes without alerts, and **Silence for this print**
+  leaves it alone until the end. After a pause both also resume the print, and say so. This needs
+  **Pause and resume**. Resuming anywhere else keeps watching.
+- **If a pause doesn't work**, you are told that the printer is still printing.
+- **The pictures of alerts** stay in the print's details in the job log and are deleted with its
+  record. The others aren't kept.
+
+It can be wrong both ways, so try *Only notify* for a few prints first, and don't leave a printer
+alone because of it. It learns what each camera normally shows as you print: a failure in the first
+minutes of the first print with a new camera, or after changing its crop, can go unnoticed. Parts
+of the picture outside the [crop](#control-panel) don't count, so cropping to the plate helps.
+
+If the detector or the camera stops answering, the print goes on. See
+[Installation](installation.md#failure-detection) for what it needs.
+
 ## My requests
 
 **Management → My requests** lists everything you asked to print and where it is: in
 review, approved, in the queue, printing or printed. **New request** opens the form.
-The file can have up to 100 MB.
+The file can have up to 100 MB, unless an admin changed it.
 The buttons above the list filter it by status, and each page shows ten requests.
 
 - **Add to print queue** is there for approved requests that weren't printed, with a

@@ -1,14 +1,13 @@
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
+import { hubSettings } from '../hubSettings';
 import { Button } from '../components/Button';
 import { Field, checkFields } from '../components/Field';
 import { Modal } from '../components/Modal';
 import type { RequestItem } from '../types';
 import type { LibraryItem } from './types';
 import { RichText } from '../richtext/RichText';
-
-const MAX_REQUEST_BYTES = 100 * 1024 * 1024; // as in server.js
 
 // What to send for a request with its file: a library file's current version, or an
 // upload, which goes as a form so neither side has to hold all of it.
@@ -19,7 +18,9 @@ export function requestBody(values: Record<string, unknown>, file: File | null, 
   }
   if (!file?.size) throw new Error(i18n.t('Choose a non-empty file'));
   // The hub refuses it too, but only after it was sent.
-  if (file.size > MAX_REQUEST_BYTES) throw new Error(i18n.t('Files over 100 MB can’t be sent for review'));
+  const { requestMb } = hubSettings();
+  if (file.size > requestMb * 1024 * 1024)
+    throw new Error(i18n.t('Files over {{size}} MB can’t be sent for review', { size: requestMb }));
   const form = new FormData();
   for (const [name, value] of Object.entries(values))
     form.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));

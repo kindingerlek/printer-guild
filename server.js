@@ -11,9 +11,11 @@ const { MockDriver } = require('./drivers/mock');
 const { MoonrakerDriver } = require('./drivers/moonraker');
 const { OctoPrintDriver } = require('./drivers/octoprint');
 const { PrusaLinkDriver } = require('./drivers/prusalink');
+const { HubSettings, pushPromptFromEnv } = require('./lib/hub-settings');
 const { savePerf } = require('./lib/perf-log');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
+const { FailureWatch } = require('./lib/failure-watch');
 const { storageReport } = require('./lib/storage');
 const { readUploadForm } = require('./lib/upload-form');
 const { JobLog, planFilamentUse } = require('./lib/jobs');
@@ -98,7 +100,10 @@ const dataDir =
           : `data-${path.basename(configPath, '.json').replace(/^config\.?/, '') || 'alt'}`
       );
 const jobs = new JobLog(dataDir);
+const hubSettings = new HubSettings(dataDir);
 const library = new Library(dataDir);
+library.keepDays = () => hubSettings.get('versionDays');
+library.maxMb = () => hubSettings.get('uploadMb');
 library.startPictures();
 const spools = new SpoolStore(dataDir, jobs);
 function resolveBuyer(body) {
@@ -109,6 +114,7 @@ function resolveBuyer(body) {
 
 const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
 const auth = new AuthStore(dataDir);
+auth.sessionDays = () => hubSettings.get('sessionDays');
 const expenses = new ExpenseStore(dataDir);
 const permissionAudit = new PermissionAudit(expenses.db);
 const libraryRecords = new LibraryRecords(expenses.db, library);
@@ -180,6 +186,17 @@ jobs.startedAnew = (printerId, file, since) => (dispatch.waiting(printerId, file
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
+// Failure detection by camera. The detector is a container of its own, which
+// fetches each picture from the hub: by its container's name, unless told otherwise.
+const besideHub = /^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(process.env.DETECTOR_URL || '');
+const failureWatch = new FailureWatch(expenses.db, dataDir, {
+  url: process.env.DETECTOR_URL,
+  hubUrl: process.env.DETECTOR_HUB_URL || `http://${besideHub ? '127.0.0.1' : require('node:os').hostname()}:${port}`,
+  intervalMs: config.detectorIntervalMs,
+  frame: (driver) => timelapses.frame(driver),
+  driver: (id) => printers.get(id),
+  openJob: (id) => jobs.openJob(id),
+});
 // The library's copy of the file a job prints, in the version it started with.
 function jobFile(job) {
   const ref = job.libraryFile;
@@ -223,6 +240,7 @@ const push = new Push(expenses.db, {
   sessionAlive: (id, userId) => auth.sessions.some((s) => s.id === id && s.userId === userId && s.expiresAt > Date.now()),
 });
 const notifications = new Notifications(expenses.db, {
+  keepDays: () => hubSettings.get('notificationDays'),
   changed: (users) => broadcast('notifications', users),
   push: sendPush,
   defaults: (user, type) => defaultsFor(auth.getUser(user)?.role, type),
@@ -235,7 +253,12 @@ const mediaStreams = new Map(); // open camera response -> session and user
 // Finished jobs cleared from the hub (Clear): printer id -> file. The printer
 // shows as ready until it reports something else (a new job, or idle itself).
 const cleared = new Map();
-const view = (state) => homeActions.decorate(withoutCleared(state));
+const view = (state) => homeActions.decorate(withWatch(withoutCleared(state)));
+// What failure detection makes of the running print, for the camera and the alert.
+function withWatch(state) {
+  const driver = printers.get(state.id), watch = driver && failureWatch.view(driver);
+  return watch ? { ...state, watch } : state;
+}
 function withoutCleared(state) {
   const file = cleared.get(state.id);
   if (file === undefined) return state;
@@ -466,6 +489,7 @@ const EVENTS = {
   status: () => ({}),
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
+  'hub-settings': (_user, data) => data,
 };
 // Camera links for Home Assistant, off unless HA_CAMERA_TOKEN is set (lib/camera.js).
 const CAMERA_TOKEN = cameraTokenFromEnv();
@@ -617,6 +641,7 @@ const notifier = new Notifier({
   requests: printRequests,
   library,
   expenses,
+  pausedByHub: (job) => failureWatch.pausedPrint(job),
 });
 // Telling people about something must never get in the way of doing it.
 const tell = (work) => {
@@ -714,6 +739,20 @@ function parseDuration(text) {
   return total || null;
 }
 
+function stepWatch(driver) {
+  try {
+    failureWatch.step(driver);
+  } catch (err) {
+    console.error('Could not follow a print for failures:', err.message);
+  }
+}
+failureWatch.on('change', (id) => {
+  const driver = printers.get(id);
+  if (driver) broadcast('printer', view(driver.state));
+});
+failureWatch.on('alert', (job, alert) => tell(() => notifier.failureFound(job, alert)));
+failureWatch.on('over', (job) => tell(() => notifier.failureOver(job)));
+
 function onPrinterUpdate(state) {
   // Before the printer reports a remaining time (e.g. while preparing), use
   // the slicer's estimate from the library copy of the file.
@@ -745,6 +784,7 @@ function onPrinterUpdate(state) {
       console.error('Could not follow the layers:', err.message);
     }
     timelapses.observe(driver, state);
+    stepWatch(driver); // before the notifier, which asks who paused
     tell(() => notifier.observe(state));
     tell(() => homeActions.observe(state));
   }
@@ -815,9 +855,9 @@ async function testPrinter(cfg) {
 layerPreviews.tidy(jobs.jobs.filter((j) => j.outcome === 'printing').map((j) => j.id));
 for (const cfg of printerStore.all()) attach(cfg);
 // True when two printer configs differ only in hub-side settings (camera crop,
-// timelapses) that don't need the printer reconnected.
+// timelapses, failure detection) that don't need the printer reconnected.
 const onlyCropChanged = (a, b) => {
-  const strip = ({ cameraCrop, timelapse, timelapseEvery, timelapseLength, ...rest }) => JSON.stringify(rest);
+  const strip = ({ cameraCrop, timelapse, timelapseEvery, timelapseLength, failureWatch: _watch, ...rest }) => JSON.stringify(rest);
   return !!a && !!b && strip(a) === strip(b);
 };
 
@@ -834,6 +874,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
   if (removed) slicerBridge.forgetPrinter(removed);
   if (removed) dispatch.printerRemoved(removed);
   if (removed) layerPreviews.drop(removed);
+  if (removed) failureWatch.forget(removed);
   if (removed || updated) await detach(removed || updated.id);
   if (added || updated) attach(added || updated);
   broadcast('printers', snapshot());
@@ -899,6 +940,7 @@ jobs.on('job', (job) => {
 });
 jobs.on('reset', () => {
   followJobs(() => attempts.follow(jobs.jobs));
+  followJobs(() => failureWatch.follow(jobs.jobs));
   broadcast('jobs', jobs.list());
   broadcast('spools', spools.list());
 });
@@ -1425,6 +1467,7 @@ function requestsLike(id) {
   return attempts.matching(id, [{ name: job.file }, printed, model].filter(Boolean));
 }
 
+const PUSH_PROMPT = pushPromptFromEnv();
 // /api/auth/* and /api/users/*. Returns true when it handled the request.
 async function authRoutes(req, res, url, parts, ctx) {
   const ip = clientIp(req);
@@ -1433,7 +1476,8 @@ async function authRoutes(req, res, url, parts, ctx) {
       json(res, 200, {
         user: ctx?.user || null,
         setup: auth.needsSetup(),
-        ...(ctx ? { hub: { version: HUB_VERSION, released: HUB_RELEASED, ...(development && { development }) } } : {}),
+        sessionDays: hubSettings.get('sessionDays'), // the sign-in page says it
+        ...(ctx ? { hub: { version: HUB_VERSION, released: HUB_RELEASED, settings: hubSettings.values(), pushPrompt: PUSH_PROMPT, ...(development && { development }) } } : {}),
       }),
       true
     );
@@ -1734,14 +1778,14 @@ function readUpTo(req, limit, message) {
 // What a request is made or changed with: a form with its file, or JSON that names one
 // of the person's own requests or a library version they can open. The request keeps
 // its own copy, so later versions don't change it. `save` gets the fields and the file.
-const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
-const requestTooLarge = () => tooLarge('Files over 100 MB can’t be sent for review');
+const requestTooLarge = () => tooLarge('This file is larger than the hub accepts for review');
 async function withRequestFile(req, user, save) {
+  const maxBytes = hubSettings.get('requestMb') * 1024 * 1024;
   let file = null;
-  const take = async (stream) => (file = await printRequests.files.add(stream, MAX_REQUEST_BYTES, requestTooLarge));
+  const take = async (stream) => (file = await printRequests.files.add(stream, maxBytes, requestTooLarge));
   try {
     if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
-      if (Number(req.headers['content-length']) > MAX_REQUEST_BYTES + 1024 * 1024) throw requestTooLarge();
+      if (Number(req.headers['content-length']) > maxBytes + 1024 * 1024) throw requestTooLarge();
       const form = await readUploadForm(req, async (fileName, stream) => ({ fileName, file: await take(stream) }));
       req.stillAllowed?.();
       const { version, photos, ...fields } = form.fields;
@@ -1764,7 +1808,7 @@ async function withRequestFile(req, user, save) {
     const chosen = library.at(item, version);
     if (chosen.removedAt || chosen.fileRemovedAt)
       throw Object.assign(new Error('This file was removed'), { status: 410 });
-    if (chosen.size > MAX_REQUEST_BYTES) throw requestTooLarge();
+    if (chosen.size > maxBytes) throw requestTooLarge();
     await take(fs.createReadStream(library.filePath(chosen)));
     return save({ ...body, fileName: chosen.name, file, source: { id: item.id, version } });
   } finally {
@@ -1774,7 +1818,7 @@ async function withRequestFile(req, user, save) {
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments, printRequests);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance, comments, printRequests, failureWatch);
   const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
   // Also who has a limit but no files yet.
@@ -2082,7 +2126,8 @@ async function printOptionsWithRolls(printer, filename, known = library.findByNa
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rollFor(user, rolls.find((roll) => roll.slot === slot.index), requester) || null }));
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
-  return { ...result, colors, slots, reported, single, unknownPrinter, test: !!known && library.isTest(known), print: fileSummary(known, user), content: library.sentHash(known, printer.state.id, filename) };
+  const finished = view(printer.state).status === 'completed'; // its last print may still be on the bed
+  return { ...result, colors, slots, reported, single, unknownPrinter, finished, test: !!known && library.isTest(known), print: fileSummary(known, user), content: library.sentHash(known, printer.state.id, filename) };
 }
 // What to show of a file before printing it.
 function fileSummary(known, user) {
@@ -2200,6 +2245,7 @@ async function startPrint(p, body, user) {
       throw Object.assign(new Error('Another file with this name was sent to the printer. Send yours again before printing.'), { status: 409 });
   };
   assertSame();
+  let lastFile = null; // of the finished print this one replaces
   await dispatch.start(
     {
       printerId: id, actorId: user.id, fileName: file, request: body.request,
@@ -2209,6 +2255,9 @@ async function startPrint(p, body, user) {
     {
       prepare: async () => {
         assertReadyToStart(p);
+        const finished = view(p.state).status === 'completed';
+        if (finished && body.bedClear !== true) throw new Error('The last print may still be on the bed. Confirm that the bed is clear.');
+        if (finished && p.state.capabilities?.files === false) throw new Error('This printer can’t start prints from the hub');
         assertSame();
         // Sent again even if the dialog did: another file may have taken its name.
         if (asked) await sendRequestFile(asked, p);
@@ -2217,11 +2266,22 @@ async function startPrint(p, body, user) {
         p.hubStart = { file, at: Date.now(), ...(typeof body.test === 'boolean' ? { test: body.test } : {}), perSlot: withLibraryGrams(file, opts.colors, known).map((c) => ({
           index: c.index, slot: Number(body.mapping[c.index]), grams: c.grams || 0,
         })) };
+        // Last, so a start turned down above leaves the finished print as it was.
+        // The Adventurer 5M refuses a print until its own notice is dismissed.
+        if (finished) {
+          lastFile = p.state.job?.file || '';
+          await p.clear();
+        }
         return plan;
       },
       send: () => p.startPrint(file, { mapping: body.mapping, autoLevel: body.autoLevel }),
     }
   );
+  // Only now: if the start fails, the card keeps showing Done.
+  if (lastFile !== null) {
+    cleared.set(id, lastFile);
+    broadcast('printer', view(p.state));
+  }
 }
 
 function assertJobFinishedForDebit(job) {
@@ -2738,6 +2798,16 @@ async function notificationRoutes(req, res, url, parts, ctx) {
   return json(res, 404, { error: 'Not found' });
 }
 
+// The possible failures of a print, for its record in the job log.
+const failuresOf = (job) =>
+  failureWatch.ofJob(job).map(({ id, at, level, pause, answer, answeredBy, boxes, width, height }) => ({
+    id, at, level, pause, answer, answeredBy: userName(answeredBy), boxes, width, height,
+  }));
+function sendFailure(req, res, job, id) {
+  const photo = job && /^\d+$/.test(id || '') && failureWatch.photo(job, Number(id));
+  return photo && fs.existsSync(photo.file) ? sendFile(req, res, photo.file, photo.type) : json(res, 404, { error: 'Not found' });
+}
+
 // GET /api/ha/camera/<id>/stream|snapshot?token=…
 async function haCamera(req, res, url, parts) {
   if (!CAMERA_TOKEN) return json(res, 404, { error: 'Not found' });
@@ -2792,6 +2862,15 @@ async function handle(req, res) {
   // Camera links for Home Assistant: the camera token instead of a session,
   // for these two read-only routes only.
   if (parts[1] === 'ha' && parts[2] === 'camera') return haCamera(req, res, url, parts);
+
+  // The picture failure detection is asking its detector about. The secret in the
+  // address is the sign-in, and it's gone once the detector has answered.
+  if (parts[1] === 'detector') {
+    const picture = req.method === 'GET' && parts.length === 3 && failureWatch.picture(parts[2]);
+    if (!picture) return json(res, 404, { error: 'Not found' });
+    res.writeHead(200, { 'Content-Type': picture.type, 'Content-Length': picture.data.length, 'Cache-Control': 'no-store' });
+    return res.end(picture.data);
+  }
 
   // Home Assistant says whether a printer's plug is on. The secret in the address is the sign-in.
   if (parts[1] === 'hooks' && parts[2] === 'power' && parts.length === 4) {
@@ -3006,6 +3085,18 @@ async function handle(req, res) {
       if (req.method === 'GET') return json(res, 200, requestCosts.settings());
       if (req.method === 'PATCH') return json(res, 200, requestCosts.configure(user, await readBody(req)));
       return json(res, 404, { error: 'Not found' });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
+  if (parts[1] === 'hub-settings' && parts.length === 2) {
+    try {
+      if (req.method === 'GET') return json(res, 200, hubSettings.view());
+      if (req.method !== 'PATCH') return json(res, 404, { error: 'Not found' });
+      const view = hubSettings.save(await readBody(req));
+      broadcast('hub-settings', hubSettings.values());
+      library.emit('change'); // when each version's file goes
+      return json(res, 200, view);
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
     }
@@ -3426,7 +3517,7 @@ async function handle(req, res) {
       if (parts[2] && parts[3] === 'attempt') {
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         const people = () => (can(user, 'history:manage') ? auth.listUsers().map(({ id, username }) => ({ id, username })) : []);
-        const answer = () => json(res, 200, attempts.detail(job, user, people()));
+        const answer = () => json(res, 200, { ...attempts.detail(job, user, people()), alerts: failuresOf(job.id) });
         await measureStop(job);
         if (parts.length === 4 && req.method === 'GET') return answer();
         if (parts.length !== 5 || req.method !== 'POST' || !['link', 'reconcile'].includes(parts[4]))
@@ -3440,6 +3531,7 @@ async function handle(req, res) {
         broadcast('jobs', jobs.list()); // it may enter or leave someone's own history
         return answer();
       }
+      if (parts.length === 5 && parts[3] === 'failures' && req.method === 'GET') return sendFailure(req, res, parts[2], parts[4]);
       if (parts.length === 4 && parts[3] === 'filament-assessment' && req.method === 'GET') {
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
@@ -3527,6 +3619,8 @@ async function handle(req, res) {
       return json(res, 400, { error: err.message });
     }
   }
+
+  if (parts[1] === 'failure-detector' && parts.length === 2) return json(res, 200, await failureWatch.health());
 
   // /api/printer-setup[/:id], /types, /test — Settings → Printers
   if (parts[1] === 'printer-setup') {
@@ -4074,6 +4168,8 @@ async function handle(req, res) {
         if (own) return sendThumb(res, own);
         return json(res, 404, { error: 'No preview' });
       }
+      // The picture of an alert about the running print. Later it's in the job log.
+      if (resource === 'watch') return sendFailure(req, res, jobs.openJob(printer.state.id)?.id, parts[4]);
       if (resource === 'layers' && parts[4]) {
         const { id } = printer.state, job = url.searchParams.get('job');
         const next = parts[4] === 'atlas' && !jobs.openJob(id) ? nextAtlas(printer) : null;
@@ -4087,8 +4183,9 @@ async function handle(req, res) {
       if (resource === 'model') {
         const { own, baked } = printer.modelSources?.() || {};
         const item = own && library.items.find((i) => i.id === own.item);
-        const source = own && item && seesItem(user, item) ? own : baked;
-        if (!source || (own || baked).key !== url.searchParams.get('key')) return json(res, 404, { error: 'No model' });
+        const shown = printer.model?.();
+        const source = shown === own && item && seesItem(user, item) ? own : baked;
+        if (!shown || !source || shown.key !== url.searchParams.get('key')) return json(res, 404, { error: 'No model' });
         res.writeHead(200, { 'Content-Type': 'model/stl', 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });
         return void res.end(source.data);
       }
@@ -4162,6 +4259,13 @@ async function handle(req, res) {
       }
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && resource === 'watch') {
+      await failureWatch.answer(printer, await readBody(req), user.id, async () => {
+        notifier.acted(printer.state.id, 'resume', user.id);
+        await printer.resume();
+      });
+      return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && ACTIONS[resource]) {
       const body = await readBody(req);
       if (resource === 'control') {
@@ -4221,11 +4325,11 @@ function adoptLibrary() {
   if (admins.length) library.adopt(admins[0].id, (id) => !!auth.getUser(id));
   if (library.toProjects()) console.log('Library: files are in projects from now on');
 }
-// Replaced versions lose their file after 30 days.
+// Replaced versions lose their file after some days, unless they're kept for good.
 function purgeLibrary() {
   try {
     const removed = library.purge(printRequests.libraryInUse(), Date.now(), (id) => jobs.jobs.some((j) => j.outcome === 'printing' && j.libraryFile?.id === id));
-    if (removed) console.log(`Library: removed ${removed} file(s) of versions replaced over 30 days ago`);
+    if (removed) console.log(`Library: removed ${removed} file(s) of versions replaced over ${hubSettings.get('versionDays')} days ago`);
   } catch (err) {
     console.error('Library cleanup failed:', err.message);
   }
@@ -4251,6 +4355,9 @@ setInterval(() => {
   checkMaintenance();
   tell(() => notifier.sweep());
 }, 30 * 1000).unref();
+setInterval(() => {
+  for (const driver of printers.values()) stepWatch(driver);
+}, 1000).unref();
 setTimeout(checkDisk, 60 * 1000).unref();
 setInterval(checkDisk, 10 * 60 * 1000).unref();
 setInterval(() => notifications.purge(), 6 * 3600 * 1000).unref();

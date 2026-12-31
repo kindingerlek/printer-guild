@@ -27,6 +27,7 @@ type Config = {
   timelapse?: boolean;
   timelapseEvery?: { layers?: number; seconds?: number };
   timelapseLength?: number;
+  failureWatch?: { action: string; sensitivity: string };
   slicer?: Profile | null;
   [key: string]: unknown;
 };
@@ -47,12 +48,14 @@ const stateText = (status: string) => i18n.t(states[status]?.[0] || status);
 
 export function PrinterDialog({
   printer,
+  live,
   types,
   machines,
   close,
   saved,
 }: {
   printer: Config | null;
+  live?: { online: boolean; camera?: string; capabilities?: Record<string, boolean> }; // as it is now
   types: PrinterType[];
   machines: Machine[] | null;
   close: () => void;
@@ -64,11 +67,21 @@ export function PrinterDialog({
   const [vendor, setVendor] = useState(initialProfile?.vendor || ''),
     [machine, setMachine] = useState(initialProfile?.machine || ''),
     [timelapse, setTimelapse] = useState(printer?.timelapse !== false),
+    [watch, setWatch] = useState(!!printer?.failureWatch),
+    [detector, setDetector] = useState<{ installed: boolean; ready: boolean } | null>(null),
     [advanced, setAdvanced] = useState(!!printer?.modelMatch),
     [busy, setBusy] = useState(false),
     [errors, setErrors] = useState<Partial<Record<string, string>>>({}),
     [result, setResult] = useState(''),
     [ok, setOk] = useState(false);
+  useEffect(() => {
+    api<{ installed: boolean; ready: boolean }>('/api/failure-detector')
+      .then(setDetector)
+      .catch(() => {}); // it can be turned on without knowing
+  }, []);
+  // While a printer is offline there's no telling whether it has a camera.
+  const noCamera = !!live?.online && !live.camera;
+  const canPause = live?.capabilities?.pause !== false;
   const every = printer?.timelapseEvery?.seconds
     ? `seconds:${printer.timelapseEvery.seconds}`
     : `layers:${printer?.timelapseEvery?.layers || 1}`;
@@ -116,6 +129,7 @@ export function PrinterDialog({
       timelapse,
       timelapseEvery: { [unit]: Number(n) },
       timelapseLength: Number(data.get('length')),
+      failureWatch: watch ? { action: data.get('watchAction'), sensitivity: data.get('watchSensitivity') } : null,
     };
     for (const field of selectedType?.fields || [])
       body[field.key] = field.type === 'checkbox' ? data.has(field.key) : String(data.get(field.key) || '').trim();
@@ -254,6 +268,59 @@ export function PrinterDialog({
                   name="length"
                   defaultValue={length}
                   options={lengthOptions.map(([id, label]) => ({ id, text: i18n.t(label) }))}
+                />
+              </Field>
+            </div>
+          </section>
+          <section className="form ps-section" aria-labelledby="ps-watch-title">
+            <h4 id="ps-watch-title">{i18n.t('Failure detection')}</h4>
+            <Checkbox
+              label={i18n.t('Watch the camera for print failures')}
+              checked={watch}
+              disabled={noCamera && !watch}
+              onChange={(event) => setWatch(event.target.checked)}
+            />
+            <p className="dlg-hint">
+              {noCamera
+                ? i18n.t('This printer has no camera.')
+                : detector && !detector.installed
+                  ? i18n.t(
+                      'The detector isn’t installed, so nothing is watched. The installation guide says how to add it.'
+                    )
+                  : detector && !detector.ready
+                    ? i18n.t('The detector isn’t answering now. It may still be starting.')
+                    : i18n.t('Looks for spaghetti and loose parts every 10 seconds, on the hub’s own machine.')}
+            </p>
+            <div className="form-row" hidden={!watch}>
+              <Field
+                label={i18n.t('If the print is probably failing')}
+                explanation={i18n.t(
+                  'It can be wrong. Try Only notify for a few prints before letting the hub pause them. The hub never cancels or resumes a print by itself.'
+                )}
+              >
+                <Select
+                  name="watchAction"
+                  defaultValue={canPause ? printer?.failureWatch?.action || 'notify' : 'notify'}
+                  searchable={false}
+                  options={[
+                    { id: 'notify', text: i18n.t('Only notify') },
+                    ...(canPause ? [{ id: 'pause', text: i18n.t('Notify and pause') }] : []),
+                  ]}
+                />
+              </Field>
+              <Field
+                label={i18n.t('Sensitivity')}
+                explanation={i18n.t('High notices failures sooner, with more false alarms. Low is the opposite.')}
+              >
+                <Select
+                  name="watchSensitivity"
+                  defaultValue={printer?.failureWatch?.sensitivity || 'medium'}
+                  searchable={false}
+                  options={[
+                    { id: 'low', text: i18n.t('Low') },
+                    { id: 'medium', text: i18n.t('Medium') },
+                    { id: 'high', text: i18n.t('High') },
+                  ]}
                 />
               </Field>
             </div>
@@ -484,6 +551,7 @@ export function PrinterSettings() {
       {dialog !== false && (
         <PrinterDialog
           printer={dialog}
+          live={live.find((entry) => entry.id === dialog?.id)}
           types={types}
           machines={machines}
           close={() => setDialog(false)}

@@ -6,6 +6,7 @@ import { useTooltip } from '../components/Tooltip';
 import { FullscreenButton } from '../components/FullscreenButton';
 import { CameraEmpty } from '../camera/CameraEmpty';
 import { CameraOverlay } from '../camera/CameraOverlay';
+import { WatchBadge } from '../printers/FailureWatch';
 import type { ControlPrinter } from './types';
 
 type Crop = { x: number; y: number; w: number; h: number };
@@ -96,6 +97,7 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
         )}
         {!crop && cropHint.tooltip}
         {!crop && <CameraOverlay printer={printer} inline />}
+        {!crop && <WatchBadge watch={printer.watch} />}
         {crop && frame && (
           <div
             className="crop-editor"

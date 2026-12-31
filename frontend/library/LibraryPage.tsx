@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { Chevron } from '../components/Chevron';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { hubSettings } from '../hubSettings';
 import { may } from '../permissions';
 import { Checkbox } from '../components/Checkbox';
 import { Hint, HintButton } from '../components/Tooltip';
@@ -786,7 +787,8 @@ export function LibraryPage() {
     );
   };
   const fileTypes = i18n.t(
-    'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
+    'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to {{size}} MB each.',
+    { size: hubSettings().uploadMb }
   );
   return (
     <div className="lib-page" ref={page}>

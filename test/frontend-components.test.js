@@ -2369,3 +2369,23 @@ test('the camera box follows the printer from its plug to its first answer', () 
   const pt = require('../locales/pt-BR.json');
   for (const message of Object.values(powerMessages).flat()) assert.ok(pt[message], message);
 });
+
+test('a failure alert marks the picture, and only offers answers to who can control the printer', () => {
+  const { renderFailureAlert, renderWatchBadge } = componentModule.exports;
+  const alert = { id: 7, at: Date.now(), level: 'failure', pause: 'done', resumes: true, boxes: [{ x: 100, y: 60, w: 40, h: 20 }], width: 640, height: 360 };
+  const show = (role, change) => signedIn(role, () => renderFailureAlert({ state: 'suspect', alert: { ...alert, ...change } }));
+  const paused = show('admin');
+  assert.match(paused, /src="\/api\/printers\/sim\/watch\/7"/);
+  assert.match(paused, /<rect x="80" y="50" width="40" height="20"/);
+  assert.match(paused, /Resume and keep watching/);
+  assert.match(paused, /Resume and silence for this print/);
+  const viewer = show('viewer');
+  assert.match(viewer, /The hub paused the print/);
+  assert.doesNotMatch(viewer, /<button/);
+  const failed = show('admin', { pause: 'failed', resumes: false });
+  assert.match(failed, /still printing/);
+  assert.doesNotMatch(failed, /Resume/);
+  assert.equal(renderFailureAlert({ state: 'watching' }), '');
+  assert.match(renderWatchBadge({ state: 'blind', reason: 'camera' }), /Not watching · no picture from the camera/);
+  assert.equal(renderWatchBadge(), '');
+});

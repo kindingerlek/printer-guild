@@ -173,7 +173,18 @@ class MockDriver extends PrinterDriver {
   // { own, baked }: what there is for the file on the plate.
   modelSources() { return (this.models?.print === this.sim.file && this.models) || {}; }
 
-  model() { const { own, baked } = this.modelSources(); return own || baked || null; }
+  // Only the baked one knows what each filament printed, and that a vase is hollow.
+  model() {
+    const { own, baked } = this.modelSources();
+    return ((this.colors() || baked?.solid.hollow) && baked) || own || baked || null;
+  }
+
+  // The filament of each of the G-code's tools, for prints with several.
+  colors() {
+    const mapping = this.cfg.multiColor && this.lastStart?.mapping, tools = Object.keys(mapping || {}).map(Number);
+    if (tools.length < 2) return null;
+    return Array.from({ length: Math.max(...tools) + 1 }, (_, tool) => (SLOTS[Number(mapping[tool])] || SLOTS[Number(mapping[tools[0]])]).color);
+  }
 
   // A ready-made part only stands for the simulator's own files.
   readyPart() {
@@ -245,13 +256,14 @@ class MockDriver extends PrinterDriver {
   }
 
   // What the virtual camera shows: the printer, the model on its plate (`model` from the
-  // hub or else a ready-made `part`), where it is cut (0-1), its color, and where the
-  // head was moved by hand, if it was.
+  // hub or else a ready-made `part`), where it is cut (0-1), its color (`colors` by tool
+  // if it has several), and where the head was moved by hand, if it was.
   scene() {
-    const { file } = this.sim, slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
+    const { file } = this.sim, colors = this.colors(), slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
     return {
       kind: this.kind(), part: this.readyPart(), model: this.model()?.key || null,
       cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58], head: this.head,
+      ...(colors && { colors }),
       ...(this.room && { room: this.room }), // its lights, if there is a pretend Home Assistant
     };
   }

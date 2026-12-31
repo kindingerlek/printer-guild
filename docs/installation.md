@@ -16,6 +16,7 @@ your printers: a home server, a NAS, a mini PC or a Raspberry Pi.
 - [First sign-in](#first-sign-in)
 - [Moving from Printer Hub](#moving-from-printer-hub)
 - [Updating](#updating), [backups](#backups) and [uninstalling](#uninstalling)
+- [Failure detection](#failure-detection)
 - [HTTPS and remote access](#https-and-remote-access)
 - [Settings reference](#settings-reference)
 
@@ -26,9 +27,10 @@ Setting up with an AI coding agent? Point it at [AGENTS.md](../AGENTS.md).
 - **Docker** with the Compose plugin
   ([install guide](https://docs.docker.com/engine/install/)). Check with
   `docker compose version`.
-- About **5 GB** of free disk space (the images take 1.6 GB, the rest is for your
-  print files and timelapses) and 1 GB
-  of RAM.
+- About **6 GB** of free disk space (the images take 2.6 GB, the rest is for your
+  print files and timelapses).
+- **2 GB of RAM.** With 1 GB everything works except [failure
+  detection](#failure-detection), which has to be left out. The installer does that by itself.
 - The machine must be able to reach your printers' IP addresses. Give each
   printer a fixed address (a DHCP reservation in your router).
 
@@ -41,7 +43,8 @@ curl -fsSL https://raw.githubusercontent.com/kindingerlek/printer-guild/main/ins
 It checks Docker, puts the compose file in `~/printer-guild`, starts the
 containers, waits until the hub is up, and prints the address and your
 one-time setup code. On ARM machines it leaves the slicer out (see
-[below](#raspberry-pi-and-other-arm-machines)). Re-run it any time to update.
+[below](#raspberry-pi-and-other-arm-machines)), and with less than 2 GB of memory
+it leaves [failure detection](#failure-detection) out. Re-run it any time to update.
 
 You can [read the script](../install.sh) first. To choose the folder or port:
 
@@ -57,14 +60,18 @@ curl -fsSLO https://raw.githubusercontent.com/kindingerlek/printer-guild/main/de
 docker compose up -d
 ```
 
-The [compose file](../deploy/docker-compose.yml) runs two containers:
+The [compose file](../deploy/docker-compose.yml) runs three containers:
 
 | Container | Image | What it does |
 | --- | --- | --- |
 | `printer-guild` | `ghcr.io/kindingerlek/printer-guild` | The web app, on port 3000 |
 | `printer-guild-slicer` | `ghcr.io/kindingerlek/printer-guild-slicer` | OrcaSlicer, for slicing models (only reachable by the hub) |
+| `printer-guild-detector` | `ghcr.io/thespaghettidetective/obico-ml-api-cpu` | Looks for failed prints in camera pictures (only reachable by the hub) |
 
-Both keep their data in the `printer-guild-data` volume. Put settings in a `.env`
+**Less than 2 GB of memory?** Leave the detector out, as [described
+below](#failure-detection), or the machine may run out.
+
+The first two keep their data in the `printer-guild-data` volume; the detector keeps nothing. Put settings in a `.env`
 file next to the compose file:
 
 ```bash
@@ -75,7 +82,7 @@ HUB_VERSION=0.24.0     # pin a release instead of "latest" (optional)
 
 ## Option 3: one `docker run` (no slicer)
 
-Just the hub, without slicing (you can still upload G-code sliced on your
+Just the hub, without failure detection or slicing (you can still upload G-code sliced on your
 computer):
 
 ```bash
@@ -285,6 +292,30 @@ docker compose down -v --rmi all
 
 For Option 3, `docker rm -f printer-guild` and `docker volume rm printer-guild-data`.
 
+## Failure detection
+
+The hub can watch a printer's camera for failed prints
+([how to use it](using.md#failure-detection)). The pictures are read by the detector of the
+[Obico](https://github.com/TheSpaghettiDetective/obico-server/tree/release/ml_api) project, in a
+container of its own. It needs no account or internet connection, and the pictures stay on your
+machine. It isn't open to your network either: only the hub reaches it.
+
+It takes a download of about 350 MB, 1 GB of disk, and **about 400 MB of memory all the time**,
+even with no printer watched.
+
+**To leave it out**, for example with less than 2 GB of memory:
+
+- **With the installer:** nothing to do. It checks the memory each time it runs, says so if it
+  leaves the detector out, and adds it once there is enough.
+- **With Docker Compose, Portainer and others:** delete the `detector` service from the compose
+  file and set `DETECTOR_URL=` (empty) in `.env` or in the stack's variables. Then run
+  `docker compose up -d --remove-orphans`.
+
+**To run it on another machine**, or with a hub started by `docker run`, start the image there
+with port 3333 open to the hub only, and set two variables on the hub's container:
+`DETECTOR_URL`, such as `http://192.168.1.20:3333`, and `DETECTOR_HUB_URL`, the hub's address as
+that machine reaches it, such as `http://192.168.1.10:3000`. The detector fetches each picture from there.
+
 ## HTTPS and remote access
 
 Keep the hub on your home network. To use it from outside, use a VPN such as
@@ -297,7 +328,8 @@ The session cookie is marked Secure automatically when the proxy sends
 `X-Forwarded-Proto: https`.
 
 The hub limits what it accepts. Set the same limits on the proxy, so larger uploads
-stop there: 512 MB for library files, and 100 MB for the file of a print request. A lower limit blocks valid files; Nginx's default is 1 MB.
+stop there: 512 MB for library files, and 100 MB for the file of a print request, unless you
+[changed them](#limits-and-retention). A lower limit blocks valid files; Nginx's default is 1 MB.
 
 Caddy:
 
@@ -335,14 +367,34 @@ Environment variables for the `printer-guild` container:
 | `HUB_VOLUME` | `printer-guild-data` | In the compose files, not in the container: the volume with the data |
 | `HUB_MEMORY` | `2g` | In the compose files, not in the container: the most memory the hub can use. With `docker run`, use `--memory 2g` |
 | `TZ` | `UTC` | Time zone for the job log |
+| `PUSH_PROMPT` | `true` | `false` stops the hub from offering push notifications the first time each browser opens it. They can still be turned on under **Account** |
 | `SLICER_DEFAULT_URL` | `http://slicer:8080` in the compose file | The hub's OrcaSlicer container, used until another slicer is chosen in the app |
 | `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |
 | `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For`. `true` for one reverse proxy, or how many there are, such as `2` |
 | `SLICER_MEMORY` | `8g` | In the compose files, not in the container: the most memory the OrcaSlicer container can use |
+| `DETECTOR_URL` | `http://detector:3333` in the compose files | The failure detector's address. Empty for none |
+| `DETECTOR_HUB_URL` | `http://printer-guild:3000` in the compose files | The hub's address as the detector reaches it |
+| `DETECTOR_MEMORY`, `DETECTOR_VERSION` | `1g`, `2026.12.28` | In the compose files, not in the container: the most memory the detector can use, and its version |
 | `HUB_RESET_PASSWORD` | | A username: sets a new random password for it at startup (shown in the log). Remove afterwards |
 | `PORT` | `3000` | Port inside the container |
 | `DATA_DIR` | `/data` | Where data is stored |
 | `HA_MQTT_URL`, `HA_CAMERA_TOKEN` and other `HA_*` | | Home Assistant over MQTT and camera links, off by default. All but the camera token can be set in the app instead. See [Home Assistant](home-assistant.md) |
+
+### Limits and retention
+
+Set these in the app, under **Settings → General**, or with a variable, which fixes the
+value so it can't be changed in the app. All are whole numbers:
+
+| Variable | Default | |
+| --- | --- | --- |
+| `VERSION_RETENTION_DAYS` | `30` | Days a replaced library version keeps its file. `0` keeps it for good |
+| `NOTIFICATION_RETENTION_DAYS` | `90` | Days old notifications stay in the history. `0` keeps them for good |
+| `SESSION_DAYS` | `30` | Days people stay signed in, from 1 to 400. Counts from the next sign-in |
+| `MAX_UPLOAD_MB` | `512` | Largest file in the library, up to 2000 |
+| `MAX_REQUEST_MB` | `100` | Largest file in a print request, up to 2000 |
+
+If a number of days isn't valid, nothing is deleted until it's fixed, and the log says so.
+Larger files need more memory (`HUB_MEMORY`) and, behind a reverse proxy, a higher limit there.
 
 Printers themselves are set up in the app. For scripted setups, mount a JSON
 file and point `CONFIG_PATH` at it. Printers listed there are imported once, on

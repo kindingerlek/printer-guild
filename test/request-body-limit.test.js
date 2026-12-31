@@ -8,7 +8,7 @@ const { startHub } = require('./start-hub');
 const { bundle } = require('./frontend-bundle');
 
 const MB = 1024 * 1024;
-const TOO_LARGE = 'Files over 100 MB can’t be sent for review';
+const TOO_LARGE = 'This file is larger than the hub accepts for review';
 const stored = (hub) => fs.readdirSync(path.join(hub.dir, 'data', 'request-files')).length;
 
 // Sends `mb` MB in pieces. Without `length` the hub can't know the size beforehand.
@@ -90,7 +90,7 @@ test('the browser refuses a file over 100 MB before sending it, and sends others
     export { default as i18n } from './frontend/i18n';
   `);
   i18n.changeLanguage('en');
-  assert.throws(() => requestBody({}, { name: 'part.gcode', size: 100 * MB + 1 }, ''), { message: TOO_LARGE });
+  assert.throws(() => requestBody({}, { name: 'part.gcode', size: 100 * MB + 1 }, ''), { message: 'Files over 100 MB can’t be sent for review' });
   const form = requestBody({ version: 2, photos: ['a'] }, new File(['G1'], 'part.gcode'), '');
   assert.deepEqual([form.get('version'), form.get('photos'), form.get('file').name], ['2', '["a"]', 'part.gcode']);
 });

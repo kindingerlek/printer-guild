@@ -14,6 +14,7 @@ import { PowerControls } from '../printers/PowerControls';
 import { usePowerPhase } from '../printers/power-phase';
 import { StatusBadge } from '../printers/StatusBadge';
 import { CameraPanel } from './CameraPanel';
+import { FailureAlert } from '../printers/FailureWatch';
 import { ControlTabs, sectionId, tabId, usePhone } from './ControlTabs';
 import type { ControlSection } from './ControlTabs';
 import { busyStatuses, duration } from './types';
@@ -182,6 +183,7 @@ function ControlView({
   );
   return (
     <div ref={root} className={`ctl-react${phone ? ' phone' : ''}`} data-s={status}>
+      <FailureAlert printer={printer} />
       <div className={`ctl-top${!phone && move ? ' with-move' : ''}`}>
         {!phone && move}
         <CameraPanel printer={printer} />

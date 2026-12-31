@@ -14,13 +14,14 @@ function formOf({ file, fileName, ...fields }) {
 }
 
 // A real server with simulated printers. Pass `dir` to start again on the same data.
-async function startHub({ printers = ['sim'], dir = null, env = {} } = {}) {
+async function startHub({ printers = ['sim'], dir = null, env = {}, config = {} } = {}) {
   const again = !!dir;
   dir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'hub-hard-'));
   fs.writeFileSync(
     path.join(dir, 'config.json'),
     JSON.stringify({
       pollIntervalMs: 200,
+      ...config,
       printers: printers.map((p) => (typeof p === 'object' ? p : { id: p, name: p === 'sim' ? 'Sim' : p, type: 'mock' })),
     })
   );

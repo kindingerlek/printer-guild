@@ -148,6 +148,8 @@ const page = `
     '/api/printers': [],
     '/api/display-settings': { currency: 'BRL' },
     '/api/cost-settings': { energyTariff: '0.95' },
+    '/api/hub-settings': Object.fromEntries([['versionDays', 30, 0, 3650], ['notificationDays', 90, 0, 3650], ['sessionDays', 30, 1, 400], ['uploadMb', 512, 1, 2000], ['requestMb', 100, 1, 2000]]
+      .map(([key, value, min, max]) => [key, { value, min, max, env: key === 'requestMb' ? 'MAX_REQUEST_MB' : key, managed: key === 'requestMb' }])),
     '/api/home-assistant': { managed: false, settings: { enabled: true, url: 'mqtt://broker', username: '', passwordSet: true, prefix: '', base: '', hubUrl: '', controls: false }, status: { state: 'connected', error: null } },
     '/api/printer-setup': [{ id: 'a', name: 'Ada', type: 'mock', host: '192.168.1.60' }, { id: 'b', name: 'Voron', type: 'moonraker', host: '192.168.1.61' }],
     '/api/printer-setup/types': [{ type: 'mock', label: 'Simulator', fields: [] }, { type: 'moonraker', label: 'Klipper (Moonraker)', fields: [] }],
@@ -496,6 +498,32 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
       await click(button('Save'));
       await until("document.querySelector('.hub-field-error') && document.activeElement.name === 'url'");
       assert.equal(await run('return sent.length'), 0);
+    });
+
+    await t.test('limits: a fixed one is locked, and keeping versions for less time asks', async () => {
+      await go('#general', "document.querySelector('[name=versionDays]')?.value === '30'");
+      assert.equal(await run("return document.querySelector('[name=requestMb]').disabled && document.body.innerText.includes('MAX_REQUEST_MB')"), true);
+      const save = "document.querySelector('[name=versionDays]').form.querySelector('[type=submit]')";
+      const fill = async (value) => { await run("const field = document.querySelector('[name=versionDays]'); field.focus(); field.select()"); await run(`document.execCommand('insertText', false, '${value}')`); };
+      const sent = await run('return sent.length');
+      await fill('5000');
+      await click(save);
+      await until("document.body.innerText.includes('Use 3650 or less')");
+      await fill('7');
+      await click(save);
+      await until("document.querySelector('dialog[open]')?.innerText.includes('more than 7 days ago')");
+      await shot('limits-less');
+      await click("[...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Cancel')");
+      await until("!document.querySelector('dialog[open]')");
+      assert.equal(await run('return sent.length'), sent);
+      await fill('0');
+      await shot('limits');
+      await size(390);
+      await shot('limits-phone');
+      await size(1280);
+      await click(save);
+      await until(`sent.length === ${sent + 1}`);
+      assert.deepEqual(await run('return sent.pop()'), ['/api/hub-settings', { versionDays: 0 }]);
     });
 
     await t.test('without the slicer, profiles say so instead of an empty list', async () => {
