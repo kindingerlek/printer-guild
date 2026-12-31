@@ -12,6 +12,7 @@ services:
       HUB_WORKTREE: ${HUB_WORKTREE:-}
       DATA_DIR: /data
       SPOOLMAN_URL: http://spoolman:8000
+      DETECTOR_URL: http://simulated-detector:3333
       TZ: ${TZ:-UTC}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -31,6 +32,19 @@ services:
     security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/plugs/ad5m"]
+
+  # A pretend failure detector, which sees what it's told to (docs/development.md).
+  simulated-detector:
+    build: .
+    command: ["node", "test/fake-detector.js"]
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      HOST: 0.0.0.0
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/hc/"]
 
   spoolman:
     image: ghcr.io/donkie/spoolman:0.27.1

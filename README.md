@@ -94,6 +94,7 @@ is closed, whoever it was for is charged for the filament they used of other peo
 ### And also
 
 - **Maintenance:** plans per printer by date or printing hours, with parts, costs, photos and receipts
+- **Failure detection:** watches the camera for spaghetti, then notifies you or pauses the print. It runs on your machine, with [Obico](https://github.com/TheSpaghettiDetective/obico-server/tree/release/ml_api)'s detector
 - **Notifications:** a bell in the hub and push on your phone or computer, chosen event by event
 - **A library that works like a file explorer:** folders, drag and drop, versions, sharing, search that forgives typos
 - **PancakeSlicer:** slice with it instead of OrcaSlicer, also on ARM machines
@@ -218,7 +219,7 @@ printers over your network. The Docker images already contain everything else.
 | You need | Details |
 | --- | --- |
 | [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin | Docker Desktop on Windows or macOS |
-| 1 GB of RAM and about 5 GB of free disk | The images take 1.6 GB; the rest is for print files and timelapses |
+| 2 GB of RAM and about 6 GB of free disk | The images take 2.6 GB; the rest is for print files and timelapses. 1 GB of RAM is enough [without failure detection](docs/installation.md#failure-detection) |
 | x86-64 or 64-bit ARM | Slicing needs x86-64. On ARM everything else works |
 | A network route to each printer | Same network, with a fixed address for each printer |
 
@@ -245,6 +246,7 @@ You don't install any of this unless you run from source.
 | --- | --- |
 | `printer-guild` | Node.js 22 on Alpine, FFmpeg for timelapses, and npm packages, mainly [React](https://www.npmjs.com/package/react) for the pages, [mqtt](https://www.npmjs.com/package/mqtt) for Anycubic printers and Home Assistant, [mpegts.js](https://www.npmjs.com/package/mpegts.js) for live video and [three](https://www.npmjs.com/package/three) for the 3D preview |
 | `printer-guild-slicer` | Ubuntu 24.04, [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) 2.4.2 and the libraries it needs, and OpenCASCADE for STEP files |
+| `obico-ml-api-cpu` | Obico's own image of its failure detector, used as it is |
 
 **Running from source without Docker** needs Node.js 22, `npm install`, and
 FFmpeg for timelapses. Slicing needs OrcaSlicer as well. See the
@@ -293,8 +295,8 @@ your printer's own limits. It talks to the printers' local APIs, some of which
 their makers don't document, so a firmware update can change or break things.
 
 This is an independent project. It isn't affiliated with or endorsed by
-Klipper, OctoPrint, Prusa Research, FlashForge, Anycubic or the OrcaSlicer
-project. Product names are trademarks of their owners.
+Klipper, OctoPrint, Prusa Research, FlashForge, Anycubic, Obico or the
+OrcaSlicer project. Product names are trademarks of their owners.
 
 ## License
 
@@ -303,3 +305,5 @@ project. Product names are trademarks of their owners.
 [SIL Open Font License](public/themes/guild/OFL.txt). The slicer image downloads [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)
 (AGPL-3.0) and installs [Open CASCADE Technology](https://dev.opencascade.org/)
 (LGPL-2.1) from Ubuntu at build time; neither is included in this repository.
+Failure detection runs [Obico](https://github.com/TheSpaghettiDetective/obico-server)'s detector (AGPL-3.0) unchanged, from its
+own image and in a container of its own. None of its code is in this repository.

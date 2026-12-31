@@ -16,6 +16,7 @@ your printers: a home server, a NAS, a mini PC or a Raspberry Pi.
 - [First sign-in](#first-sign-in)
 - [Moving from Printer Hub](#moving-from-printer-hub)
 - [Updating](#updating), [backups](#backups) and [uninstalling](#uninstalling)
+- [Failure detection](#failure-detection)
 - [HTTPS and remote access](#https-and-remote-access)
 - [Settings reference](#settings-reference)
 
@@ -26,9 +27,10 @@ Setting up with an AI coding agent? Point it at [AGENTS.md](../AGENTS.md).
 - **Docker** with the Compose plugin
   ([install guide](https://docs.docker.com/engine/install/)). Check with
   `docker compose version`.
-- About **5 GB** of free disk space (the images take 1.6 GB, the rest is for your
-  print files and timelapses) and 1 GB
-  of RAM.
+- About **6 GB** of free disk space (the images take 2.6 GB, the rest is for your
+  print files and timelapses).
+- **2 GB of RAM.** With 1 GB everything works except [failure
+  detection](#failure-detection), which has to be left out. The installer does that by itself.
 - The machine must be able to reach your printers' IP addresses. Give each
   printer a fixed address (a DHCP reservation in your router).
 
@@ -41,7 +43,8 @@ curl -fsSL https://raw.githubusercontent.com/kindingerlek/printer-guild/main/ins
 It checks Docker, puts the compose file in `~/printer-guild`, starts the
 containers, waits until the hub is up, and prints the address and your
 one-time setup code. On ARM machines it leaves the slicer out (see
-[below](#raspberry-pi-and-other-arm-machines)). Re-run it any time to update.
+[below](#raspberry-pi-and-other-arm-machines)), and with less than 2 GB of memory
+it leaves [failure detection](#failure-detection) out. Re-run it any time to update.
 
 You can [read the script](../install.sh) first. To choose the folder or port:
 
@@ -57,14 +60,18 @@ curl -fsSLO https://raw.githubusercontent.com/kindingerlek/printer-guild/main/de
 docker compose up -d
 ```
 
-The [compose file](../deploy/docker-compose.yml) runs two containers:
+The [compose file](../deploy/docker-compose.yml) runs three containers:
 
 | Container | Image | What it does |
 | --- | --- | --- |
 | `printer-guild` | `ghcr.io/kindingerlek/printer-guild` | The web app, on port 3000 |
 | `printer-guild-slicer` | `ghcr.io/kindingerlek/printer-guild-slicer` | OrcaSlicer, for slicing models (only reachable by the hub) |
+| `printer-guild-detector` | `ghcr.io/thespaghettidetective/obico-ml-api-cpu` | Looks for failed prints in camera pictures (only reachable by the hub) |
 
-Both keep their data in the `printer-guild-data` volume. Put settings in a `.env`
+**Less than 2 GB of memory?** Leave the detector out, as [described
+below](#failure-detection), or the machine may run out.
+
+The first two keep their data in the `printer-guild-data` volume; the detector keeps nothing. Put settings in a `.env`
 file next to the compose file:
 
 ```bash
@@ -75,7 +82,7 @@ HUB_VERSION=0.24.0     # pin a release instead of "latest" (optional)
 
 ## Option 3: one `docker run` (no slicer)
 
-Just the hub, without slicing (you can still upload G-code sliced on your
+Just the hub, without failure detection or slicing (you can still upload G-code sliced on your
 computer):
 
 ```bash
@@ -285,6 +292,30 @@ docker compose down -v --rmi all
 
 For Option 3, `docker rm -f printer-guild` and `docker volume rm printer-guild-data`.
 
+## Failure detection
+
+The hub can watch a printer's camera for failed prints
+([how to use it](using.md#failure-detection)). The pictures are read by the detector of the
+[Obico](https://github.com/TheSpaghettiDetective/obico-server/tree/release/ml_api) project, in a
+container of its own. It needs no account or internet connection, and the pictures stay on your
+machine. It isn't open to your network either: only the hub reaches it.
+
+It takes a download of about 350 MB, 1 GB of disk, and **about 400 MB of memory all the time**,
+even with no printer watched.
+
+**To leave it out**, for example with less than 2 GB of memory:
+
+- **With the installer:** nothing to do. It checks the memory each time it runs, says so if it
+  leaves the detector out, and adds it once there is enough.
+- **With Docker Compose, Portainer and others:** delete the `detector` service from the compose
+  file and set `DETECTOR_URL=` (empty) in `.env` or in the stack's variables. Then run
+  `docker compose up -d --remove-orphans`.
+
+**To run it on another machine**, or with a hub started by `docker run`, start the image there
+with port 3333 open to the hub only, and set two variables on the hub's container:
+`DETECTOR_URL`, such as `http://192.168.1.20:3333`, and `DETECTOR_HUB_URL`, the hub's address as
+that machine reaches it, such as `http://192.168.1.10:3000`. The detector fetches each picture from there.
+
 ## HTTPS and remote access
 
 Keep the hub on your home network. To use it from outside, use a VPN such as
@@ -339,6 +370,9 @@ Environment variables for the `printer-guild` container:
 | `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |
 | `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For`. `true` for one reverse proxy, or how many there are, such as `2` |
 | `SLICER_MEMORY` | `8g` | In the compose files, not in the container: the most memory the OrcaSlicer container can use |
+| `DETECTOR_URL` | `http://detector:3333` in the compose files | The failure detector's address. Empty for none |
+| `DETECTOR_HUB_URL` | `http://printer-guild:3000` in the compose files | The hub's address as the detector reaches it |
+| `DETECTOR_MEMORY`, `DETECTOR_VERSION` | `1g`, `2026.12.28` | In the compose files, not in the container: the most memory the detector can use, and its version |
 | `HUB_RESET_PASSWORD` | | A username: sets a new random password for it at startup (shown in the log). Remove afterwards |
 | `PORT` | `3000` | Port inside the container |
 | `DATA_DIR` | `/data` | Where data is stored |

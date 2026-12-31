@@ -9,6 +9,14 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 ## Unreleased
 
 ### Added
+- **Failure detection.** The hub can watch a printer's camera for spaghetti and loose parts, and
+  notify you or pause the print. It's off until you turn it on for each printer, in **Settings →
+  Printers**. The alert shows the picture with the failure marked, and lets you keep watching or
+  silence that print. It uses [Obico](https://www.obico.io)'s detector, which runs on your machine.
+- **A new container, `printer-guild-detector`.** Updating downloads about 350 MB, and it takes about
+  400 MB of memory, also when no printer is watched. The installer leaves it out on machines with
+  less than 2 GB. With your own compose file, see
+  [Failure detection](docs/installation.md#failure-detection).
 - **Bed-clear check when starting a print.** On a printer that still shows **Done**, the review
   asks you to confirm that the bed is clear. The hub then clears the printer and starts, so you
   don't have to press **Clear** first.

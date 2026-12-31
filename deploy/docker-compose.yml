@@ -23,6 +23,9 @@ services:
       # Filament from Spoolman, by an address the container can reach (docs/installation.md#spoolman).
       SPOOLMAN_URL: ${SPOOLMAN_URL:-}
       SPOOLMAN_AUTO_RECORD: ${SPOOLMAN_AUTO_RECORD:-true}
+      # Failure detection: where the detector is, empty for none, and how it reaches the hub.
+      DETECTOR_URL: ${DETECTOR_URL-http://detector:3333}
+      DETECTOR_HUB_URL: ${DETECTOR_HUB_URL:-http://printer-guild:3000}
       TZ: ${TZ:-UTC}
       # Home Assistant over MQTT, set up in Settings → Home Assistant,
       # or here, which takes priority (docs/home-assistant.md).
@@ -54,6 +57,18 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes:
       - printer-guild-data:/data
+
+  # Looks for failed prints in camera pictures (Obico's detector, x86-64 and ARM).
+  # Only reachable by the hub, and nothing leaves this machine. It uses about 400 MB of
+  # memory even while no printer is watched: with less than 2 GB, delete this service and
+  # set DETECTOR_URL= (empty). See docs/installation.md#failure-detection.
+  detector:
+    image: ghcr.io/thespaghettidetective/obico-ml-api-cpu:${DETECTOR_VERSION:-2026.12.28}
+    container_name: printer-guild-detector
+    restart: unless-stopped
+    mem_limit: ${DETECTOR_MEMORY:-1g} # the most it can use, not what it needs
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # PancakeSlicer, a slicer that runs in the browser (x86-64 and ARM). Optional:
   #   docker compose --profile pancake up -d
