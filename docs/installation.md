@@ -328,7 +328,8 @@ The session cookie is marked Secure automatically when the proxy sends
 `X-Forwarded-Proto: https`.
 
 The hub limits what it accepts. Set the same limits on the proxy, so larger uploads
-stop there: 512 MB for library files, and 100 MB for the file of a print request. A lower limit blocks valid files; Nginx's default is 1 MB.
+stop there: 512 MB for library files, and 100 MB for the file of a print request, unless you
+[changed them](#limits-and-retention). A lower limit blocks valid files; Nginx's default is 1 MB.
 
 Caddy:
 
@@ -366,6 +367,7 @@ Environment variables for the `printer-guild` container:
 | `HUB_VOLUME` | `printer-guild-data` | In the compose files, not in the container: the volume with the data |
 | `HUB_MEMORY` | `2g` | In the compose files, not in the container: the most memory the hub can use. With `docker run`, use `--memory 2g` |
 | `TZ` | `UTC` | Time zone for the job log |
+| `PUSH_PROMPT` | `true` | `false` stops the hub from offering push notifications the first time each browser opens it. They can still be turned on under **Account** |
 | `SLICER_DEFAULT_URL` | `http://slicer:8080` in the compose file | The hub's OrcaSlicer container, used until another slicer is chosen in the app |
 | `SLICER_URL` | | Fixes the OrcaSlicer container's address, so it can't be changed in the app |
 | `TRUST_PROXY` | `false` | Read the client address from `X-Forwarded-For`. `true` for one reverse proxy, or how many there are, such as `2` |
@@ -377,6 +379,22 @@ Environment variables for the `printer-guild` container:
 | `PORT` | `3000` | Port inside the container |
 | `DATA_DIR` | `/data` | Where data is stored |
 | `HA_MQTT_URL`, `HA_CAMERA_TOKEN` and other `HA_*` | | Home Assistant over MQTT and camera links, off by default. All but the camera token can be set in the app instead. See [Home Assistant](home-assistant.md) |
+
+### Limits and retention
+
+Set these in the app, under **Settings → General**, or with a variable, which fixes the
+value so it can't be changed in the app. All are whole numbers:
+
+| Variable | Default | |
+| --- | --- | --- |
+| `VERSION_RETENTION_DAYS` | `30` | Days a replaced library version keeps its file. `0` keeps it for good |
+| `NOTIFICATION_RETENTION_DAYS` | `90` | Days old notifications stay in the history. `0` keeps them for good |
+| `SESSION_DAYS` | `30` | Days people stay signed in, from 1 to 400. Counts from the next sign-in |
+| `MAX_UPLOAD_MB` | `512` | Largest file in the library, up to 2000 |
+| `MAX_REQUEST_MB` | `100` | Largest file in a print request, up to 2000 |
+
+If a number of days isn't valid, nothing is deleted until it's fixed, and the log says so.
+Larger files need more memory (`HUB_MEMORY`) and, behind a reverse proxy, a higher limit there.
 
 Printers themselves are set up in the app. For scripted setups, mount a JSON
 file and point `CONFIG_PATH` at it. Printers listed there are imported once, on

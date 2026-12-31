@@ -52,6 +52,19 @@ test('versions keep every file, refuse stale or mismatched uploads, and restore 
     assert.equal(fs.existsSync(path.join(lib.dir, id)), false);
   }));
 
+test('0 days keeps replaced versions for good, and another number counts from when they were replaced', () =>
+  local(async (lib) => {
+    const { id } = await lib.addFromStream('part.stl', body('one'), { ownerId: 'a' });
+    await lib.addVersion(id, 'part.stl', body('two'), { by: 'a', base: 1 });
+    const [old] = lib.get(id).versions;
+    lib.keepDays = () => 0;
+    assert.equal(lib.expiresAt(old), null);
+    assert.equal(lib.purge(undefined, Date.now() + 9999 * DAY), 0);
+    lib.keepDays = () => 7;
+    assert.equal(lib.expiresAt(old), old.supersededAt + 7 * DAY);
+    assert.equal(lib.purge(undefined, old.supersededAt + 7 * DAY), 1);
+  }));
+
 test('files of replaced versions go after 30 days with what was sliced from them, but the history stays', () =>
   local(async (lib) => {
     const { id } = await lib.addFromStream('part.stl', body('one'), { ownerId: 'a' });

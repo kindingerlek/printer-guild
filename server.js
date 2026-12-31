@@ -11,6 +11,7 @@ const { MockDriver } = require('./drivers/mock');
 const { MoonrakerDriver } = require('./drivers/moonraker');
 const { OctoPrintDriver } = require('./drivers/octoprint');
 const { PrusaLinkDriver } = require('./drivers/prusalink');
+const { HubSettings, pushPromptFromEnv } = require('./lib/hub-settings');
 const { savePerf } = require('./lib/perf-log');
 const { PrinterStore } = require('./lib/printers');
 const { Timelapses } = require('./lib/timelapse');
@@ -99,7 +100,10 @@ const dataDir =
           : `data-${path.basename(configPath, '.json').replace(/^config\.?/, '') || 'alt'}`
       );
 const jobs = new JobLog(dataDir);
+const hubSettings = new HubSettings(dataDir);
 const library = new Library(dataDir);
+library.keepDays = () => hubSettings.get('versionDays');
+library.maxMb = () => hubSettings.get('uploadMb');
 library.startPictures();
 const spools = new SpoolStore(dataDir, jobs);
 function resolveBuyer(body) {
@@ -110,6 +114,7 @@ function resolveBuyer(body) {
 
 const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
 const auth = new AuthStore(dataDir);
+auth.sessionDays = () => hubSettings.get('sessionDays');
 const expenses = new ExpenseStore(dataDir);
 const permissionAudit = new PermissionAudit(expenses.db);
 const libraryRecords = new LibraryRecords(expenses.db, library);
@@ -235,6 +240,7 @@ const push = new Push(expenses.db, {
   sessionAlive: (id, userId) => auth.sessions.some((s) => s.id === id && s.userId === userId && s.expiresAt > Date.now()),
 });
 const notifications = new Notifications(expenses.db, {
+  keepDays: () => hubSettings.get('notificationDays'),
   changed: (users) => broadcast('notifications', users),
   push: sendPush,
   defaults: (user, type) => defaultsFor(auth.getUser(user)?.role, type),
@@ -456,6 +462,7 @@ const EVENTS = {
   status: () => ({}),
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
+  'hub-settings': (_user, data) => data,
 };
 // Camera links for Home Assistant, off unless HA_CAMERA_TOKEN is set (lib/camera.js).
 const CAMERA_TOKEN = cameraTokenFromEnv();
@@ -1378,6 +1385,7 @@ function requestsLike(id) {
   return attempts.matching(id, [{ name: job.file }, printed, model].filter(Boolean));
 }
 
+const PUSH_PROMPT = pushPromptFromEnv();
 // /api/auth/* and /api/users/*. Returns true when it handled the request.
 async function authRoutes(req, res, url, parts, ctx) {
   const ip = clientIp(req);
@@ -1386,7 +1394,8 @@ async function authRoutes(req, res, url, parts, ctx) {
       json(res, 200, {
         user: ctx?.user || null,
         setup: auth.needsSetup(),
-        ...(ctx ? { hub: { version: HUB_VERSION, released: HUB_RELEASED, ...(development && { development }) } } : {}),
+        sessionDays: hubSettings.get('sessionDays'), // the sign-in page says it
+        ...(ctx ? { hub: { version: HUB_VERSION, released: HUB_RELEASED, settings: hubSettings.values(), pushPrompt: PUSH_PROMPT, ...(development && { development }) } } : {}),
       }),
       true
     );
@@ -1687,14 +1696,14 @@ function readUpTo(req, limit, message) {
 // What a request is made or changed with: a form with its file, or JSON that names one
 // of the person's own requests or a library version they can open. The request keeps
 // its own copy, so later versions don't change it. `save` gets the fields and the file.
-const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
-const requestTooLarge = () => tooLarge('Files over 100 MB can’t be sent for review');
+const requestTooLarge = () => tooLarge('This file is larger than the hub accepts for review');
 async function withRequestFile(req, user, save) {
+  const maxBytes = hubSettings.get('requestMb') * 1024 * 1024;
   let file = null;
-  const take = async (stream) => (file = await printRequests.files.add(stream, MAX_REQUEST_BYTES, requestTooLarge));
+  const take = async (stream) => (file = await printRequests.files.add(stream, maxBytes, requestTooLarge));
   try {
     if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
-      if (Number(req.headers['content-length']) > MAX_REQUEST_BYTES + 1024 * 1024) throw requestTooLarge();
+      if (Number(req.headers['content-length']) > maxBytes + 1024 * 1024) throw requestTooLarge();
       const form = await readUploadForm(req, async (fileName, stream) => ({ fileName, file: await take(stream) }));
       req.stillAllowed?.();
       const { version, photos, ...fields } = form.fields;
@@ -1717,7 +1726,7 @@ async function withRequestFile(req, user, save) {
     const chosen = library.at(item, version);
     if (chosen.removedAt || chosen.fileRemovedAt)
       throw Object.assign(new Error('This file was removed'), { status: 410 });
-    if (chosen.size > MAX_REQUEST_BYTES) throw requestTooLarge();
+    if (chosen.size > maxBytes) throw requestTooLarge();
     await take(fs.createReadStream(library.filePath(chosen)));
     return save({ ...body, fileName: chosen.name, file, source: { id: item.id, version } });
   } finally {
@@ -2965,6 +2974,18 @@ async function handle(req, res) {
       return json(res, err.status || 400, { error: err.message });
     }
   }
+  if (parts[1] === 'hub-settings' && parts.length === 2) {
+    try {
+      if (req.method === 'GET') return json(res, 200, hubSettings.view());
+      if (req.method !== 'PATCH') return json(res, 404, { error: 'Not found' });
+      const view = hubSettings.save(await readBody(req));
+      broadcast('hub-settings', hubSettings.values());
+      library.emit('change'); // when each version's file goes
+      return json(res, 200, view);
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
   if (parts[1] === 'display-settings' && parts.length === 2) {
     if (req.method === 'GET')
       return json(res, 200, expenses.db.prepare('SELECT currency FROM display_settings WHERE id = 1').get());
@@ -4149,11 +4170,11 @@ function adoptLibrary() {
   const admins = auth.users.filter((u) => can(u, 'permissions:manage')).sort((a, b) => a.createdAt - b.createdAt);
   if (admins.length) library.adopt(admins[0].id, (id) => !!auth.getUser(id));
 }
-// Replaced versions lose their file after 30 days.
+// Replaced versions lose their file after some days, unless they're kept for good.
 function purgeLibrary() {
   try {
     const removed = library.purge(printRequests.libraryInUse());
-    if (removed) console.log(`Library: removed ${removed} file(s) of versions replaced over 30 days ago`);
+    if (removed) console.log(`Library: removed ${removed} file(s) of versions replaced over ${hubSettings.get('versionDays')} days ago`);
   } catch (err) {
     console.error('Library cleanup failed:', err.message);
   }

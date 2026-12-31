@@ -20,6 +20,11 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 - **Bed-clear check when starting a print.** On a printer that still shows **Done**, the review
   asks you to confirm that the bed is clear. The hub then clears the printer and starts, so you
   don't have to press **Clear** first.
+- **Limits and retention in Settings → General:** how long replaced versions and old notifications
+  are kept (`0` for good), how long people stay signed in, and the largest file in the library and
+  in a print request. Each can also be
+  [fixed with a variable](docs/installation.md#limits-and-retention) on the container.
+- **`PUSH_PROMPT=false`** stops the hub from offering push notifications on the first visit.
 
 ### Fixed
 - **An Adventurer 5M refused a print sent while it still showed the last one.** The hub now
