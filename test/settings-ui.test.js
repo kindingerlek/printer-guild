@@ -271,7 +271,7 @@ test('settings in a browser', { skip: process.env.CI ? false : !chrome && 'Chrom
     const go = async (hash, ready) => {
       await send('Page.navigate', { url: 'about:blank' });
       await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/${hash}` });
-      await until(ready);
+      await until(`document.body && (${ready})`); // there is none yet right after navigating
     };
     await size(1280);
 
