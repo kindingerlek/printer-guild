@@ -29,6 +29,8 @@ Versions up to 0.26.0 are Printer Hub's. Printer Guild starts at 0.30.0, which b
 ### Fixed
 - **An Adventurer 5M refused a print sent while it still showed the last one.** The hub now
   dismisses its "clear the platform" prompt and waits for the printer to be ready.
+- **The simulator's camera showed prints with several filaments in one color,** and sloped parts
+  looked see-through. Prints in vase mode looked solid.
 
 ## 0.32.0 — 2026-12-29
 

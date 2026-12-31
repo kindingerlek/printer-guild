@@ -8,6 +8,7 @@ import {
   lighting,
   glow,
   linear,
+  painted,
   parked,
   part,
   pose,
@@ -105,21 +106,34 @@ function light({ sky, sun, lamp, parts }, kind, on, room) {
   parts.window.material.emissive.setScalar(lit.window);
 }
 
+// Each filament's color on what it printed, or none, to tint it all with one.
+function setColors(shape, mesh, colors) {
+  const paint = JSON.stringify(colors);
+  if (shape.userData.paint === paint) return;
+  shape.userData.paint = paint;
+  shape.attributes.color.array.set(colors ? painted(mesh, colors) : mesh.color);
+  shape.attributes.color.needsUpdate = true;
+}
+
 // The model is whole; the GPU leaves out what isn't printed yet.
-function setPart(made, model, height, color, bed) {
+function setPart(made, model, height, { color, colors }, bed) {
   const { parts } = made;
   parts.part.visible = parts.top.visible = height > 0;
   if (!height) return;
   parts.part.geometry = geometry(model.mesh);
   made.plane.constant = bed + height + (height < model.height ? 0 : 1);
-  const tint = color.map((v) => linear(v / 255));
+  const tint = colors ? [1, 1, 1] : color.map((v) => linear(v / 255));
   parts.part.material.color.setRGB(...tint);
   parts.top.material.color.setRGB(...tint);
-  if (made.model !== model || made.cut !== height) {
+  const paint = JSON.stringify(colors);
+  if (made.model !== model || made.cut !== height || made.paint !== paint) {
+    const top = model.cap(height);
     parts.top.geometry.dispose();
-    parts.top.geometry = geometry(model.cap(height));
-    Object.assign(made, { model, cut: height });
+    parts.top.geometry = geometry(top);
+    setColors(parts.top.geometry, top, colors);
+    Object.assign(made, { model, cut: height, paint });
   }
+  setColors(parts.part.geometry, model.mesh, colors);
 }
 
 // ---- What each camera shows ---------------------------------------------------------
@@ -205,6 +219,7 @@ function draw(view, dt) {
     model ? `${state.job.file} ${scene.model}` : '',
     cut,
     scene.color,
+    scene.colors,
     on,
     JSON.stringify(scene.room),
     heat,
@@ -219,7 +234,7 @@ function draw(view, dt) {
   made.camera.position.set(...eye.from);
   made.camera.lookAt(...eye.at);
   light(made, scene.kind, on, scene.room);
-  setPart(made, model, cut, scene.color, at.bed[1]);
+  setPart(made, model, cut, scene, at.bed[1]);
   for (const key of ['bed', 'plate', 'part', 'top']) made.parts[key].position.set(...at.bed);
   made.parts.gantry.position.set(...at.gantry);
   for (const key of ['head', 'tip']) made.parts[key].position.set(...at.head);

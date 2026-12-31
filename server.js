@@ -4035,8 +4035,9 @@ async function handle(req, res) {
       if (resource === 'model') {
         const { own, baked } = printer.modelSources?.() || {};
         const item = own && library.items.find((i) => i.id === own.item);
-        const source = own && item && seesItem(user, item) ? own : baked;
-        if (!source || (own || baked).key !== url.searchParams.get('key')) return json(res, 404, { error: 'No model' });
+        const shown = printer.model?.();
+        const source = shown === own && item && seesItem(user, item) ? own : baked;
+        if (!shown || !source || shown.key !== url.searchParams.get('key')) return json(res, 404, { error: 'No model' });
         res.writeHead(200, { 'Content-Type': 'model/stl', 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });
         return void res.end(source.data);
       }
